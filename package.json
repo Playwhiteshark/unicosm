@@ -16,6 +16,7 @@
     "check": "npm run typecheck && npm test",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
     "smoke:moodle-browser": "tsx src/auth/moodle-browser-smoke.ts",
+    "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",
     "diagnose:moodle-browser": "tsx src/auth/moodle-browser-diagnose.ts",
     "diagnose:moodle-surface": "tsx src/auth/moodle-page-surface-diagnose.ts",
     "diagnose:moodle-state-shape": "tsx src/auth/moodle-state-shape-diagnose.ts"

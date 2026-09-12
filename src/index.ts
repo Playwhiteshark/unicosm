@@ -55,7 +55,7 @@ export function createServer(): McpServer {
             moodle: {
               configured: moodle.configured,
               site: config.moodle.siteUrl,
-              auth: moodle.configured ? "web-service token configured" : "not configured",
+              auth: moodle.authMode,
             },
             readingLists: {
               enabled: true,

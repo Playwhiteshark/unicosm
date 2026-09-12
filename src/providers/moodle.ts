@@ -42,6 +42,12 @@ export class MoodleProvider {
     return Boolean(this.child) || this.browser.profileExists;
   }
 
+  get authMode(): "web-service-token" | "browser-session" | "not-configured" {
+    if (this.child) return "web-service-token";
+    if (this.browser.profileExists) return "browser-session";
+    return "not-configured";
+  }
+
   register(server: McpServer): void {
     server.registerTool(
       "moodle_status",
@@ -55,9 +61,6 @@ export class MoodleProvider {
         if (this.child) return this.forwardChild("moodle_get_site_info");
         if (!this.browser.profileExists) return this.notConfigured();
         return this.runBrowser("Moodle status", async () => {
-          // UCL does not expose core_webservice_get_site_info through the browser
-          // AJAX endpoint. A successful enrolled-course AJAX read is the browser
-          // transport health check instead.
           const courses = await this.browser.courses();
           return {
             transport: "browser-session",
