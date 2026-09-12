@@ -7,6 +7,7 @@ import { chromium, type BrowserContext, type Page } from "playwright-core";
 const DEFAULT_SITE = "https://moodle.ucl.ac.uk";
 const DEFAULT_CHANNEL = process.platform === "win32" ? "msedge" : "chrome";
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
+const LOGIN_POLL_MS = 500;
 
 interface AuthSnapshot {
   authenticated: boolean;
@@ -16,6 +17,11 @@ interface AuthSnapshot {
   hasUserMenu: boolean;
   hasSesskey: boolean;
   courseLinkCount: number;
+}
+
+interface AuthenticatedPage {
+  page: Page;
+  snapshot: AuthSnapshot;
 }
 
 interface CourseProbe {
@@ -69,10 +75,45 @@ function safeFinalPath(value: string): string {
   }
 }
 
+function emptyAuthSnapshot(onMoodle = false, loginLikePage = false): AuthSnapshot {
+  return {
+    authenticated: false,
+    onMoodle,
+    loginLikePage,
+    hasLogoutLink: false,
+    hasUserMenu: false,
+    hasSesskey: false,
+    courseLinkCount: 0,
+  };
+}
+
+function isTransientNavigationError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /execution context was destroyed|cannot find context|frame was detached|most likely because of a navigation|navigation.*interrupted/i.test(message);
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function authSnapshot(page: Page, site: string): Promise<AuthSnapshot> {
-  const current = new URL(page.url());
+  if (page.isClosed()) return emptyAuthSnapshot();
+
+  let current: URL;
+  try {
+    current = new URL(page.url());
+  } catch {
+    return emptyAuthSnapshot();
+  }
+
   const expected = new URL(site);
   const onMoodle = current.hostname === expected.hostname;
+  if (!onMoodle) {
+    // Do not inspect Microsoft/UCL identity-provider DOM. We only need to know
+    // when a page has returned to Moodle after the user finishes interactive SSO.
+    return emptyAuthSnapshot(false, false);
+  }
+
   const loginLikePage = current.pathname.startsWith("/login/") || current.pathname.includes("/auth/");
 
   const dom = await page.evaluate(() => {
@@ -97,7 +138,7 @@ async function authSnapshot(page: Page, site: string): Promise<AuthSnapshot> {
     };
   });
 
-  const authenticated = onMoodle && !loginLikePage && !dom.notLoggedInClass && (
+  const authenticated = !loginLikePage && !dom.notLoggedInClass && (
     dom.logoutLink || dom.userMenu || dom.hasUserId || dom.courseLinks > 0
   );
 
@@ -112,13 +153,22 @@ async function authSnapshot(page: Page, site: string): Promise<AuthSnapshot> {
   };
 }
 
-async function waitForInteractiveLogin(page: Page, site: string): Promise<AuthSnapshot> {
+async function waitForInteractiveLogin(context: BrowserContext, site: string): Promise<AuthenticatedPage> {
   const started = Date.now();
   let announced = false;
 
   while (Date.now() - started < LOGIN_TIMEOUT_MS) {
-    const snapshot = await authSnapshot(page, site);
-    if (snapshot.authenticated) return snapshot;
+    // SSO may navigate the original page, replace it, or briefly create another tab.
+    // Check all live pages and tolerate execution-context invalidation during those transitions.
+    const pages = context.pages().filter((candidate) => !candidate.isClosed()).reverse();
+    for (const candidate of pages) {
+      try {
+        const snapshot = await authSnapshot(candidate, site);
+        if (snapshot.authenticated) return { page: candidate, snapshot };
+      } catch (error) {
+        if (!isTransientNavigationError(error)) throw error;
+      }
+    }
 
     if (!announced) {
       console.error("\nComplete UCL/Microsoft sign-in in the opened browser window.");
@@ -127,7 +177,7 @@ async function waitForInteractiveLogin(page: Page, site: string): Promise<AuthSn
       announced = true;
     }
 
-    await page.waitForTimeout(1000);
+    await delay(LOGIN_POLL_MS);
   }
 
   throw new Error("Timed out waiting for an authenticated UCL Moodle session. Re-run the command and complete SSO within 10 minutes.");
@@ -242,13 +292,13 @@ async function main(): Promise<void> {
       viewport: null,
     });
 
-    const page = context.pages()[0] ?? await context.newPage();
-    await page.goto(dashboardUrl, {
+    const initialPage = context.pages()[0] ?? await context.newPage();
+    await initialPage.goto(dashboardUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
 
-    const auth = await waitForInteractiveLogin(page, site);
+    const { page, snapshot: auth } = await waitForInteractiveLogin(context, site);
     await page.goto(dashboardUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
