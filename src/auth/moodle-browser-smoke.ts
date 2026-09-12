@@ -13,7 +13,9 @@ async function main(): Promise<void> {
   });
 
   try {
-    const status = await client.status();
+    // UCL does not expose core_webservice_get_site_info through Moodle's
+    // browser AJAX endpoint. Listing enrolled courses is the authenticated
+    // transport health check and exercises an AJAX method Moodle marks safe.
     const courses = await client.courses();
     const first = courses[0];
 
@@ -30,10 +32,10 @@ async function main(): Promise<void> {
     }
 
     console.log(JSON.stringify({
-      transport: status.transport,
-      authenticated: status.authenticated,
-      siteName: status.siteName,
-      moodleRelease: status.moodleRelease,
+      transport: "browser-session",
+      authenticated: true,
+      browserMode: config.browserHeadless ? "headless" : "headed",
+      siteName: "UCL Moodle",
       detectedCourseCount: courses.length,
       ...(sample ? { sampleCourse: sample } : {}),
       note: "Sanitized smoke test: no course names/IDs, session values, file URLs or document contents are printed, and no file is downloaded.",

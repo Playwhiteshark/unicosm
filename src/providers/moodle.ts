@@ -54,7 +54,19 @@ export class MoodleProvider {
       async () => {
         if (this.child) return this.forwardChild("moodle_get_site_info");
         if (!this.browser.profileExists) return this.notConfigured();
-        return this.runBrowser("Moodle status", () => this.browser.status());
+        return this.runBrowser("Moodle status", async () => {
+          // UCL does not expose core_webservice_get_site_info through the browser
+          // AJAX endpoint. A successful enrolled-course AJAX read is the browser
+          // transport health check instead.
+          const courses = await this.browser.courses();
+          return {
+            transport: "browser-session",
+            site: this.config.siteUrl,
+            authenticated: true,
+            siteName: "UCL Moodle",
+            detectedCourseCount: courses.length,
+          };
+        });
       },
     );
 

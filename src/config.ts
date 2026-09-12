@@ -53,7 +53,10 @@ export function loadConfig(): AppConfig {
       entrypoint: resolveMoodleEntrypoint(),
       browserProfile,
       browserChannel,
-      browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") !== "0",
+      // Real UCL verification showed that a restored MoodleSession works in
+      // headed Edge but not headless Edge. Headed is therefore the default.
+      // Set UCL_MOODLE_BROWSER_HEADLESS=1 only for explicit compatibility tests.
+      browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") === "1",
     },
     primo: {
       enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",

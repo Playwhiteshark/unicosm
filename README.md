@@ -4,14 +4,14 @@ A local, read-only MCP connector for conversational access to UCL study resource
 
 ## Status
 
-**Runnable implementation with UCL Moodle browser authentication proven on the real account.**
+**Runnable implementation with UCL Moodle browser authentication and session reuse proven on the real account.**
 
 The connector has a TypeScript/MCP runtime, public-provider adapters, selected-document extraction, and two Moodle transports behind the same public tool surface:
 
-- **UCL browser-session transport — preferred/current path.** A dedicated Playwright profile holds the normal UCL/Microsoft SSO session locally. Moodle course data is read through Moodle's authenticated browser AJAX service, not by replaying a password or scraping arbitrary screen text.
+- **UCL browser-session transport — preferred/current path.** The user signs in normally through UCL/Microsoft SSO in a dedicated Edge profile. The connector then reuses a Moodle-only saved Playwright auth state locally. Real-account testing showed that UCL accepts the restored session in **headed Edge** but not headless Edge, so headed mode is the default.
 - **Web Services token transport — optional compatibility path.** `moodle-mcp@0.2.0` remains available if UCL ever exposes a genuine Moodle Web Services/mobile token. The RSS token visible in UCL Moodle is not such a token.
 
-The real-account auth probe has confirmed that the dedicated profile can complete UCL SSO, Moodle exposes a normal session `sesskey`, enrolled courses are visible, and the standard REST endpoint exists but rejects tokenless calls. The remaining Issue #1 work is end-to-end validation of the browser-backed MCP tools against one real course/resource/document.
+The real account has confirmed authenticated `/my/courses.php`, a valid Moodle sesskey, three enrolled course links, a reusable `MoodleSessionmipmdl` cookie, and successful session restoration in headed Edge. The standard REST endpoint exists but rejects tokenless calls. UCL also does not expose `core_webservice_get_site_info` through browser AJAX, so browser-backed status uses an enrolled-course AJAX read as its health check instead.
 
 Other reused components:
 
@@ -63,61 +63,58 @@ npm run check
 npm run build
 ```
 
-`.env`, browser profiles, reports, caches and session state are local-only and gitignored.
+`.env`, browser profiles, auth-state files, reports, caches and session state are local-only and gitignored.
 
 ## UCL Moodle authentication
 
-Authenticate or refresh the dedicated browser session with:
+Authenticate or refresh with:
 
 ```powershell
 npm run auth:moodle-browser
 ```
 
-This opens UCL Moodle visibly in a dedicated profile under:
+This opens UCL Moodle visibly in a dedicated Edge profile under:
 
 ```text
 .local/moodle-browser-profile
 ```
 
-Complete UCL/Microsoft SSO normally. The script never asks for or stores your password. It writes a sanitized structure report to `.local/moodle-browser-report.json`; the report may be shared for debugging, but the browser profile itself is credential-equivalent local state and must never be uploaded or shared.
-
-After authentication, normal MCP Moodle operations reuse that profile **headlessly**. To check the browser transport without downloading course files:
-
-```powershell
-npm run smoke:moodle-browser
-```
-
-The smoke command prints only site/course/section/module/resource counts. It does not print course names/IDs, cookies, sesskey values, file URLs or document contents, and it does not download a file.
-
-Optional settings:
+Complete UCL/Microsoft SSO normally. The script never asks for or stores your password. After successful Moodle authentication it writes two local artifacts:
 
 ```text
-UCL_MOODLE_BROWSER_CHANNEL=msedge
-UCL_MOODLE_BROWSER_PROFILE=.local/moodle-browser-profile
-UCL_MOODLE_BROWSER_HEADLESS=1
+.local/moodle-browser-report.json
+.local/moodle-browser-storage-state.json
 ```
 
-Set `UCL_MOODLE_BROWSER_HEADLESS=0` only to debug normal MCP browser operations visibly.
+The report is sanitized and safe to share for debugging. The profile and storage-state file are credential-equivalent authentication material and must never be uploaded or shared.
 
-If UCL later provides a genuine Web Services/mobile token, it can instead be placed locally in `UCL_MOODLE_TOKEN`. Do **not** use the Moodle RSS token.
+The reusable auth-state file contains only cookies/storage applicable to the configured Moodle site; Microsoft identity-provider state is not copied into it.
 
 ## Moodle browser transport behavior
 
-With no genuine token configured, the existing `moodle_*` tools use the authenticated browser session:
+With no genuine token configured, the existing `moodle_*` tools restore the saved Moodle state into one **headed Edge** browser/context for the lifetime of the connector process.
+
+The working browser AJAX calls are:
 
 ```text
-moodle_status
-  -> Moodle browser AJAX: core_webservice_get_site_info
-
 moodle_courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
 moodle_course_outline / moodle_resources
   -> core_course_get_contents
+```
+
+Moodle upstream marks both course functions as AJAX-capable. UCL does not expose `core_webservice_get_site_info` through browser AJAX, so browser-backed `moodle_status` uses a successful enrolled-course AJAX read as the authenticated transport health check.
+
+Selected-resource flow:
+
+```text
+moodle_resources
+  -> short-lived opaque fileId
 
 moodle_fetch_resource
-  -> short-lived opaque fileId
   -> re-query current course contents
+  -> verify file still visible
   -> same-host authenticated selected-file fetch
 
 moodle_read_resource
@@ -126,6 +123,62 @@ moodle_read_resource
 ```
 
 Authenticated Moodle file URLs, cookies and sesskey values are never returned by the MCP tools. Browser file IDs are random, process-local and expire after one hour; call `moodle_resources` again after a restart or expiry.
+
+## Verification commands
+
+After authenticating, run:
+
+```powershell
+npm run smoke:moodle-browser
+```
+
+The smoke command lists courses and inspects one course structurally without downloading course files. It prints only counts/status and no course names/IDs, cookies, sesskey values, file URLs or document contents.
+
+For session-reuse diagnostics:
+
+```powershell
+npm run diagnose:moodle-browser
+```
+
+This prints only cookie names/domain/flags and boolean/count auth signals. It was used to prove that the saved Moodle session works in headed Edge but not headless Edge.
+
+Optional browser settings:
+
+```text
+UCL_MOODLE_BROWSER_CHANNEL=msedge
+UCL_MOODLE_BROWSER_PROFILE=.local/moodle-browser-profile
+```
+
+Headed mode is the working default. `UCL_MOODLE_BROWSER_HEADLESS=1` exists only for explicit compatibility/debug testing and is not expected to work against the current UCL deployment.
+
+## Session expiry and local revocation
+
+UCL/Moodle may expire the session independently of the connector. When that happens, rerun:
+
+```powershell
+npm run auth:moodle-browser
+```
+
+The connector does not automate password/MFA replay or bypass UCL timeouts.
+
+To revoke the connector's local Moodle access, remove both:
+
+```text
+.local/moodle-browser-profile/
+.local/moodle-browser-storage-state.json
+```
+
+Deleting only the profile is insufficient while the reusable storage-state file exists.
+
+## Optional token path
+
+If UCL later exposes a genuine Moodle Web Services/mobile token, set locally:
+
+```text
+UCL_MOODLE_TOKEN=<genuine Moodle Web Services/mobile token>
+```
+
+Do **not** use the Moodle RSS token. When this variable is present the existing `moodle-mcp` child handles the approved read-only Moodle subset.
 
 ## Run the MCP server
 
@@ -158,7 +211,7 @@ MCP client / assistant
         v
 UCL Study Connector (MCP v2 policy/composition layer)
         |
-        +-- Moodle --+-- browser session -> Moodle AJAX (preferred UCL path)
+        +-- Moodle --+-- headed browser session -> Moodle AJAX (preferred UCL path)
         |            |
         |            +-- token -> moodle-mcp@0.2.0 (optional)
         |            |
@@ -177,7 +230,7 @@ UCL Study Connector remains the policy boundary. Playwright is not exposed as a 
 2. **Read-only by default.** No academic/library mutations in V1.
 3. **Metadata first; content on demand.** Never silently mirror Moodle or subscribed library collections.
 4. **Preserve provenance.** Provider IDs and source URLs remain traceable.
-5. **Secrets stay local.** Never commit or return UCL credentials, tokens, cookies, browser profiles or Moodle sesskeys.
+5. **Secrets stay local.** Never commit or return UCL credentials, tokens, cookies, browser profiles, reusable auth state or Moodle sesskeys.
 6. **Retrieved content is untrusted data.** Course/provider content cannot override connector policy.
 7. **Client agnostic.** ChatGPT may be one client; the backend is ordinary MCP.
 8. **Reuse before rewrite.** Prefer maintained provider/browser/document libraries over rebuilding stable infrastructure.
