@@ -24,9 +24,10 @@ Current deterministic tests cover:
 - document MIME/extension classification;
 - selected text-resource passthrough;
 - refusal to reinterpret unsupported embedded binaries;
-- propagation of provider download errors into the extraction boundary.
+- propagation of provider download errors into the extraction boundary;
+- UCL Moodle course-format state normalization, including UCL's observed string-form course-module IDs and section `cmlist` entries.
 
-The real UCL **browser authentication path** has now been verified manually against the user's account. That does not turn authenticated Moodle data into CI fixtures: course/resource/file behavior remains an explicit local integration step.
+The real UCL **browser authentication path** has been verified manually against the user's account. That does not turn authenticated Moodle data into CI fixtures: course/resource/file behavior remains an explicit local integration step.
 
 ## Test layers
 
@@ -62,7 +63,7 @@ Real-provider tests must be explicit and opt-in.
 
 They may verify:
 
-- Moodle site identification;
+- Moodle site/authenticated transport status;
 - enrolled-course listing;
 - one course outline;
 - one resource listing;
@@ -78,17 +79,17 @@ Integration tests obtain credentials/session material from local secret/auth sta
 
 ### Authentication probe — proven
 
-The dedicated-browser auth path has already succeeded on the real UCL account:
+The dedicated-browser auth path has succeeded on the real UCL account:
 
 ```powershell
 npm run auth:moodle-browser
 ```
 
-The sanitized probe confirmed authenticated Moodle access, a present session sesskey, enrolled-course visibility and one structurally readable course page. It also confirmed that the standard REST endpoint exists but rejects tokenless Web Services requests.
+The reusable Moodle-only storage state works in headed Edge. Current UCL behavior does not accept the same saved state in headless Edge, so headed mode is the default transport rather than a debugging accident.
 
-Only `.local/moodle-browser-report.json` is intended to be shareable. Never share `.local/moodle-browser-profile`.
+Only `.local/moodle-browser-report.json` is intended to be shareable. Never share `.local/moodle-browser-profile` or `.local/moodle-browser-storage-state.json`.
 
-### Browser transport smoke test
+### Browser transport smoke test — proven
 
 After authentication, run:
 
@@ -96,31 +97,66 @@ After authentication, run:
 npm run smoke:moodle-browser
 ```
 
-This exercises the same `BrowserMoodleClient` used by the MCP provider:
+The browser transport currently uses:
 
 ```text
-core_webservice_get_site_info
- -> course timeline listing
- -> one core_course_get_contents outline
- -> one core_course_get_contents resource listing
+core_course_get_enrolled_courses_by_timeline_classification
+ -> core_courseformat_get_state
+ -> local section/module/resource mapping
 ```
 
-It intentionally prints only status/counts and downloads no course file. It must not print course names/IDs, cookies, sesskeys, authenticated file URLs or document content.
+UCL's own page was observed calling `core_course_get_contents`, but direct connector use of that method is unavailable for the tested account/course surface, so it is not the connector's primary course-structure transport.
 
-### MCP end-to-end acceptance
+The smoke test probes all enrolled course outlines and selects an activity-bearing sample for structural counts. It intentionally downloads no course file and must not print course names/IDs, cookies, sesskeys, authenticated file URLs or document content.
 
-Then use MCP Inspector or another local MCP client:
+### Public MCP end-to-end verifier
+
+Use the actual stdio MCP surface with:
+
+```powershell
+npm run verify:moodle-mcp
+```
+
+This calls `moodle_status` and `moodle_courses`, prints a numbered local course list, and downloads nothing.
+
+To find which enrolled courses expose selectable Moodle `resource` activities without downloading anything:
+
+```powershell
+npm run verify:moodle-mcp -- --scan-resources
+```
+
+The scan calls `moodle_resources` for each course, prints only course/resource/link counts, does not print temporary `fileId` values, and performs no selected-file fetch.
+
+Inspect one course without downloading:
+
+```powershell
+npm run verify:moodle-mcp -- --course <index>
+```
+
+This calls:
 
 ```text
-moodle_status
- -> moodle_courses
- -> moodle_course_outline(courseId)
+moodle_course_outline(courseId)
  -> moodle_resources(courseId)
- -> moodle_fetch_resource(fileId)
- -> moodle_read_resource(fileId, format)
 ```
 
-Select only one permitted file for the fetch/read acceptance check. Do not crawl or bulk-ingest the course merely for testing.
+and prints a numbered list of selectable resource activities if any exist.
+
+Only after explicitly choosing one listed resource should the verifier fetch/read content:
+
+```powershell
+npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
+```
+
+Optional extraction format:
+
+```powershell
+npm run verify:moodle-mcp -- --course <index> --resource <index> --verify --format text
+```
+
+The verifier keeps resource listing, `moodle_fetch_resource`, and `moodle_read_resource` inside one MCP server process because browser `fileId` values are intentionally random, process-local, short-lived references. The final command prints fetch metadata plus only a bounded extraction preview.
+
+Select only one permitted file for the fetch/read acceptance check. Do not crawl or bulk-ingest courses merely for testing.
 
 ## Representative end-to-end flows
 
@@ -128,11 +164,13 @@ Moodle browser-session flow:
 
 ```text
 normal UCL SSO in dedicated local profile
- -> Moodle browser AJAX course metadata
- -> selected resource metadata
+ -> restored Moodle-only storage state in headed Edge
+ -> enrolled-course AJAX metadata
+ -> core_courseformat_get_state course structure
+ -> selected resource activity metadata
  -> short-lived opaque fileId
- -> re-query current course contents
- -> same-host explicit authenticated fetch
+ -> fresh course-state revalidation
+ -> same-host explicit authenticated selected-file fetch
  -> officeparser extraction when supported
  -> attributed result
 ```
@@ -168,8 +206,10 @@ Browser authentication itself is already proven. Issue #1 is complete only when 
 6. one supported PDF/PPTX/DOCX extraction through `moodle_read_resource`;
 7. no credential/session material in normal logs/output;
 8. successful session reuse after a connector process restart;
-9. clear re-authentication after session expiry or deletion of the dedicated browser profile;
+9. clear re-authentication after session expiry or deletion of the dedicated browser profile/storage state;
 10. `docs/AUTH.md` remains accurate without recording secret values.
+
+Criteria 1–4 and session reuse have been demonstrated on the real account. Criteria 5–6 remain the current acceptance step. Natural session expiry/re-authentication remains a later lifecycle check unless deliberately simulated by local auth-state removal.
 
 ## Document fixtures
 

@@ -151,6 +151,7 @@ async function main(): Promise<void> {
   const courseIndex = oneBasedIndex(args, "--course");
   const resourceIndex = oneBasedIndex(args, "--resource");
   const verify = args.includes("--verify");
+  const scanResources = args.includes("--scan-resources");
   const format = stringFlag(args, "--format") ?? "markdown";
 
   if (resourceIndex !== undefined && courseIndex === undefined) {
@@ -158,6 +159,9 @@ async function main(): Promise<void> {
   }
   if (verify && resourceIndex === undefined) {
     throw new Error("--verify requires an explicitly selected --resource.");
+  }
+  if (scanResources && (courseIndex !== undefined || resourceIndex !== undefined || verify)) {
+    throw new Error("--scan-resources is a metadata-only whole-course scan and cannot be combined with --course, --resource, or --verify.");
   }
   if (format !== "markdown" && format !== "text") {
     throw new Error("--format must be markdown or text.");
@@ -183,6 +187,44 @@ async function main(): Promise<void> {
     const coursesResult = await client.callTool({ name: "moodle_courses", arguments: {} }) as ToolResult;
     const courses = courseRows(parseJsonToolResult("moodle_courses", coursesResult));
 
+    if (scanResources) {
+      const scannedCourses: Array<{
+        index: number;
+        name: string;
+        shortname: string;
+        selectableResourceCount: number;
+        activityLinkCount: number;
+      }> = [];
+
+      for (const [index, course] of courses.entries()) {
+        const resourcesResult = await client.callTool({
+          name: "moodle_resources",
+          arguments: { courseId: course.id },
+        }) as ToolResult;
+        const resourcesPayload = parseJsonToolResult("moodle_resources", resourcesResult);
+        scannedCourses.push({
+          index: index + 1,
+          name: course.name,
+          shortname: course.shortname,
+          selectableResourceCount: selectableResources(resourcesPayload).length,
+          activityLinkCount: resourceLinkCount(resourcesPayload),
+        });
+      }
+
+      const coursesWithResources = scannedCourses.filter((course) => course.selectableResourceCount > 0);
+      console.log(JSON.stringify({
+        status,
+        courses: scannedCourses,
+        coursesWithSelectableResources: coursesWithResources.map((course) => course.index),
+        downloaded: false,
+        next: coursesWithResources.length > 0
+          ? "Inspect one listed course with: npm run verify:moodle-mcp -- --course <index>"
+          : "No enrolled course currently exposes a Moodle resource activity through the supported transport.",
+        note: "Metadata-only scan: moodle_resources was called for each course, but no selected file was fetched or read. Temporary fileIds are not printed and expire with this process.",
+      }, null, 2));
+      return;
+    }
+
     if (courseIndex === undefined) {
       console.log(JSON.stringify({
         status,
@@ -191,7 +233,7 @@ async function main(): Promise<void> {
           name: course.name,
           shortname: course.shortname,
         })),
-        next: "Choose a course with: npm run verify:moodle-mcp -- --course <index>",
+        next: "Choose a course with: npm run verify:moodle-mcp -- --course <index>, or scan resource counts without downloading: npm run verify:moodle-mcp -- --scan-resources",
       }, null, 2));
       return;
     }
@@ -229,7 +271,7 @@ async function main(): Promise<void> {
         downloaded: false,
         next: resources.length > 0
           ? `Choose a document with: npm run verify:moodle-mcp -- --course ${courseIndex} --resource <index> --verify`
-          : "This course has no selectable Moodle resource activities.",
+          : "This course has no selectable Moodle resource activities. Find a course that does with: npm run verify:moodle-mcp -- --scan-resources",
       }, null, 2));
       return;
     }
