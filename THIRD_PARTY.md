@@ -8,24 +8,35 @@ UCL Study Connector prefers narrow composition over copying mature provider impl
 - Package: `moodle-mcp@0.2.0`
 - Licence: MIT
 - Runtime use: installed npm dependency; launched locally as a child MCP process when a genuine Moodle Web Services/mobile token is available.
-- Why reused: standard Moodle Web Services course/content/resource/file logic, including safer opaque file IDs for downloads.
+- Why reused: standard Moodle Web Services course/content/resource/file logic, including opaque file IDs and resource reauthorization.
 - UCL-specific boundary: this project exposes only site info, enrolled courses, course outline, resource listing and explicitly selected resource fetch/read operations. The upstream project's broader tools are not automatically exposed.
 
-Upgrades must be deliberate. Review upstream release notes/source and rerun the UCL read-only/security tests before changing the pinned package version.
+The token path is retained for compatibility, but UCL's currently proven account path is the browser-session transport below.
+
+Upgrades must be deliberate. Review upstream release notes/source and rerun UCL read-only/security tests before changing the pinned package version.
 
 ## `playwright-core`
 
 - Upstream: Microsoft Playwright.
 - Package: `playwright-core@1.63.0`.
 - Licence: Apache-2.0.
-- Runtime use: local browser-session authentication/probing for UCL Moodle when no supported student Web Services token is available.
-- Browser binaries: none downloaded by this dependency; the Windows auth probe defaults to the locally installed Microsoft Edge channel.
+- Runtime use: the working UCL Moodle browser-session transport and interactive SSO bootstrap.
+- Browser binaries: none downloaded by this dependency; Windows defaults to the locally installed Microsoft Edge channel.
 
-The browser path uses a dedicated profile under gitignored `.local/` state. The user completes UCL/Microsoft SSO manually in the visible browser. UCL Study Connector must never store/replay the user's password or copy their ordinary browser profile.
+The browser path uses a dedicated persistent profile under gitignored `.local/` state. The user completes UCL/Microsoft SSO manually in a visible browser; normal MCP reads later reuse the profile headlessly.
 
-Session profile data is sensitive credential-equivalent material. It must not be committed, uploaded, logged, or used as a fixture. Sanitized probe reports deliberately omit cookies, storage values, sesskey values, user identity, course titles and document contents.
+Playwright is used for:
 
-Playwright's stable browser/session APIs are reused instead of implementing custom browser/CDP machinery.
+- persistent local browser/session state;
+- authenticated Moodle page context;
+- Moodle's own `/lib/ajax/service.php` calls using the page's normal session `sesskey`;
+- same-host selected-file requests through the BrowserContext request client.
+
+It is **not** exposed as a generic MCP browser tool. The connector does not store/replay the user's password or copy/read their ordinary browser profile.
+
+Session profile data is sensitive credential-equivalent material. It must not be committed, uploaded, logged or used as a fixture. The `sesskey` value remains inside page context and authenticated file URLs are not returned to MCP clients.
+
+Playwright's maintained browser/session primitives are reused instead of implementing custom CDP/browser storage machinery.
 
 ## `officeparser`
 

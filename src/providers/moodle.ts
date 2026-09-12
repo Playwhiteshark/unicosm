@@ -4,6 +4,7 @@ import * as z from "zod/v4";
 import type { MoodleConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
 import { ChildMcpClient, childFailure } from "../mcp/child.js";
+import { BrowserMoodleClient } from "../moodle/browser-client.js";
 
 const READ_ONLY = {
   readOnlyHint: true,
@@ -14,6 +15,7 @@ const READ_ONLY = {
 
 export class MoodleProvider {
   private readonly child?: ChildMcpClient;
+  private readonly browser: BrowserMoodleClient;
 
   constructor(private readonly config: MoodleConfig) {
     if (config.token) {
@@ -27,10 +29,17 @@ export class MoodleProvider {
         },
       });
     }
+
+    this.browser = new BrowserMoodleClient({
+      siteUrl: config.siteUrl,
+      profileDirectory: config.browserProfile,
+      channel: config.browserChannel,
+      headless: config.browserHeadless,
+    });
   }
 
   get configured(): boolean {
-    return Boolean(this.child);
+    return Boolean(this.child) || this.browser.profileExists;
   }
 
   register(server: McpServer): void {
@@ -38,26 +47,14 @@ export class MoodleProvider {
       "moodle_status",
       {
         title: "UCL Moodle status",
-        description: "Check whether the Moodle provider is configured and, when possible, query Moodle site/API information.",
+        description: "Check the active read-only Moodle transport and authenticated site status.",
         inputSchema: z.object({}),
         annotations: READ_ONLY,
       },
       async () => {
-        if (!this.child) {
-          return {
-            content: [{
-              type: "text" as const,
-              text: [
-                "Moodle is not configured yet.",
-                `Site: ${this.config.siteUrl}`,
-                "Set UCL_MOODLE_TOKEN locally to a real Moodle mobile/web-service token.",
-                "Do not use the RSS token shown on Moodle's token page; it is a different credential.",
-              ].join("\n"),
-            }],
-          };
-        }
-
-        return this.forward("moodle_get_site_info");
+        if (this.child) return this.forwardChild("moodle_get_site_info");
+        if (!this.browser.profileExists) return this.notConfigured();
+        return this.runBrowser("Moodle status", () => this.browser.status());
       },
     );
 
@@ -69,7 +66,10 @@ export class MoodleProvider {
         inputSchema: z.object({}),
         annotations: READ_ONLY,
       },
-      async () => this.forward("moodle_list_courses"),
+      async () => {
+        if (this.child) return this.forwardChild("moodle_list_courses");
+        return this.runBrowser("Moodle courses", () => this.browser.courses());
+      },
     );
 
     server.registerTool(
@@ -80,29 +80,43 @@ export class MoodleProvider {
         inputSchema: z.object({ courseId: z.number().int().positive() }),
         annotations: READ_ONLY,
       },
-      async ({ courseId }) => this.forward("moodle_get_course", { courseId }),
+      async ({ courseId }) => {
+        if (this.child) return this.forwardChild("moodle_get_course", { courseId });
+        return this.runBrowser("Moodle course outline", () => this.browser.outline(courseId));
+      },
     );
 
     server.registerTool(
       "moodle_resources",
       {
         title: "List Moodle resources",
-        description: "List files and links for a course, grouped by section. File downloads use opaque file IDs from the upstream Moodle MCP.",
+        description: "List files and activity links for a course, grouped by section. Downloadable files are represented by opaque, short-lived file IDs rather than authenticated Moodle URLs.",
         inputSchema: z.object({ courseId: z.number().int().positive() }),
         annotations: READ_ONLY,
       },
-      async ({ courseId }) => this.forward("moodle_list_resources", { courseId }),
+      async ({ courseId }) => {
+        if (this.child) return this.forwardChild("moodle_list_resources", { courseId });
+        return this.runBrowser("Moodle resources", () => this.browser.resources(courseId));
+      },
     );
 
     server.registerTool(
       "moodle_fetch_resource",
       {
         title: "Fetch selected Moodle resource",
-        description: "Fetch one explicitly selected Moodle file using the opaque fileId returned by moodle_resources. Returns upstream text or the raw embedded binary resource.",
+        description: "Fetch one explicitly selected Moodle file using the opaque fileId returned by moodle_resources. The browser-session transport re-checks that the file is still visible before downloading it.",
         inputSchema: z.object({ fileId: z.string().min(1) }),
         annotations: READ_ONLY,
       },
-      async ({ fileId }) => this.forward("moodle_download_file", { fileId }),
+      async ({ fileId }) => {
+        if (this.child) return this.forwardChild("moodle_download_file", { fileId });
+        if (!this.browser.profileExists) return this.notConfigured();
+        try {
+          return await this.browser.fetchResource(fileId) as any;
+        } catch (error) {
+          return childFailure("Moodle browser-session", error);
+        }
+      },
     );
 
     server.registerTool(
@@ -117,10 +131,12 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ fileId, format }) => {
-        if (!this.child) return this.notConfigured();
+        if (!this.configured) return this.notConfigured();
 
         try {
-          const downloaded = await this.child.callTool("moodle_download_file", { fileId });
+          const downloaded = this.child
+            ? await this.child.callTool("moodle_download_file", { fileId })
+            : await this.browser.fetchResource(fileId);
           const document = await extractDownloadedToolResult(downloaded, format);
           const metadata = [
             `# ${document.filename}`,
@@ -144,7 +160,10 @@ export class MoodleProvider {
   }
 
   async close(): Promise<void> {
-    await this.child?.close();
+    await Promise.all([
+      this.child?.close(),
+      this.browser.close(),
+    ]);
   }
 
   private notConfigured() {
@@ -152,12 +171,27 @@ export class MoodleProvider {
       isError: true,
       content: [{
         type: "text" as const,
-        text: "Moodle is not configured. Set UCL_MOODLE_TOKEN locally after obtaining a genuine Moodle mobile/web-service token.",
+        text: [
+          "Moodle is not authenticated locally.",
+          "Preferred UCL path: run `npm run auth:moodle-browser`, complete normal UCL/Microsoft SSO, then restart/retry the connector.",
+          "Alternative: set UCL_MOODLE_TOKEN only if UCL later provides a genuine Moodle Web Services/mobile token.",
+          "Do not use the RSS token shown on Moodle's token page.",
+        ].join("\n"),
       }],
     };
   }
 
-  private async forward(name: string, args: Record<string, unknown> = {}) {
+  private async runBrowser(label: string, operation: () => Promise<unknown>) {
+    if (!this.browser.profileExists) return this.notConfigured();
+    try {
+      const value = await operation();
+      return textResult(value);
+    } catch (error) {
+      return childFailure(`${label} browser-session`, error);
+    }
+  }
+
+  private async forwardChild(name: string, args: Record<string, unknown> = {}) {
     if (!this.child) return this.notConfigured();
 
     try {
@@ -166,4 +200,13 @@ export class MoodleProvider {
       return childFailure("Moodle", error);
     }
   }
+}
+
+function textResult(value: unknown) {
+  return {
+    content: [{
+      type: "text" as const,
+      text: JSON.stringify(value, null, 2),
+    }],
+  };
 }

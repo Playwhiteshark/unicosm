@@ -7,6 +7,9 @@ export interface MoodleConfig {
   siteUrl: string;
   token?: string;
   entrypoint: string;
+  browserProfile: string;
+  browserChannel: string;
+  browserHeadless: boolean;
 }
 
 export interface PrimoConfig {
@@ -37,12 +40,20 @@ export function resolveMoodleEntrypoint(): string {
 export function loadConfig(): AppConfig {
   const moodleSite = trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk";
   const moodleToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
+  const browserProfile = path.resolve(
+    trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile",
+  );
+  const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL")
+    ?? (process.platform === "win32" ? "msedge" : "chrome");
 
   return {
     moodle: {
       siteUrl: moodleSite.replace(/\/+$/, ""),
       ...(moodleToken ? { token: moodleToken } : {}),
       entrypoint: resolveMoodleEntrypoint(),
+      browserProfile,
+      browserChannel,
+      browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") !== "0",
     },
     primo: {
       enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",

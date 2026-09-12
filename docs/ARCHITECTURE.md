@@ -1,22 +1,18 @@
 # Architecture
 
-UCL Study Connector is a **thin local MCP composition layer**. The parent runtime owns the UCL-specific tool surface, security policy and provider routing; mature provider-specific MCPs/libraries are reused when that is safer and simpler than duplicating them.
+UCL Study Connector is a **thin local MCP composition and policy layer**. Provider systems remain authoritative; the parent runtime owns the approved tool surface, routing, security boundaries and provenance.
 
-## Runtime choice
+## Runtime
 
-The implementation is Node.js 20+ / TypeScript using the MCP TypeScript SDK v2.
+- Node.js 20+
+- TypeScript
+- MCP TypeScript SDK v2
+- stdio parent server
+- provider-specific child processes/libraries where reuse is stronger than custom code
 
-Why:
+The design is intentionally mixed-language where useful: the Primo child is Python through `uvx`, while Moodle/browser/document handling is local Node/TypeScript.
 
-- the strongest reusable Moodle Web Services implementation found is already a TypeScript MCP package;
-- Playwright gives us a standard local browser/session primitive for UCL's SSO-only reality without inventing credential automation;
-- MCP v2 can act as the parent while talking to older/legacy-protocol child MCPs;
-- stdio keeps authentication and provider access local;
-- the parent can expose a much narrower read-only surface than each upstream component.
-
-The Primo child is Python and is launched through `uvx`; provider implementation language is not part of the public contract.
-
-## Current process topology
+## Process topology
 
 ```text
 MCP client / assistant
@@ -26,31 +22,26 @@ MCP client / assistant
 UCL Study Connector
 (TypeScript, MCP v2)
         |
-        +-- Moodle -------------------------------------------+
-        |                                                     |
-        |   token transport (when genuine token exists)       |
-        |      -> moodle-mcp@0.2.0 child MCP                  |
-        |                                                     |
-        |   UCL browser-session transport                     |
-        |      -> dedicated Playwright persistent profile     |
-        |      -> user performs normal UCL/Microsoft SSO      |
-        |                                                     |
-        |   selected supported file -> officeparser           |
-        |                                                     |
-        +-- UCL Explore / Primo -> pinned primo-mcp-server ---+
-        |
+        +-- Moodle ---------------------------------------------+
+        |                                                       |
+        |   preferred UCL transport                             |
+        |      dedicated Playwright persistent profile          |
+        |      normal UCL/Microsoft SSO                         |
+        |      Moodle browser AJAX service                      |
+        |                                                       |
+        |   optional token transport                            |
+        |      moodle-mcp@0.2.0 child MCP                       |
+        |                                                       |
+        |   selected supported document -> officeparser         |
+        |                                                       |
+        +-- UCL Explore / Primo -> pinned primo-mcp-server -----+
         +-- ReadingLists@UCL -> public Talis HTTP
-        |
         +-- UCL Discovery -> public same-host record/file HTTP
 ```
 
-The two Moodle transports are implementation choices behind the same provider boundary. Clients should not need different tool names depending on how UCL authentication is achieved.
+The two Moodle transports implement the same public contract. Clients do not receive different tool names based on authentication mechanism.
 
-## Parent MCP boundary
-
-The parent is the policy boundary. It deliberately does **not** proxy arbitrary child/browser functionality.
-
-Public tools:
+## Public MCP boundary
 
 ```text
 connector_status
@@ -74,15 +65,74 @@ ucl_discovery_record
 ucl_discovery_fetch_open_file
 ```
 
-The upstream Moodle server has additional assignment, grade, calendar, quiz, forum and notification functions. Their presence upstream does not make them part of UCL Study Connector. Likewise, Playwright is never exposed as a generic browser-automation tool through this server.
+No generic browser automation tool or generic child-MCP proxy is exposed.
 
-## Moodle transport boundary
+## Moodle provider routing
 
-### Token/Web Services transport
+`MoodleProvider` chooses transport as follows:
 
-When `UCL_MOODLE_TOKEN` is present, `MoodleProvider` launches installed `moodle-mcp@0.2.0` using the current Node executable.
+1. if a genuine `UCL_MOODLE_TOKEN` is configured, use the existing `moodle-mcp` child;
+2. otherwise, if the dedicated browser profile exists, use `BrowserMoodleClient`;
+3. otherwise return an authentication/setup error that points to `npm run auth:moodle-browser`.
 
-Mapping:
+This keeps the token implementation intact while making the proven UCL browser session the practical default.
+
+## Browser-session transport
+
+`src/moodle/browser-client.ts` launches the dedicated profile lazily and keeps the context alive for the connector process. Normal operations are headless; interactive SSO is performed separately by `src/auth/moodle-browser.ts`.
+
+The browser client navigates to `/my/courses.php` to verify that the stored session is still authenticated, then executes Moodle's own authenticated AJAX interface from page context:
+
+```text
+core_webservice_get_site_info
+  -> moodle_status
+
+core_course_get_enrolled_courses_by_timeline_classification
+  -> moodle_courses
+
+core_course_get_contents
+  -> moodle_course_outline
+  -> moodle_resources
+  -> resource revalidation before download
+```
+
+The Moodle `sesskey` never leaves the browser page context. It is used only to call `/lib/ajax/service.php` and is never logged or returned through MCP.
+
+The real UCL auth probe has confirmed a valid browser session, a present Moodle sesskey, enrolled course visibility and an existing REST endpoint that rejects tokenless Web Services calls.
+
+## Browser file IDs and downloads
+
+`core_course_get_contents` can expose internal file URLs. Those URLs are never returned directly by the browser-backed public tools.
+
+Instead:
+
+```text
+course contents
+ -> visible file metadata
+ -> random process-local fileId (1 hour TTL)
+ -> MCP client selects fileId
+ -> re-query course contents
+ -> verify course/module/path/name/size identity
+ -> use current same-host file URL internally
+ -> strip token query value if present
+ -> browser-context authenticated GET
+ -> raw MCP resource OR local document extraction
+```
+
+Properties:
+
+- file IDs are opaque UUIDs, not encoded URLs;
+- IDs expire after one hour and do not survive process restart;
+- a stale/removed/hidden file fails instead of using an old URL;
+- authenticated requests must remain HTTPS on the configured Moodle host;
+- raw downloads are capped at 50 MB;
+- document extraction retains its separate 30 MB limit.
+
+For Web Services URLs under `/webservice/pluginfile.php`, the browser transport prefers the corresponding normal-session `/pluginfile.php` path and only falls back to the original same-host URL.
+
+## Token/Web Services transport
+
+When a genuine token is explicitly configured, `moodle-mcp@0.2.0` is launched locally with the current Node executable.
 
 ```text
 moodle_status          -> moodle_get_site_info
@@ -90,58 +140,28 @@ moodle_courses         -> moodle_list_courses
 moodle_course_outline  -> moodle_get_course
 moodle_resources       -> moodle_list_resources
 moodle_fetch_resource  -> moodle_download_file
-moodle_read_resource   -> moodle_download_file -> local officeparser extraction
+moodle_read_resource   -> moodle_download_file -> officeparser
 ```
 
-This reuses upstream Moodle API/file authorization logic and opaque file IDs while preventing accidental exposure of its broader tool surface.
+The upstream package's broader assignment/grade/calendar/forum/etc. surface remains hidden.
 
-The RSS token observed in UCL Moodle is not accepted as a special case.
+The RSS token visible in UCL Moodle is never accepted as a substitute.
 
-### UCL browser-session transport
+## Interactive browser authentication
 
-UCL does not support the normal Moodle mobile-app route, so a local browser-session transport is the current preferred UCL path when no genuine Web Services token is available.
+`npm run auth:moodle-browser` uses the same dedicated profile in a visible installed browser. The user completes UCL/Microsoft SSO manually; no username/password replay is implemented.
 
-The first implementation stage is `src/auth/moodle-browser.ts`, invoked by:
+The generated `.local/moodle-browser-report.json` is sanitized. The profile directory itself is credential-equivalent local state and remains gitignored.
 
-```powershell
-npm run auth:moodle-browser
-```
-
-It uses `playwright-core` with a **dedicated** persistent profile under ignored `.local/` state. On Windows it defaults to the installed Microsoft Edge channel. The user completes UCL/Microsoft SSO manually in the visible browser.
-
-The auth/probe stage intentionally does not yet implement the provider tools. It first measures the real UCL structure without guessing:
-
-- authenticated-state signals;
-- stable `/course/view.php?id=...` course links;
-- section/activity counts on one course;
-- observed `/mod/<type>/...` activity types;
-- presence of direct `pluginfile.php` links;
-- high-level REST endpoint response classification.
-
-The resulting `.local/moodle-browser-report.json` omits cookies, storage values, sesskey values, user identity, course titles/IDs and document contents. The browser profile itself is credential-equivalent local state and must never leave the machine.
-
-After the first real report, the smallest stable browser-backed read adapter should implement the existing `moodle_*` tool contract. Prefer stable Moodle IDs/URLs and browser-visible request interfaces over theme-specific selectors where possible.
-
-Browser transport invariants:
-
-- no UCL password capture/replay;
-- no reading/copying the user's normal Brave profile;
-- no generic browser tool exposed through MCP;
-- authenticated requests restricted to expected Moodle hosts/paths;
-- explicit selected-resource fetch only;
-- session expiry reported as authentication-required;
-- provider provenance preserved;
-- deleting the dedicated profile revokes local browser-session access.
-
-See `docs/AUTH.md`.
+`npm run smoke:moodle-browser` exercises site info, course listing, one outline and one resource listing through the real browser transport without downloading any resource and prints only sanitized counts.
 
 ## Selected-document extraction
 
-`src/documents/extract.ts` makes an explicitly selected course document usable without implementing format parsers here.
+`src/documents/extract.ts` converts one explicitly selected course document into model-friendly text.
 
 ```text
 selected Moodle resource
- -> transport authorizes/fetches bytes
+ -> authorized transport fetch
  -> text content: pass through
  -> binary content: enforce 30 MB extraction limit
  -> officeparser in memory
@@ -149,15 +169,15 @@ selected Moodle resource
  -> enforce 750,000-character client-output limit
 ```
 
-Initial supported binary types include PDF, PPTX, DOCX, XLSX, OpenDocument formats, RTF and EPUB when supported by `officeparser`.
+Supported initial formats include PDF, PPTX, DOCX, XLSX, OpenDocument, RTF and EPUB where supported by `officeparser`.
 
-Defaults are conservative: no OCR, no attachment/image extraction, no raw XML retention, no lecture-file writes into source, and unsupported formats fail clearly rather than being guessed at.
+OCR, attachment extraction, slide-master output and raw XML retention are disabled.
 
 ## Primo boundary
 
-`PrimoProvider` launches `geheharidas/primo-mcp-server` through `uvx` at the exact upstream commit recorded in `THIRD_PARTY.md`.
+`PrimoProvider` launches `geheharidas/primo-mcp-server` through `uvx` at the exact commit recorded in `THIRD_PARTY.md`.
 
-Verified UCL public configuration:
+Verified public UCL configuration:
 
 ```text
 base URL: https://ucl.primo.exlibrisgroup.com/primaws/rest/pub
@@ -166,72 +186,63 @@ tab:      Everything
 scope:    MyInst_and_CI
 ```
 
-No UCL user credential is passed to the Primo child.
+No UCL user credential is supplied.
 
 ## ReadingLists boundary
 
-The Talis Aspire public surface needed here is small enough that another MCP process would add complexity rather than remove it. The adapter uses public module-to-list linking plus selected-list CSV/RIS export and restricts export URLs to the configured ReadingLists host.
+The adapter uses public Talis Aspire module-to-list linking and selected-list CSV/RIS export. Export URLs are restricted to the configured ReadingLists host.
 
 ## UCL Discovery boundary
 
-Broad scholarly discovery starts with `library_search` through Primo. The Discovery adapter handles a known public repository record and explicitly selected same-host open file. It does not expose arbitrary URL fetching.
+Broad scholarly discovery starts with Primo. The Discovery adapter handles a known public repository record and one explicitly selected same-host OA file; it is not a generic URL fetcher.
 
 ## Child MCP bridge
 
-`src/mcp/child.ts` owns generic child-process MCP composition:
+`src/mcp/child.ts` provides lazy child-process composition:
 
 ```text
 lazy connect
- -> safe inherited environment + provider-specific values
- -> MCP tools/list / tools/call
- -> shared connection reuse
- -> clean close on shutdown
+ -> conservative inherited environment + provider-specific values
+ -> MCP tools/call
+ -> connection reuse
+ -> clean close
 ```
 
-Provider adapters own the names/arguments that may cross that boundary. There is intentionally no generic `call_child_tool(name, args)` public tool.
+Provider adapters own which child methods can cross the boundary.
 
-## Authentication and secrets
+## Authentication and secret classes
 
-Current state:
+- `.env`: local token/config values only; gitignored.
+- `.local/moodle-browser-profile`: credential-equivalent browser session; gitignored and never shareable.
+- `.local/moodle-browser-report.json`: intentionally sanitized diagnostics.
+- Moodle sesskey: browser-memory/page-context only; never returned.
+- opaque browser fileId: short-lived non-secret capability handle inside one connector process.
 
-- Moodle: token transport implemented; UCL browser-session auth/probe implemented; browser-backed provider reads pending the first real UCL report.
-- Talis: public.
-- Primo: public discovery endpoint.
-- UCL Discovery: public record/OA-file access.
-
-Secrets/session material stay in local `.env` or gitignored browser state and are never returned by `connector_status` or normal logs.
+Deleting the browser profile revokes local connector session access. Session expiry is surfaced as authentication-required, not as an empty course list.
 
 ## Metadata versus content
 
-The connector explicitly distinguishes discovery from content fetch/extraction:
+Discovery/structure and content fetch remain separate:
 
-- Moodle course/resource enumeration is metadata/read structure;
-- `moodle_fetch_resource` fetches one selected raw resource;
-- `moodle_read_resource` extracts one selected supported resource;
-- library search/records remain discovery metadata rather than bulk full text;
-- ReadingLists and Discovery fetch only explicitly selected lists/files.
+- course/resource tools enumerate metadata first;
+- only `moodle_fetch_resource` / `moodle_read_resource` fetch selected Moodle content;
+- library providers do not bulk-download subscribed full text;
+- ReadingLists and Discovery fetch only explicit selections.
 
-This keeps network scope and licensing behavior visible rather than silently ingesting everything.
+## Next data layer
 
-## Next data layer: cache and retrieval
-
-After real-account Moodle verification, add only a disposable cache over resources the user explicitly fetched/read:
+After real-account end-to-end Moodle tool verification, Issue #3 adds a disposable cache only over explicitly fetched/read resources:
 
 ```text
-selected/fetched provider resource
+selected provider resource
  -> source identity + modified metadata
- -> extracted structural content
- -> content hash
+ -> extracted content + content hash
  -> disposable local cache
- -> lexical search/retrieval first
- -> MCP result with provenance
+ -> lexical/structural search first
+ -> attributed MCP result
 ```
 
-Do not add vector infrastructure until lexical/structural retrieval demonstrates a real gap, and do not bulk-fetch whole courses to populate the cache.
-
-## Errors
-
-Public tool failures should distinguish at least authentication required/expired, provider unavailable, not found, safety-rejected URL/file, unsupported/oversized content, extraction failure and child/browser launch failure.
+No whole-course auto-fetch and no vector infrastructure by default.
 
 ## Repository shape
 
@@ -240,7 +251,10 @@ src/
 ├── index.ts
 ├── config.ts
 ├── auth/
-│   └── moodle-browser.ts
+│   ├── moodle-browser.ts
+│   └── moodle-browser-smoke.ts
+├── moodle/
+│   └── browser-client.ts
 ├── documents/
 │   └── extract.ts
 ├── mcp/
@@ -250,10 +264,4 @@ src/
     ├── primo.ts
     ├── talis.ts
     └── discovery.ts
-
-tests/
-├── extract.test.ts
-└── urls.test.ts
 ```
-
-Add cache/retrieval/shared-model modules only when implementing that functionality, not as empty architectural ceremony.
