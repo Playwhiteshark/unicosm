@@ -12,13 +12,17 @@ Real UCL-account testing has established all of the following:
 
 - interactive UCL/Microsoft SSO succeeds in the dedicated Edge profile;
 - `/my/courses.php` is authenticated and exposes a Moodle `sesskey`;
-- 3 enrolled course links are visible on the tested account;
+- the authenticated account exposes enrolled courses in the dashboard;
 - one real course can be inspected structurally;
 - the standard REST endpoint exists but rejects tokenless Web Services calls;
 - the reusable auth-state file contains the real `MoodleSessionmipmdl` session cookie;
 - restoring that exact saved state in **headed Edge succeeds**;
 - restoring the same saved state in **headless Edge does not authenticate**;
-- `core_webservice_get_site_info` is not available through UCL's browser AJAX endpoint.
+- `core_webservice_get_site_info` is not available through UCL's browser AJAX endpoint;
+- `core_course_get_enrolled_courses_by_timeline_classification` is available through UCL browser AJAX;
+- UCL's own course page calls `core_courseformat_get_state` and `core_course_get_contents`;
+- direct connector calls to `core_course_get_contents` fail on the tested UCL course, so it is not used as the primary course-structure transport;
+- the tested course page exposes standard activity types including `resource`, `page`, `url`, `assign`, `forum` and `hsuforum`.
 
 Therefore the supported browser transport defaults to **headed Edge**. Headless mode is retained only as an explicit compatibility/debug override.
 
@@ -52,34 +56,37 @@ The auth command also writes a sanitized report at `.local/moodle-browser-report
 
 Normal browser-backed Moodle operations restore the saved Moodle state into **headed Edge** and keep one browser/context alive for the lifetime of the connector process. The connector does not open a new browser for every tool call.
 
-The working browser transport uses Moodle's authenticated AJAX service for functions Moodle exposes to browser code:
+The working browser transport uses Moodle's authenticated AJAX service only for functions proven against UCL:
 
 ```text
-moodle_courses
+moodle_status / moodle_courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
-moodle_course_outline
-moodle_resources
-  -> core_course_get_contents
+moodle_course_outline / moodle_resources
+  -> core_courseformat_get_state
 ```
 
-Moodle upstream marks both of those course functions as AJAX-capable. UCL does not expose `core_webservice_get_site_info` through browser AJAX, so browser-backed `moodle_status` uses a successful enrolled-course AJAX read as its authenticated transport health check instead.
+`core_courseformat_get_state(courseid)` returns an encoded course state containing ordered sections and visible course modules. Moodle's upstream implementation explicitly builds this state from the user's current course context, includes section `cmlist` ordering, and exposes module id/name/type/section/url information for modules visible to that user.
+
+UCL's page was observed calling `core_course_get_contents`, but a direct connector probe of that method failed for the sampled course. The connector therefore uses `core_courseformat_get_state` for structure instead of assuming `core_course_get_contents` is generally callable.
 
 The Moodle `sesskey` remains inside the browser page/context and is never returned to Node/client output.
 
 ## Selected file access
 
-`moodle_resources` never exposes Moodle's authenticated file URL. Instead the browser transport creates a random process-local `fileId` with a one-hour TTL.
+`moodle_resources` never exposes Moodle's authenticated underlying file URL and does not download files. For each visible Moodle `resource` activity it creates a random process-local `fileId` with a one-hour TTL. The ID refers to the visible resource activity, not to a cached secret URL.
 
 When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the connector:
 
-1. re-calls `core_course_get_contents` for the original course;
-2. verifies the module/file is still visible and matches the recorded filename/path/size identity;
-3. uses the current same-host Moodle file URL internally;
-4. strips any `token` query parameter before browser-session fetching;
-5. rejects non-HTTPS or non-Moodle-host URLs;
-6. fetches only that explicitly selected resource;
-7. returns raw bytes or passes them to the existing local document extractor.
+1. re-calls `core_courseformat_get_state` for the original course;
+2. verifies the selected module is still visible and still a `resource` activity;
+3. uses the current same-host Moodle resource activity URL internally;
+4. follows that selected activity only at fetch time;
+5. accepts direct file responses or resolves same-host `pluginfile.php` links from the resource page;
+6. strips token query parameters before browser-session file fetching;
+7. rejects non-HTTPS, off-host or login redirects;
+8. fetches only that explicitly selected resource;
+9. returns raw bytes or passes them to the existing local document extractor.
 
 Browser file IDs intentionally do not survive a connector restart. Call `moodle_resources` again to obtain fresh IDs.
 
@@ -121,6 +128,14 @@ npm run diagnose:moodle-browser
 ```
 
 This reports only cookie names/domain/flags and boolean/count authentication signals. It never prints cookie values. It was used to establish that UCL accepts the restored Moodle session in headed Edge but not headless Edge.
+
+Page-surface diagnostic:
+
+```powershell
+npm run diagnose:moodle-surface
+```
+
+This reports only sanitized structural/AJAX metadata and was used to identify UCL's actual course-page surface before selecting the course-format state transport.
 
 Optional runtime override for explicit testing only:
 

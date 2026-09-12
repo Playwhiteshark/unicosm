@@ -22,42 +22,57 @@ export interface BrowserMoodleConfig {
 interface FileRef {
   courseId: number;
   moduleId: number;
-  filename: string;
-  filepath: string;
-  mimeType: string;
-  size?: number;
-  modifiedAt?: number;
+  moduleName: string;
+  moduleUrl: string;
   expiresAt: number;
 }
 
-interface CourseFile {
-  type?: string;
-  filename?: string;
-  filepath?: string;
-  filesize?: number;
-  fileurl?: string;
-  timemodified?: number;
-  mimetype?: string;
-}
-
 interface CourseModule {
-  id?: number;
-  name?: string;
-  modname?: string;
-  instance?: number;
-  url?: string;
-  visible?: number | boolean;
-  description?: string;
-  contents?: CourseFile[];
+  id?: number | undefined;
+  name?: string | undefined;
+  modname?: string | undefined;
+  instance?: number | undefined;
+  url?: string | undefined;
+  visible?: number | boolean | undefined;
+  description?: string | undefined;
 }
 
 interface CourseSection {
-  id?: number;
-  name?: string;
-  section?: number;
-  summary?: string;
-  visible?: number | boolean;
-  modules?: CourseModule[];
+  id?: number | undefined;
+  name?: string | undefined;
+  section?: number | undefined;
+  summary?: string | undefined;
+  visible?: number | boolean | undefined;
+  modules?: CourseModule[] | undefined;
+}
+
+interface CourseStateSection {
+  id?: number | undefined;
+  section?: number | undefined;
+  number?: number | undefined;
+  title?: string | undefined;
+  rawtitle?: string | null | undefined;
+  cmlist?: number[] | undefined;
+  visible?: boolean | undefined;
+  sectionurl?: string | undefined;
+}
+
+interface CourseStateModule {
+  id?: number | undefined;
+  name?: string | undefined;
+  visible?: boolean | undefined;
+  uservisible?: boolean | undefined;
+  sectionid?: number | undefined;
+  sectionnumber?: number | undefined;
+  module?: string | undefined;
+  modname?: string | undefined;
+  url?: string | undefined;
+}
+
+interface CourseState {
+  course?: Record<string, unknown> | undefined;
+  section: CourseStateSection[];
+  cm: CourseStateModule[];
 }
 
 const FILE_ID_TTL_MS = 60 * 60 * 1000;
@@ -79,14 +94,13 @@ export class BrowserMoodleClient {
   }
 
   async status() {
-    const info = await this.ajax<Record<string, unknown>>("core_webservice_get_site_info", {});
+    const courses = await this.courses();
     return {
       transport: "browser-session",
       site: this.config.siteUrl,
       authenticated: true,
-      siteName: stringField(info, "sitename") ?? stringField(info, "siteurl") ?? "UCL Moodle",
-      moodleRelease: stringField(info, "release"),
-      moodleVersion: stringField(info, "version"),
+      siteName: "UCL Moodle",
+      detectedCourseCount: courses.length,
     };
   }
 
@@ -121,8 +135,30 @@ export class BrowserMoodleClient {
   }
 
   async courseContents(courseId: number): Promise<CourseSection[]> {
-    const data = await this.ajax<unknown>("core_course_get_contents", { courseid: courseId });
-    return Array.isArray(data) ? data.filter(isRecord) as CourseSection[] : [];
+    const state = await this.courseState(courseId);
+    const modulesById = new Map<number, CourseStateModule>();
+    for (const module of state.cm) {
+      if (typeof module.id === "number") modulesById.set(module.id, module);
+    }
+
+    return state.section.map((section) => ({
+      id: section.id,
+      section: section.section ?? section.number,
+      name: section.title ?? section.rawtitle ?? "",
+      summary: "",
+      visible: section.visible,
+      modules: (section.cmlist ?? [])
+        .map((id) => modulesById.get(id))
+        .filter((module): module is CourseStateModule => Boolean(module))
+        .map((module) => ({
+          id: module.id,
+          name: module.name ?? "",
+          modname: module.module ?? module.modname ?? "unknown",
+          visible: module.visible,
+          url: safeSameSiteUrl(module.url, this.config.siteUrl),
+          description: "",
+        })),
+    }));
   }
 
   async outline(courseId: number) {
@@ -150,68 +186,65 @@ export class BrowserMoodleClient {
 
   async resources(courseId: number) {
     this.pruneFileRefs();
-    const sections = await this.courseContents(courseId);
+    const state = await this.courseState(courseId);
+    const modulesById = new Map<number, CourseStateModule>();
+    for (const module of state.cm) {
+      if (typeof module.id === "number") modulesById.set(module.id, module);
+    }
 
     return {
       courseId,
-      sections: sections.map((section) => {
+      sections: state.section.map((section) => {
         const resources: Array<Record<string, unknown>> = [];
         const links: Array<Record<string, unknown>> = [];
 
-        for (const module of section.modules ?? []) {
-          const moduleId = typeof module.id === "number" ? module.id : undefined;
-          if (!moduleId) continue;
+        for (const moduleId of section.cmlist ?? []) {
+          const module = modulesById.get(moduleId);
+          if (!module || typeof module.id !== "number") continue;
 
+          const moduleType = module.module ?? module.modname ?? "unknown";
           const moduleUrl = safeSameSiteUrl(module.url, this.config.siteUrl);
           if (moduleUrl) {
             links.push({
-              moduleId,
+              moduleId: module.id,
               name: module.name ?? "",
-              type: module.modname ?? "unknown",
+              type: moduleType,
               url: moduleUrl,
             });
           }
 
-          for (const file of module.contents ?? []) {
-            if (file.type !== "file" || !file.filename || !file.fileurl) continue;
-            if (!safeSameSiteUrl(file.fileurl, this.config.siteUrl)) continue;
+          if (moduleType !== "resource" || !moduleUrl) continue;
 
-            const fileId = randomUUID();
-            const ref: FileRef = {
-              courseId,
-              moduleId,
-              filename: file.filename,
-              filepath: file.filepath ?? "/",
-              mimeType: file.mimetype ?? "application/octet-stream",
-              expiresAt: Date.now() + FILE_ID_TTL_MS,
-              ...(typeof file.filesize === "number" ? { size: file.filesize } : {}),
-              ...(typeof file.timemodified === "number" ? { modifiedAt: file.timemodified } : {}),
-            };
-            this.fileRefs.set(fileId, ref);
+          const fileId = randomUUID();
+          const ref: FileRef = {
+            courseId,
+            moduleId: module.id,
+            moduleName: module.name ?? "Moodle resource",
+            moduleUrl,
+            expiresAt: Date.now() + FILE_ID_TTL_MS,
+          };
+          this.fileRefs.set(fileId, ref);
 
-            resources.push({
-              fileId,
-              moduleId,
-              moduleName: module.name ?? "",
-              moduleType: module.modname ?? "unknown",
-              filename: ref.filename,
-              filepath: ref.filepath,
-              mimeType: ref.mimeType,
-              ...(typeof ref.size === "number" ? { size: ref.size } : {}),
-              ...(typeof ref.modifiedAt === "number" ? { modifiedAt: ref.modifiedAt } : {}),
-            });
-          }
+          resources.push({
+            fileId,
+            moduleId: module.id,
+            moduleName: ref.moduleName,
+            moduleType: "resource",
+            displayName: ref.moduleName,
+            resolvesOnFetch: true,
+          });
         }
 
         return {
           id: section.id,
-          number: section.section,
-          name: section.name ?? "",
+          number: section.section ?? section.number,
+          name: section.title ?? section.rawtitle ?? "",
           resources,
           links,
         };
       }),
       fileIdTtlMinutes: FILE_ID_TTL_MS / 60_000,
+      note: "Resource file IDs represent visible Moodle resource activities and resolve to the current underlying file only when explicitly fetched.",
     };
   }
 
@@ -222,10 +255,11 @@ export class BrowserMoodleClient {
       throw new Error("Unknown or expired fileId. Call moodle_resources again to obtain a fresh fileId.");
     }
 
-    const current = await this.findCurrentFile(ref);
-    if (!current.fileurl) throw new Error("Selected Moodle file no longer has a downloadable URL.");
+    const current = await this.findCurrentResource(ref);
+    const moduleUrl = safeSameSiteUrl(current.url, this.config.siteUrl);
+    if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
 
-    const response = await this.fetchFileResponse(current.fileurl);
+    const response = await this.resolveResourceResponse(moduleUrl);
     const contentLength = Number(response.headers()["content-length"] ?? "0");
     if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
       throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
@@ -236,11 +270,10 @@ export class BrowserMoodleClient {
       throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
     }
 
-    const mimeType = normalizeMime(
-      response.headers()["content-type"] ?? current.mimetype ?? ref.mimeType,
-    );
-    const uri = `moodle-browser://resource/${encodeURIComponent(fileId)}/${encodeURIComponent(ref.filename)}`;
-    const heading = `**${ref.filename}** (${mimeType || "application/octet-stream"}, ${bytes.byteLength} bytes)`;
+    const mimeType = normalizeMime(response.headers()["content-type"] ?? "application/octet-stream");
+    const filename = filenameFromResponse(response, ref.moduleName);
+    const uri = `moodle-browser://resource/${encodeURIComponent(fileId)}/${encodeURIComponent(filename)}`;
+    const heading = `**${filename}** (${mimeType || "application/octet-stream"}, ${bytes.byteLength} bytes)`;
 
     if (isTextMime(mimeType) && bytes.byteLength <= TEXT_PREVIEW_BYTES) {
       return {
@@ -283,6 +316,47 @@ export class BrowserMoodleClient {
 
     if (context) await context.close();
     if (browser?.isConnected()) await browser.close();
+  }
+
+  private async courseState(courseId: number): Promise<CourseState> {
+    const raw = await this.ajax<unknown>("core_courseformat_get_state", { courseid: courseId });
+    let parsed: unknown = raw;
+    if (typeof raw === "string") {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Moodle course-format state returned invalid JSON.");
+      }
+    }
+
+    if (!isRecord(parsed)) throw new Error("Moodle course-format state returned an invalid payload.");
+    const sections = Array.isArray(parsed.section) ? parsed.section.filter(isRecord) : [];
+    const modules = Array.isArray(parsed.cm) ? parsed.cm.filter(isRecord) : [];
+
+    return {
+      course: isRecord(parsed.course) ? parsed.course : undefined,
+      section: sections.map((section) => ({
+        id: numberField(section, "id"),
+        section: numberField(section, "section"),
+        number: numberField(section, "number"),
+        title: stringField(section, "title"),
+        rawtitle: nullableStringField(section, "rawtitle"),
+        cmlist: numberArrayField(section, "cmlist"),
+        visible: booleanField(section, "visible"),
+        sectionurl: safeSameSiteUrl(stringField(section, "sectionurl"), this.config.siteUrl),
+      })),
+      cm: modules.map((module) => ({
+        id: numberField(module, "id"),
+        name: stringField(module, "name"),
+        visible: booleanField(module, "visible"),
+        uservisible: booleanField(module, "uservisible"),
+        sectionid: numberField(module, "sectionid"),
+        sectionnumber: numberField(module, "sectionnumber"),
+        module: stringField(module, "module"),
+        modname: stringField(module, "modname"),
+        url: safeSameSiteUrl(stringField(module, "url"), this.config.siteUrl),
+      })),
+    };
   }
 
   private async ajax<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
@@ -427,21 +501,50 @@ export class BrowserMoodleClient {
     }
   }
 
-  private async findCurrentFile(ref: FileRef): Promise<CourseFile> {
-    const sections = await this.courseContents(ref.courseId);
-    for (const section of sections) {
-      for (const module of section.modules ?? []) {
-        if (module.id !== ref.moduleId) continue;
-        for (const file of module.contents ?? []) {
-          if (file.type !== "file") continue;
-          if (file.filename !== ref.filename) continue;
-          if ((file.filepath ?? "/") !== ref.filepath) continue;
-          if (typeof ref.size === "number" && typeof file.filesize === "number" && file.filesize !== ref.size) continue;
-          return file;
-        }
+  private async findCurrentResource(ref: FileRef): Promise<CourseStateModule> {
+    const state = await this.courseState(ref.courseId);
+    const module = state.cm.find((candidate) => candidate.id === ref.moduleId);
+    if (!module || (module.module ?? module.modname) !== "resource") {
+      throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
+    }
+    return module;
+  }
+
+  private async resolveResourceResponse(moduleUrl: string): Promise<APIResponse> {
+    const { context } = await this.ensureAuthenticated();
+    const expected = new URL(this.config.siteUrl);
+    const source = new URL(moduleUrl);
+    if (source.protocol !== "https:" || source.hostname !== expected.hostname) {
+      throw new Error("Moodle returned a resource URL outside the configured HTTPS Moodle host.");
+    }
+
+    const initial = await context.request.get(source.toString(), {
+      failOnStatusCode: false,
+      timeout: 60_000,
+      maxRedirects: 10,
+    });
+    if (initial.status() < 200 || initial.status() >= 300) {
+      throw new Error(`Moodle resource resolution failed with HTTP ${initial.status()}.`);
+    }
+
+    const finalUrl = new URL(initial.url());
+    if (finalUrl.hostname !== expected.hostname || finalUrl.pathname.startsWith("/login/")) {
+      throw new Error("Moodle resource resolution left the configured Moodle host or reached login.");
+    }
+
+    const initialMime = normalizeMime(initial.headers()["content-type"] ?? "");
+    if (!isHtmlMime(initialMime)) return initial;
+
+    const html = await initial.text();
+    for (const candidate of pluginfileCandidates(html, finalUrl)) {
+      try {
+        return await this.fetchFileResponse(candidate);
+      } catch {
+        // Try the next same-host pluginfile candidate.
       }
     }
-    throw new Error("Selected Moodle file is no longer visible in the course. Call moodle_resources again.");
+
+    throw new Error("Selected Moodle resource resolved to an HTML page but no accessible pluginfile link was found.");
   }
 
   private async fetchFileResponse(fileUrl: string): Promise<APIResponse> {
@@ -472,6 +575,7 @@ export class BrowserMoodleClient {
 
       const finalUrl = new URL(response.url());
       if (finalUrl.hostname !== expected.hostname || finalUrl.pathname.startsWith("/login/")) continue;
+      if (isHtmlMime(normalizeMime(response.headers()["content-type"] ?? ""))) continue;
       return response;
     }
 
@@ -495,9 +599,26 @@ function stringField(value: Record<string, unknown>, key: string): string | unde
   return typeof field === "string" ? field : undefined;
 }
 
+function nullableStringField(value: Record<string, unknown>, key: string): string | null | undefined {
+  const field = value[key];
+  if (field === null) return null;
+  return typeof field === "string" ? field : undefined;
+}
+
 function numberField(value: Record<string, unknown>, key: string): number | undefined {
   const field = value[key];
   return typeof field === "number" && Number.isFinite(field) ? field : undefined;
+}
+
+function numberArrayField(value: Record<string, unknown>, key: string): number[] {
+  const field = value[key];
+  if (!Array.isArray(field)) return [];
+  return field.filter((item): item is number => typeof item === "number" && Number.isFinite(item));
+}
+
+function booleanField(value: Record<string, unknown>, key: string): boolean | undefined {
+  const field = value[key];
+  return typeof field === "boolean" ? field : undefined;
 }
 
 function booleanish(value: unknown): boolean | undefined {
@@ -521,6 +642,51 @@ function safeSameSiteUrl(value: string | undefined, siteUrl: string): string | u
   }
 }
 
+function pluginfileCandidates(html: string, baseUrl: URL): string[] {
+  const matches = new Set<string>();
+  const pattern = /(?:href|src|data)\s*=\s*["']([^"']*(?:\/webservice\/pluginfile\.php|\/pluginfile\.php)[^"']*)["']/gi;
+  for (const match of html.matchAll(pattern)) {
+    const raw = match[1];
+    if (!raw) continue;
+    try {
+      const decoded = raw.replace(/&amp;/g, "&");
+      const parsed = new URL(decoded, baseUrl);
+      if (parsed.protocol === "https:" && parsed.hostname === baseUrl.hostname) {
+        matches.add(parsed.toString());
+      }
+    } catch {
+      // Ignore malformed candidate URLs.
+    }
+  }
+  return [...matches];
+}
+
+function filenameFromResponse(response: APIResponse, fallback: string): string {
+  const disposition = response.headers()["content-disposition"] ?? "";
+  const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8.replace(/^"|"$/g, ""));
+    } catch {
+      return utf8.replace(/^"|"$/g, "");
+    }
+  }
+
+  const plain = disposition.match(/filename\s*=\s*"([^"]+)"/i)?.[1]
+    ?? disposition.match(/filename\s*=\s*([^;]+)/i)?.[1]?.trim();
+  if (plain) return plain.replace(/^"|"$/g, "");
+
+  try {
+    const url = new URL(response.url());
+    const name = url.pathname.split("/").filter(Boolean).pop();
+    if (name) return decodeURIComponent(name);
+  } catch {
+    // Fall through to the activity name.
+  }
+
+  return fallback || "document";
+}
+
 function normalizeMime(value: string): string {
   return value.split(";", 1)[0]!.trim().toLowerCase();
 }
@@ -531,6 +697,10 @@ function isTextMime(value: string): boolean {
     || value.endsWith("+json")
     || value === "application/xml"
     || value.endsWith("+xml");
+}
+
+function isHtmlMime(value: string): boolean {
+  return value === "text/html" || value === "application/xhtml+xml";
 }
 
 export function browserProfileDisplayPath(profileDirectory: string): string {

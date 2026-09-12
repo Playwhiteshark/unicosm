@@ -11,7 +11,7 @@ The connector has a TypeScript/MCP runtime, public-provider adapters, selected-d
 - **UCL browser-session transport — preferred/current path.** The user signs in normally through UCL/Microsoft SSO in a dedicated Edge profile. The connector then reuses a Moodle-only saved Playwright auth state locally. Real-account testing showed that UCL accepts the restored session in **headed Edge** but not headless Edge, so headed mode is the default.
 - **Web Services token transport — optional compatibility path.** `moodle-mcp@0.2.0` remains available if UCL ever exposes a genuine Moodle Web Services/mobile token. The RSS token visible in UCL Moodle is not such a token.
 
-The real account has confirmed authenticated `/my/courses.php`, a valid Moodle sesskey, three enrolled course links, a reusable `MoodleSessionmipmdl` cookie, and successful session restoration in headed Edge. The standard REST endpoint exists but rejects tokenless calls. UCL also does not expose `core_webservice_get_site_info` through browser AJAX, so browser-backed status uses an enrolled-course AJAX read as its health check instead.
+Real-account diagnostics confirmed authenticated session reuse, working enrolled-course AJAX, and UCL's course-format state surface. UCL's own page calls both `core_courseformat_get_state` and `core_course_get_contents`, but direct connector calls to `core_course_get_contents` fail on the sampled course; the browser transport therefore uses `core_courseformat_get_state` for course structure.
 
 Other reused components:
 
@@ -94,28 +94,31 @@ The reusable auth-state file contains only cookies/storage applicable to the con
 
 With no genuine token configured, the existing `moodle_*` tools restore the saved Moodle state into one **headed Edge** browser/context for the lifetime of the connector process.
 
-The working browser AJAX calls are:
+The proven UCL browser calls are:
 
 ```text
-moodle_courses
+moodle_status / moodle_courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
 moodle_course_outline / moodle_resources
-  -> core_course_get_contents
+  -> core_courseformat_get_state
 ```
 
-Moodle upstream marks both course functions as AJAX-capable. UCL does not expose `core_webservice_get_site_info` through browser AJAX, so browser-backed `moodle_status` uses a successful enrolled-course AJAX read as the authenticated transport health check.
+`core_courseformat_get_state` supplies ordered visible sections and course-module state. The connector maps that state into the stable MCP outline/resource model. UCL's page was observed calling `core_course_get_contents`, but a direct connector probe of that method failed for the sampled course, so it is not the primary transport.
 
 Selected-resource flow:
 
 ```text
 moodle_resources
+  -> visible Moodle resource activity
   -> short-lived opaque fileId
+  -> no file download
 
 moodle_fetch_resource
-  -> re-query current course contents
-  -> verify file still visible
-  -> same-host authenticated selected-file fetch
+  -> re-query current course-format state
+  -> verify resource activity still visible
+  -> resolve that selected activity to its current same-host file
+  -> authenticated selected-file fetch
 
 moodle_read_resource
   -> same explicit fetch
@@ -141,6 +144,14 @@ npm run diagnose:moodle-browser
 ```
 
 This prints only cookie names/domain/flags and boolean/count auth signals. It was used to prove that the saved Moodle session works in headed Edge but not headless Edge.
+
+For sanitized UCL page-surface diagnostics:
+
+```powershell
+npm run diagnose:moodle-surface
+```
+
+This prints only structural/AJAX method metadata and no private course/user content. It was used to identify the course-format state transport.
 
 Optional browser settings:
 
@@ -211,7 +222,7 @@ MCP client / assistant
         v
 UCL Study Connector (MCP v2 policy/composition layer)
         |
-        +-- Moodle --+-- headed browser session -> Moodle AJAX (preferred UCL path)
+        +-- Moodle --+-- headed browser session -> proven Moodle AJAX/state calls
         |            |
         |            +-- token -> moodle-mcp@0.2.0 (optional)
         |            |
@@ -237,7 +248,7 @@ UCL Study Connector remains the policy boundary. Playwright is not exposed as a 
 
 ## Current remaining work
 
-Issue #1 now tracks only real-account end-to-end verification of the implemented browser-backed Moodle tools: list courses, inspect one course, enumerate resources, explicitly fetch one permitted file, extract one PDF/PPTX/DOCX, and confirm session persistence/refresh behavior.
+Issue #1 now tracks real-account end-to-end verification of the implemented browser-backed Moodle tools: list courses, inspect one course, enumerate resources, explicitly fetch one permitted file, extract one PDF/PPTX/DOCX, and confirm session persistence/refresh behavior.
 
 Issue #3 is the next data layer after that: a disposable local extraction cache + lexical retrieval across documents the user explicitly fetched/read. It must not become an automatic whole-course mirror.
 
