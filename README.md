@@ -73,8 +73,8 @@ Provider-specific concepts should not be forced into one lossy universal schema.
 
 - [x] Create private standalone repository.
 - [x] Establish repository ownership, security, architecture and development docs.
-- [ ] Register the repository in `personal-ops/standalone-projects.json`.
-- [ ] Open the first Moodle authentication/provider spike issue.
+- [x] Register the repository in `personal-ops/standalone-projects.json`.
+- [x] Open the first Moodle authentication/provider spike issue.
 
 ### Phase 1 — provider feasibility spikes
 
