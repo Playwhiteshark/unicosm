@@ -1,0 +1,66 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+
+export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
+
+export interface MoodleConfig {
+  siteUrl: string;
+  token?: string;
+  entrypoint: string;
+}
+
+export interface PrimoConfig {
+  enabled: boolean;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export interface AppConfig {
+  moodle: MoodleConfig;
+  primo: PrimoConfig;
+  readingListsBaseUrl: string;
+  discoveryBaseUrl: string;
+}
+
+function trimmed(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
+export function resolveMoodleEntrypoint(): string {
+  const require = createRequire(import.meta.url);
+  const packageJson = require.resolve("moodle-mcp/package.json");
+  return path.join(path.dirname(packageJson), "dist", "server.js");
+}
+
+export function loadConfig(): AppConfig {
+  const moodleSite = trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk";
+  const moodleToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
+
+  return {
+    moodle: {
+      siteUrl: moodleSite.replace(/\/+$/, ""),
+      ...(moodleToken ? { token: moodleToken } : {}),
+      entrypoint: resolveMoodleEntrypoint(),
+    },
+    primo: {
+      enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",
+      command: "uvx",
+      args: [
+        "--from",
+        `git+https://github.com/geheharidas/primo-mcp-server@${PRIMO_UPSTREAM_COMMIT}`,
+        "primo-mcp-server",
+      ],
+      env: {
+        PRIMO_BASE_URL: "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
+        PRIMO_VID: "44UCL_INST:UCL_VU2",
+        PRIMO_INSTITUTION_NAME: "UCL",
+        PRIMO_TAB_EVERYTHING: "Everything",
+        PRIMO_SCOPE_COMBINED: "MyInst_and_CI",
+      },
+    },
+    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://readinglists.ucl.ac.uk").replace(/\/+$/, ""),
+    discoveryBaseUrl: (trimmed("UCL_DISCOVERY_BASE_URL") ?? "https://discovery.ucl.ac.uk").replace(/\/+$/, ""),
+  };
+}
