@@ -4,6 +4,8 @@ import process from "node:process";
 
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
+import { browserStorageStatePath, cookieAppliesToHost } from "../moodle/browser-state.js";
+
 const DEFAULT_SITE = "https://moodle.ucl.ac.uk";
 const DEFAULT_CHANNEL = process.platform === "win32" ? "msedge" : "chrome";
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -270,10 +272,32 @@ async function probeRestEndpoint(context: BrowserContext, site: string): Promise
   }
 }
 
+async function saveReusableMoodleState(
+  context: BrowserContext,
+  site: string,
+  storageStatePath: string,
+): Promise<void> {
+  const target = new URL(site);
+  const fullState = await context.storageState();
+  const cookies = fullState.cookies.filter((cookie) => cookieAppliesToHost(cookie.domain, target.hostname));
+  const origins = fullState.origins.filter((origin) => origin.origin === target.origin);
+
+  if (cookies.length === 0) {
+    throw new Error("Authenticated Moodle session did not expose any Moodle-applicable cookies to persist.");
+  }
+
+  await fs.writeFile(
+    storageStatePath,
+    `${JSON.stringify({ cookies, origins }, null, 2)}\n`,
+    { encoding: "utf8", mode: 0o600 },
+  );
+}
+
 async function main(): Promise<void> {
   const site = normalizeSite(env("UCL_MOODLE_URL") ?? DEFAULT_SITE);
   const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? DEFAULT_CHANNEL;
   const profileDirectory = path.resolve(env("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile");
+  const storageStatePath = browserStorageStatePath(profileDirectory);
   const reportPath = path.resolve(".local/moodle-browser-report.json");
   const dashboardUrl = siteUrl(site, "/my/courses.php");
 
@@ -313,12 +337,19 @@ async function main(): Promise<void> {
     const sampleCourseProbe = courses[0] ? await probeFirstCourse(page, courses[0]) : undefined;
     const restEndpoint = await probeRestEndpoint(context, site);
 
-    // Return to a generic dashboard before reading any report-visible title/path.
+    // Return to a generic dashboard before saving state or reading any report-visible title/path.
     // This prevents a sampled course name or ID from leaking into the shareable report.
     await page.goto(dashboardUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
+
+    const finalAuth = await authSnapshot(page, site);
+    if (!finalAuth.authenticated || !finalAuth.hasSesskey) {
+      throw new Error("Moodle session was no longer authenticated when preparing reusable local state.");
+    }
+
+    await saveReusableMoodleState(context, site, storageStatePath);
 
     const report: BrowserProbeReport = {
       generatedAt: new Date().toISOString(),
@@ -328,13 +359,14 @@ async function main(): Promise<void> {
       authenticated: true,
       finalPath: safeFinalPath(page.url()),
       pageTitle: await page.title(),
-      hasMoodleSesskey: auth.hasSesskey || authenticated.hasSesskey,
+      hasMoodleSesskey: auth.hasSesskey || authenticated.hasSesskey || finalAuth.hasSesskey,
       detectedCourseCount: courses.length,
       ...(sampleCourseProbe ? { sampleCourseProbe } : {}),
       restEndpoint,
       notes: [
         "Report intentionally omits cookies, sesskey values, usernames, course titles, course IDs and document contents.",
-        "The browser profile itself is sensitive local auth state and is gitignored.",
+        "The browser profile and reusable Moodle auth-state file are sensitive local authentication state and are gitignored.",
+        "The reusable auth-state file is restricted to cookies/storage applicable to the configured Moodle site; Microsoft identity-provider state is not copied into it.",
         "A successful browser probe does not imply Moodle Web Services/mobile-token support.",
       ],
     };
@@ -343,7 +375,8 @@ async function main(): Promise<void> {
 
     console.log(JSON.stringify(report, null, 2));
     console.error(`\nSanitized report written to ${reportPath}`);
-    console.error("You can share the report contents for debugging; do not share the browser profile directory.");
+    console.error("Reusable Moodle browser auth state saved locally for headless connector runs.");
+    console.error("You can share the report contents for debugging; do not share the browser profile or auth-state file.");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/channel|executable|browser/i.test(message)) {

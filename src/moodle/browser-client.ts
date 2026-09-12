@@ -2,7 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { chromium, type APIResponse, type BrowserContext, type Page } from "playwright-core";
+import {
+  chromium,
+  type APIResponse,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright-core";
+
+import { browserStorageStatePath } from "./browser-state.js";
 
 export interface BrowserMoodleConfig {
   siteUrl: string;
@@ -57,6 +65,7 @@ const MAX_RAW_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 const TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
 
 export class BrowserMoodleClient {
+  private browser: Browser | undefined;
   private context: BrowserContext | undefined;
   private page: Page | undefined;
   private opening: Promise<{ context: BrowserContext; page: Page }> | undefined;
@@ -65,7 +74,8 @@ export class BrowserMoodleClient {
   constructor(private readonly config: BrowserMoodleConfig) {}
 
   get profileExists(): boolean {
-    return fs.existsSync(this.config.profileDirectory);
+    return fs.existsSync(this.config.profileDirectory)
+      || fs.existsSync(browserStorageStatePath(this.config.profileDirectory));
   }
 
   async status() {
@@ -265,10 +275,14 @@ export class BrowserMoodleClient {
 
   async close(): Promise<void> {
     const context = this.context;
+    const browser = this.browser;
+    this.browser = undefined;
     this.context = undefined;
     this.page = undefined;
     this.opening = undefined;
+
     if (context) await context.close();
+    if (browser?.isConnected()) await browser.close();
   }
 
   private async ajax<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
@@ -327,6 +341,11 @@ export class BrowserMoodleClient {
 
     const authenticated = await opened.page.evaluate(() => {
       const bodyClass = document.body?.className ?? "";
+      const courseLinkCount = document.querySelectorAll('a[href*="/course/view.php?id="]').length;
+      const hasLogoutLink = Boolean(document.querySelector('a[href*="/login/logout.php"]'));
+      const hasUserMenu = Boolean(
+        document.querySelector('[data-region="user-menu"], .usermenu, [aria-label*="user" i][aria-haspopup="true"]'),
+      );
       const maybeM = (window as unknown as {
         M?: { cfg?: { sesskey?: string | null; userid?: string | number | null } };
       }).M;
@@ -334,11 +353,25 @@ export class BrowserMoodleClient {
         notLoggedIn: bodyClass.split(/\s+/).includes("notloggedin"),
         hasSesskey: typeof maybeM?.cfg?.sesskey === "string" && maybeM.cfg.sesskey.length > 0,
         hasUserId: maybeM?.cfg?.userid !== undefined && maybeM.cfg.userid !== null,
+        hasLogoutLink,
+        hasUserMenu,
+        courseLinkCount,
       };
     });
 
-    if (authenticated.notLoggedIn || !authenticated.hasSesskey || !authenticated.hasUserId) {
-      throw new Error("UCL Moodle browser session has expired. Run `npm run auth:moodle-browser` locally to refresh it, then retry.");
+    const hasIdentitySignal = authenticated.hasUserId
+      || authenticated.hasLogoutLink
+      || authenticated.hasUserMenu
+      || authenticated.courseLinkCount > 0;
+
+    if (authenticated.notLoggedIn || !authenticated.hasSesskey || !hasIdentitySignal) {
+      throw new Error(
+        "UCL Moodle browser session is not usable or has expired "
+        + `(signals: sesskey=${authenticated.hasSesskey}, user=${authenticated.hasUserId}, `
+        + `logout=${authenticated.hasLogoutLink}, userMenu=${authenticated.hasUserMenu}, `
+        + `courseLinks=${authenticated.courseLinkCount}). `
+        + "Run `npm run auth:moodle-browser` locally to refresh it, then retry.",
+      );
     }
 
     return opened;
@@ -350,10 +383,32 @@ export class BrowserMoodleClient {
     }
     if (this.opening) return this.opening;
     if (!this.profileExists) {
-      throw new Error("No UCL Moodle browser profile exists. Run `npm run auth:moodle-browser` locally first.");
+      throw new Error("No UCL Moodle browser authentication state exists. Run `npm run auth:moodle-browser` locally first.");
     }
 
     this.opening = (async () => {
+      const storageState = browserStorageStatePath(this.config.profileDirectory);
+      if (fs.existsSync(storageState)) {
+        const browser = await chromium.launch({
+          channel: this.config.channel,
+          headless: this.config.headless,
+        });
+        try {
+          const context = await browser.newContext({
+            storageState,
+            viewport: null,
+          });
+          const page = await context.newPage();
+          this.browser = browser;
+          this.context = context;
+          this.page = page;
+          return { context, page };
+        } catch (error) {
+          await browser.close();
+          throw error;
+        }
+      }
+
       const context = await chromium.launchPersistentContext(this.config.profileDirectory, {
         channel: this.config.channel,
         headless: this.config.headless,
