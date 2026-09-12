@@ -11,24 +11,25 @@ function valueType(value: unknown): string {
   return typeof value;
 }
 
-function recordKeys(value: unknown): string[] {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
-  return Object.keys(value).sort();
-}
-
 function recordsFromContainer(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) {
-    return value.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
+    return value.filter((item): item is Record<string, unknown> => (
+      typeof item === "object" && item !== null && !Array.isArray(item)
+    ));
   }
   if (typeof value === "object" && value !== null) {
-    return Object.values(value).filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
+    return Object.values(value).filter((item): item is Record<string, unknown> => (
+      typeof item === "object" && item !== null && !Array.isArray(item)
+    ));
   }
   return [];
 }
 
 function unionKeys(records: Record<string, unknown>[]): string[] {
   const keys = new Set<string>();
-  for (const record of records) for (const key of Object.keys(record)) keys.add(key);
+  for (const record of records) {
+    for (const key of Object.keys(record)) keys.add(key);
+  }
   return [...keys].sort();
 }
 
@@ -39,6 +40,76 @@ function typeHistogram(values: unknown[]): Record<string, number> {
     histogram[type] = (histogram[type] ?? 0) + 1;
   }
   return histogram;
+}
+
+function summarizeCourseState(rawData: unknown) {
+  let parsed: unknown = rawData;
+  let parseSucceeded = true;
+  if (typeof rawData === "string") {
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      parseSucceeded = false;
+    }
+  }
+
+  const root = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : undefined;
+  const section = root?.section;
+  const cm = root?.cm;
+  const sections = recordsFromContainer(section);
+  const cms = recordsFromContainer(cm);
+  const cmlists = sections.map((record) => record.cmlist);
+  const cmlistEntries: unknown[] = [];
+  for (const value of cmlists) {
+    if (Array.isArray(value)) cmlistEntries.push(...value);
+  }
+
+  return {
+    rawDataType: valueType(rawData),
+    parseSucceeded,
+    parsedRootType: valueType(parsed),
+    rootKeys: root ? Object.keys(root).sort() : [],
+    sectionContainer: {
+      type: valueType(section),
+      recordCount: sections.length,
+      objectKeyCount: typeof section === "object" && section !== null && !Array.isArray(section)
+        ? Object.keys(section).length
+        : 0,
+      recordKeys: unionKeys(sections),
+    },
+    cmContainer: {
+      type: valueType(cm),
+      recordCount: cms.length,
+      objectKeyCount: typeof cm === "object" && cm !== null && !Array.isArray(cm)
+        ? Object.keys(cm).length
+        : 0,
+      recordKeys: unionKeys(cms),
+    },
+    cmlist: {
+      valueTypes: typeHistogram(cmlists),
+      arrays: cmlists.filter(Array.isArray).length,
+      totalEntries: cmlistEntries.length,
+      entryTypes: typeHistogram(cmlistEntries),
+    },
+    cmFieldPresence: {
+      id: cms.filter((record) => "id" in record).length,
+      name: cms.filter((record) => "name" in record).length,
+      module: cms.filter((record) => "module" in record).length,
+      modname: cms.filter((record) => "modname" in record).length,
+      sectionid: cms.filter((record) => "sectionid" in record).length,
+      sectionnumber: cms.filter((record) => "sectionnumber" in record).length,
+      url: cms.filter((record) => "url" in record).length,
+    },
+    cmFieldTypes: {
+      id: typeHistogram(cms.map((record) => record.id)),
+      module: typeHistogram(cms.map((record) => record.module)),
+      modname: typeHistogram(cms.map((record) => record.modname)),
+      sectionid: typeHistogram(cms.map((record) => record.sectionid)),
+      sectionnumber: typeHistogram(cms.map((record) => record.sectionnumber)),
+    },
+  };
 }
 
 async function main(): Promise<void> {
@@ -69,9 +140,14 @@ async function main(): Promise<void> {
         return null;
       }, expectedHost);
 
-      if (!courseId) throw new Error("No authenticated Moodle course link was available for the state-shape probe.");
+      if (!courseId) {
+        throw new Error("No authenticated Moodle course link was available for the state-shape probe.");
+      }
 
-      const shape = await page.evaluate(async (courseid) => {
+      // Keep the browser-side callback deliberately simple. tsx/esbuild can inject
+      // helper references for named nested functions, and those helpers do not exist
+      // inside Playwright's isolated page.evaluate context.
+      const rawData = await page.evaluate(async (courseid) => {
         const maybeM = (window as unknown as { M?: { cfg?: { sesskey?: string } } }).M;
         const sesskey = maybeM?.cfg?.sesskey;
         if (!sesskey) throw new Error("Authenticated Moodle page did not expose a sesskey.");
@@ -96,96 +172,13 @@ async function main(): Promise<void> {
         const first = payload?.[0];
         if (!response.ok) throw new Error(`Moodle AJAX HTTP ${response.status}.`);
         if (!first) throw new Error("Moodle AJAX returned an empty response.");
-        if (first.error) throw new Error(first.exception?.errorcode ?? first.exception?.message ?? "Moodle course state failed.");
-
-        const rawData = first.data;
-        let parsed: unknown = rawData;
-        let parseSucceeded = true;
-        if (typeof rawData === "string") {
-          try {
-            parsed = JSON.parse(rawData);
-          } catch {
-            parseSucceeded = false;
-          }
+        if (first.error) {
+          throw new Error(first.exception?.errorcode ?? first.exception?.message ?? "Moodle course state failed.");
         }
-
-        const root = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-          ? parsed as Record<string, unknown>
-          : undefined;
-        const section = root?.section;
-        const cm = root?.cm;
-
-        const toRecords = (value: unknown): Record<string, unknown>[] => {
-          if (Array.isArray(value)) {
-            return value.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
-          }
-          if (typeof value === "object" && value !== null) {
-            return Object.values(value).filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
-          }
-          return [];
-        };
-        const typeOf = (value: unknown): string => value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
-        const keysOf = (records: Record<string, unknown>[]): string[] => {
-          const keys = new Set<string>();
-          for (const record of records) for (const key of Object.keys(record)) keys.add(key);
-          return [...keys].sort();
-        };
-        const histogram = (values: unknown[]): Record<string, number> => {
-          const result: Record<string, number> = {};
-          for (const value of values) {
-            const type = typeOf(value);
-            result[type] = (result[type] ?? 0) + 1;
-          }
-          return result;
-        };
-
-        const sections = toRecords(section);
-        const cms = toRecords(cm);
-        const cmlists = sections.map((record) => record.cmlist);
-        const cmlistEntries = cmlists.flatMap((value) => Array.isArray(value) ? value : []);
-
-        return {
-          rawDataType: typeOf(rawData),
-          parseSucceeded,
-          parsedRootType: typeOf(parsed),
-          rootKeys: root ? Object.keys(root).sort() : [],
-          sectionContainer: {
-            type: typeOf(section),
-            recordCount: sections.length,
-            objectKeyCount: typeof section === "object" && section !== null && !Array.isArray(section) ? Object.keys(section).length : 0,
-            recordKeys: keysOf(sections),
-          },
-          cmContainer: {
-            type: typeOf(cm),
-            recordCount: cms.length,
-            objectKeyCount: typeof cm === "object" && cm !== null && !Array.isArray(cm) ? Object.keys(cm).length : 0,
-            recordKeys: keysOf(cms),
-          },
-          cmlist: {
-            valueTypes: histogram(cmlists),
-            arrays: cmlists.filter(Array.isArray).length,
-            totalEntries: cmlistEntries.length,
-            entryTypes: histogram(cmlistEntries),
-          },
-          cmFieldPresence: {
-            id: cms.filter((record) => "id" in record).length,
-            name: cms.filter((record) => "name" in record).length,
-            module: cms.filter((record) => "module" in record).length,
-            modname: cms.filter((record) => "modname" in record).length,
-            sectionid: cms.filter((record) => "sectionid" in record).length,
-            sectionnumber: cms.filter((record) => "sectionnumber" in record).length,
-            url: cms.filter((record) => "url" in record).length,
-          },
-          cmFieldTypes: {
-            id: histogram(cms.map((record) => record.id)),
-            module: histogram(cms.map((record) => record.module)),
-            modname: histogram(cms.map((record) => record.modname)),
-            sectionid: histogram(cms.map((record) => record.sectionid)),
-            sectionnumber: histogram(cms.map((record) => record.sectionnumber)),
-          },
-        };
+        return first.data;
       }, courseId);
 
+      const shape = summarizeCourseState(rawData);
       console.log(JSON.stringify({
         browserMode: "headed",
         authenticated: true,
