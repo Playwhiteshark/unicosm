@@ -605,15 +605,30 @@ function nullableStringField(value: Record<string, unknown>, key: string): strin
   return typeof field === "string" ? field : undefined;
 }
 
+function finiteNumber(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+
+  const trimmed = value.trim();
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function numberField(value: Record<string, unknown>, key: string): number | undefined {
-  const field = value[key];
-  return typeof field === "number" && Number.isFinite(field) ? field : undefined;
+  return finiteNumber(value[key]);
 }
 
 function numberArrayField(value: Record<string, unknown>, key: string): number[] {
   const field = value[key];
   if (!Array.isArray(field)) return [];
-  return field.filter((item): item is number => typeof item === "number" && Number.isFinite(item));
+
+  const numbers: number[] = [];
+  for (const item of field) {
+    const parsed = finiteNumber(item);
+    if (parsed !== undefined) numbers.push(parsed);
+  }
+  return numbers;
 }
 
 function booleanField(value: Record<string, unknown>, key: string): boolean | undefined {
