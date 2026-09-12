@@ -2,17 +2,24 @@
 
 ## Current status
 
-**Connector implementation chosen; UCL account credential path still needs a real-account proof.**
+**Connector implementation chosen; UCL account access is now being proven through the browser session path.**
 
-The user can authenticate to UCL Moodle in the browser. The normal Moodle token/security page currently exposes an **RSS token**. That token is for tokenized RSS access and is **not** a Moodle Web Services/API credential.
+The user can authenticate to UCL Moodle in a normal browser. UCL's own guidance does not support the Moodle mobile app, and the normal Moodle token/security page exposes an **RSS token**, not a Moodle Web Services/API token.
 
 Do not use, store, paste or log the real RSS token during development.
 
 ## Implementation decision
 
-The connector now uses the MIT-licensed `moodle-mcp@0.2.0` package as the Moodle protocol implementation instead of writing a second Moodle REST client.
+The connector keeps two Moodle transport paths behind the same provider boundary:
 
-UCL Study Connector launches the package locally as a child MCP process and exposes only this read-only subset:
+1. **Web Services token path** — reuse `moodle-mcp@0.2.0` unchanged if UCL ever exposes a genuine student Moodle Web Services/mobile token.
+2. **Local browser-session path** — preferred UCL fallback/current investigation. Use a dedicated local Playwright browser profile, let the user complete UCL/Microsoft SSO interactively, and reuse only the resulting local authenticated browser state.
+
+The browser path does **not** store or replay the user's UCL password and does not read the user's normal Brave profile.
+
+## Existing token-capable path
+
+When `UCL_MOODLE_TOKEN` is present, UCL Study Connector launches the MIT-licensed `moodle-mcp@0.2.0` package locally and exposes only this read-only subset:
 
 ```text
 moodle_get_site_info      -> moodle_status
@@ -22,98 +29,118 @@ moodle_list_resources     -> moodle_resources
 moodle_download_file      -> moodle_fetch_resource
 ```
 
-The package's broader assignment/grade/calendar/forum/etc. surface is deliberately **not** re-exported by UCL Study Connector.
+The package's broader assignment/grade/calendar/forum/etc. surface is deliberately **not** re-exported.
 
-A genuine Moodle Web Services/mobile token is supplied only through the local environment variable `UCL_MOODLE_TOKEN` (passed to the child as its expected `MOODLE_TOKEN`). `.env` is gitignored and `.env.example` contains names only.
+A genuine Moodle Web Services/mobile token is supplied only through local environment variable `UCL_MOODLE_TOKEN`. `.env` is gitignored. The RSS token visible in UCL Moodle is not valid for this purpose.
 
-The Moodle child is launched with the current Node executable and its installed `dist/server.js`, rather than relying on an npm executable shim. This avoids a class of PATH/shebang problems on Windows while still using the upstream package unchanged.
+## Why browser-session auth is now preferred for UCL
 
-## Why this route
+UCL officially directs users to browser Moodle rather than the Moodle mobile app. Combined with the observed Security Keys page exposing only an RSS token, there is not currently enough evidence to treat Moodle mobile/Web Services credentials as an available UCL student feature.
 
-The reused Moodle MCP already implements the standard Moodle Web Services operations needed by V1 and handles selected-file downloads through opaque file IDs rather than exposing token-bearing file URLs to the parent/client. Reusing it keeps this project focused on UCL-specific routing, policy and composition.
+The normal browser login already supports UCL's Microsoft/SSO/MFA path. Reusing that authenticated local session therefore avoids inventing credential flows that UCL does not advertise.
 
-The framework choice is therefore no longer blocked on authentication: Node/TypeScript + MCP v2 is a good fit for composing the existing TypeScript Moodle MCP while remaining compatible with older MCP child servers. Authentication can remain an isolated provider concern.
+The browser transport is built on Microsoft's `playwright-core` rather than custom browser automation infrastructure. The initial auth/probe command uses an installed browser channel (Microsoft Edge by default on Windows), a dedicated profile under ignored local state, and normal interactive login.
 
-## Remaining goal for Issue #1
+## Browser auth/probe command
 
-Against the actual UCL account, prove the smallest safe read-only path that can:
+From the project checkout:
 
-1. identify the authenticated Moodle user/site;
-2. list enrolled courses;
-3. retrieve one course's section/resource structure;
-4. fetch one explicitly selected permitted resource;
-5. do all of the above without leaking credential/session material into Git, normal logs, fixtures or assistant-visible output.
-
-## Preferred path: genuine Moodle mobile/Web Services token
-
-If UCL exposes a suitable student-facing token, use it with the existing child MCP. Candidate underlying Moodle functions include site info, enrolled-course listing, course contents and permitted file downloads; the exact available functions are determined by UCL's Moodle service configuration.
-
-Local configuration:
-
-```text
-UCL_MOODLE_URL=https://moodle.ucl.ac.uk
-UCL_MOODLE_TOKEN=<secret>
+```powershell
+npm run auth:moodle-browser
 ```
 
-The secret must never be committed.
+The command:
 
-### SSO/mobile-launch lead
+1. creates/opens a dedicated profile at `.local/moodle-browser-profile` by default;
+2. opens `https://moodle.ucl.ac.uk/my/courses.php` visibly;
+3. lets the user complete UCL/Microsoft SSO manually;
+4. waits until Moodle itself looks authenticated;
+5. probes course-page structure and the normal REST endpoint without downloading course files;
+6. writes a sanitized local report to `.local/moodle-browser-report.json`;
+7. closes the browser cleanly, leaving the authenticated profile for later connector use.
 
-A separate MIT-licensed setup guide for another SSO-protected university Moodle documents a useful fallback when the normal token page shows **only an RSS token**: Moodle's mobile-app launch flow can, on some installations, complete normal SSO in the browser and redirect to a `moodlemobile://token=...` URI containing the Web Services token.
+The report intentionally omits:
 
-This is a **lead, not yet a UCL fact**. The referenced deployment used institution-specific SSO/browser behavior, so do not assume the exact route/browser works at UCL. The next local auth test may safely check whether UCL enables the standard Moodle mobile launch endpoint and whether it returns a mobile-service token after ordinary UCL SSO.
+- cookies and browser storage values;
+- Moodle sesskey values;
+- username/user display name;
+- course titles;
+- document contents.
 
-If tested:
+The **profile directory itself is sensitive authentication state**. It is gitignored and must never be uploaded, pasted into chat, committed, or used as a test fixture.
 
-- do not paste the resulting URI/token into chat, GitHub or logs;
-- decode/store it only locally;
-- verify it with a minimal site-info request;
-- record only whether the method works and the non-secret procedure.
+Optional local overrides:
 
-## Fallback path: local authenticated session transport
+```text
+UCL_MOODLE_BROWSER_CHANNEL=msedge
+UCL_MOODLE_BROWSER_PROFILE=.local/moodle-browser-profile
+```
 
-If UCL does not expose an appropriate Moodle Web Services/mobile credential, replace only the Moodle child/transport with a user-side local authenticated read layer.
+On Windows `msedge` is the default because Edge is normally already installed. No browser binary is downloaded by this project.
 
-Principles:
+## What the first real-account probe must answer
 
-- sign in through normal UCL/Moodle SSO;
-- keep browser/session state local;
-- do not store the user's UCL password for automation;
-- avoid brittle form/password replay;
-- fetch only resources the user is entitled to access;
-- prefer explicit/on-demand fetch to whole-site mirroring;
-- preserve Moodle stable IDs/URLs/modified metadata;
-- keep session/auth specifics behind the provider boundary so the rest of UCL Study Connector does not change.
+The initial browser probe should establish, without collecting private content:
+
+- can a dedicated browser profile complete UCL SSO and remain logged in after restart;
+- does `/my/courses.php` expose stable `/course/view.php?id=...` links;
+- what broad section/activity structure is present on a real UCL course page;
+- what Moodle module types appear (`resource`, `page`, `folder`, `url`, `book`, etc.);
+- whether direct `pluginfile.php` links appear in course markup or only after opening an activity;
+- whether the standard REST endpoint exists even though browser authentication alone is not a Web Services token.
+
+Use those observations to implement the smallest read-only browser transport. Do not guess UCL DOM/API behavior before seeing the sanitized probe.
+
+## Browser transport design constraints
+
+When the browser-backed provider is added, it must:
+
+- keep the current public MCP tool names so other providers/clients do not change;
+- launch only from the dedicated profile, never scrape a normal personal browser profile;
+- use normal UCL/Microsoft interactive sign-in when refresh is needed;
+- never store or replay the UCL password;
+- keep cookies, localStorage, sessionStorage and Moodle sesskey values out of MCP output/logs;
+- prefer Moodle's own stable IDs/URLs over visual selectors where possible;
+- fetch only explicitly selected resources;
+- restrict authenticated resource requests to expected Moodle hosts/paths unless a URL activity is intentionally returned as metadata;
+- preserve provider provenance;
+- treat session expiry as `authentication required`, not as an empty result;
+- permit clearing the dedicated profile to revoke local connector access.
+
+## Token/mobile route remains optional evidence, not the plan
+
+A standard Moodle mobile token could still theoretically exist even when the app is unsupported, but there is currently no reason to make the user install the app or chase mobile-launch behavior first.
+
+If a genuine UCL Web Services token is later discovered through a supported route, the existing `moodle-mcp` child remains the preferred protocol implementation because it avoids duplicating Moodle REST/file logic.
+
+Do not use username/password requests against `/login/token.php` for UCL SSO and do not automate Microsoft credentials.
 
 ## Forbidden approaches
 
 Do not:
 
 - treat the RSS token as a Moodle API token;
-- ask the user to commit/paste a UCL password or token into source;
-- commit browser cookies/session dumps;
+- ask the user to commit/paste a UCL password, cookie or token into source/chat/issues;
+- commit browser profiles, storage-state files or cookie dumps;
 - put real UCL credentials into CI;
-- automate password replay against SSO merely to avoid an interactive login;
-- capture credentials on a remote service solely for convenience;
+- automate password replay against UCL/Microsoft SSO;
+- attach to or copy the user's ordinary browser profile merely for convenience;
+- capture credentials on a remote service;
 - silently download all enrolled-course content during login/setup.
 
-## Real-account verification procedure
+## Real-account verification sequence
 
-### A. Token/mobile capability check
-
-- inspect the authenticated Moodle UI only for supported service names/capabilities;
-- if appropriate, test the standard mobile launch flow locally;
-- record no secret values.
-
-### B. Minimal child-MCP probe
-
-With `UCL_MOODLE_TOKEN` set locally:
+### A. Browser auth/structure probe
 
 ```powershell
-npm run dev
+npm run auth:moodle-browser
 ```
 
-Use an MCP client/Inspector to call, in order:
+Inspect/share only the generated sanitized `.local/moodle-browser-report.json` if debugging is needed.
+
+### B. Implement browser-backed read adapter
+
+After the report proves the real UCL structure, add read-only equivalents for:
 
 ```text
 moodle_status
@@ -121,32 +148,25 @@ moodle_courses
 moodle_course_outline
 moodle_resources
 moodle_fetch_resource
+moodle_read_resource
 ```
 
-Only the final call should fetch a selected file.
+The token-backed child should remain available when a genuine token is configured.
 
-### C. Security check
+### C. Security verification
 
-Verify the token does not appear in:
+Verify that authenticated/session material does not appear in:
 
 - Git status/diff;
 - normal stderr/stdout logs;
 - returned MCP tool output;
-- test fixtures;
+- generated sanitized report;
+- tests/fixtures;
 - issue text/screenshots.
 
-### D. Decision completion
+### D. Completion
 
-Once proven, update this document with:
-
-- actual working auth path;
-- minimum service/functions observed;
-- credential storage class/location (not value);
-- expiry/refresh behavior;
-- reset/revocation behavior;
-- known UCL-specific limitations.
-
-Close Issue #1 only when those real-account checks pass.
+Close Issue #1 only after the real browser-backed path can list courses, inspect one course, enumerate resources, fetch/read one explicitly selected permitted resource, survive a normal process restart, and document session refresh/reset behavior.
 
 ## Other providers
 

@@ -7,11 +7,25 @@ UCL Study Connector prefers narrow composition over copying mature provider impl
 - Upstream: `1alexandrer/moodle-mcp`
 - Package: `moodle-mcp@0.2.0`
 - Licence: MIT
-- Runtime use: installed npm dependency; launched locally as a child MCP process.
+- Runtime use: installed npm dependency; launched locally as a child MCP process when a genuine Moodle Web Services/mobile token is available.
 - Why reused: standard Moodle Web Services course/content/resource/file logic, including safer opaque file IDs for downloads.
 - UCL-specific boundary: this project exposes only site info, enrolled courses, course outline, resource listing and explicitly selected resource fetch/read operations. The upstream project's broader tools are not automatically exposed.
 
 Upgrades must be deliberate. Review upstream release notes/source and rerun the UCL read-only/security tests before changing the pinned package version.
+
+## `playwright-core`
+
+- Upstream: Microsoft Playwright.
+- Package: `playwright-core@1.63.0`.
+- Licence: Apache-2.0.
+- Runtime use: local browser-session authentication/probing for UCL Moodle when no supported student Web Services token is available.
+- Browser binaries: none downloaded by this dependency; the Windows auth probe defaults to the locally installed Microsoft Edge channel.
+
+The browser path uses a dedicated profile under gitignored `.local/` state. The user completes UCL/Microsoft SSO manually in the visible browser. UCL Study Connector must never store/replay the user's password or copy their ordinary browser profile.
+
+Session profile data is sensitive credential-equivalent material. It must not be committed, uploaded, logged, or used as a fixture. Sanitized probe reports deliberately omit cookies, storage values, sesskey values, user identity, course titles and document contents.
+
+Playwright's stable browser/session APIs are reused instead of implementing custom browser/CDP machinery.
 
 ## `officeparser`
 
