@@ -13,21 +13,49 @@ async function main(): Promise<void> {
   });
 
   try {
-    // UCL does not expose core_webservice_get_site_info through Moodle's
-    // browser AJAX endpoint. Listing enrolled courses is the authenticated
-    // transport health check and exercises an AJAX method Moodle marks safe.
     const courses = await client.courses();
-    const first = courses[0];
+
+    let richest:
+      | {
+        courseId: number;
+        sectionCount: number;
+        moduleCount: number;
+      }
+      | undefined;
+    let coursesWithActivities = 0;
+
+    for (const course of courses) {
+      if (typeof course.id !== "number") continue;
+      const outline = await client.outline(course.id);
+      const moduleCount = outline.sections.reduce(
+        (sum, section) => sum + section.modules.length,
+        0,
+      );
+      if (moduleCount > 0) coursesWithActivities += 1;
+
+      if (!richest || moduleCount > richest.moduleCount) {
+        richest = {
+          courseId: course.id,
+          sectionCount: outline.sections.length,
+          moduleCount,
+        };
+      }
+    }
 
     let sample: Record<string, unknown> | undefined;
-    if (first?.id) {
-      const outline = await client.outline(first.id);
-      const resources = await client.resources(first.id);
+    if (richest) {
+      const resources = await client.resources(richest.courseId);
       sample = {
-        sectionCount: outline.sections.length,
-        moduleCount: outline.sections.reduce((sum, section) => sum + section.modules.length, 0),
-        fileCount: resources.sections.reduce((sum, section) => sum + section.resources.length, 0),
-        activityLinkCount: resources.sections.reduce((sum, section) => sum + section.links.length, 0),
+        sectionCount: richest.sectionCount,
+        moduleCount: richest.moduleCount,
+        fileCount: resources.sections.reduce(
+          (sum, section) => sum + section.resources.length,
+          0,
+        ),
+        activityLinkCount: resources.sections.reduce(
+          (sum, section) => sum + section.links.length,
+          0,
+        ),
       };
     }
 
@@ -37,8 +65,10 @@ async function main(): Promise<void> {
       browserMode: config.browserHeadless ? "headless" : "headed",
       siteName: "UCL Moodle",
       detectedCourseCount: courses.length,
+      coursesProbed: courses.filter((course) => typeof course.id === "number").length,
+      coursesWithActivities,
       ...(sample ? { sampleCourse: sample } : {}),
-      note: "Sanitized smoke test: no course names/IDs, session values, file URLs or document contents are printed, and no file is downloaded.",
+      note: "Sanitized smoke test: all enrolled course outlines are probed to select an activity-bearing sample, but no course names/IDs, session values, file URLs or document contents are printed, and no file is downloaded.",
     }, null, 2));
   } finally {
     await client.close();
