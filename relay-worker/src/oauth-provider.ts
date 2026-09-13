@@ -23,6 +23,9 @@ export function createRelayOAuthProvider(
 ): OAuthProvider<RelayEnv> {
   const origin = canonicalRelayOrigin(request);
   const resource = `${origin}/mcp`;
+  const authorizationServers = new URL(origin).protocol === "https:"
+    ? { authorization_servers: [origin] }
+    : {};
 
   return new OAuthProvider<RelayEnv>({
     apiRoute: "/mcp",
@@ -34,7 +37,7 @@ export function createRelayOAuthProvider(
     scopesSupported: ["mcp:read"],
     resourceMetadata: {
       resource,
-      authorization_servers: [origin],
+      ...authorizationServers,
       scopes_supported: ["mcp:read"],
       bearer_methods_supported: ["header"],
       resource_name: "UCL Study Connector",

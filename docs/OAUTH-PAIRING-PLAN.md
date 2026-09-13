@@ -29,6 +29,12 @@ Implementation requirements:
 - `/device` remains separately authenticated by the companion credential.
 - no raw/binary tools are exposed.
 
+## Local verification compatibility
+
+The published `@cloudflare/workers-oauth-provider@0.10.3` validates an explicitly configured `resourceMetadata.authorization_servers` entry as HTTPS-only, even though loopback HTTP is useful for `wrangler dev`. For local loopback requests the relay therefore leaves that field unset and lets the provider derive the authorization-server origin from the local token endpoint. Production HTTPS requests still configure the canonical authorization server explicitly.
+
+This exception is only for `localhost` / `127.0.0.1` development because `canonicalRelayOrigin()` maps every non-loopback request to the fixed production HTTPS origin.
+
 Acceptance before plugin submission:
 
 1. unauthenticated `/mcp` returns a standards-compliant OAuth challenge;
