@@ -45,18 +45,19 @@ $deviceToken = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
 $mcpToken    = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
 ```
 
-Upload them as Worker secrets without printing them:
+For the first deploy, upload both required secrets atomically with the Worker. `.env.production` is covered by the repository's `.env.*` ignore rule and must never be committed:
 
 ```powershell
-$deviceToken | npx wrangler secret put DEVICE_TOKEN
-$mcpToken    | npx wrangler secret put MCP_DEV_TOKEN
+@"
+DEVICE_TOKEN=$deviceToken
+MCP_DEV_TOKEN=$mcpToken
+"@ | Set-Content -Encoding utf8 ".env.production"
+
+npx wrangler deploy --secrets-file .env.production
+Remove-Item ".env.production"
 ```
 
-Then deploy:
-
-```powershell
-npm run deploy
-```
+Cloudflare supports `--secrets-file` on `wrangler deploy`, so the initial Worker version and both required encrypted secrets are created together. Later rotations can use `wrangler secret put` normally.
 
 Wrangler prints the public `workers.dev` URL. Record only the URL, never the token values.
 
@@ -92,6 +93,7 @@ Only after this passes should plugin authentication/pairing replace the temporar
 
 - Never commit or paste production token values.
 - Do not place token values in `wrangler.jsonc` or source.
+- Delete the temporary `.env.production` immediately after the successful deploy.
 - The relay must not receive Moodle cookies, browser profiles, storage state, UCL credentials, cached teaching documents, or authenticated final Moodle URLs.
 - Raw/binary tools remain excluded from the public MCP surface.
 - The companion independently enforces the same production tool allowlist and text-only result boundary.
