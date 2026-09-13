@@ -5,6 +5,7 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
+import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
 export type RelayAuthProps = {
   accountId: string;
@@ -40,29 +41,47 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
     const clientName = client.clientName ?? "MCP client";
 
     if (request.method === "GET") {
-      return pairingPage(clientName);
+      return pairingPage(clientName, undefined, true);
     }
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
     }
 
     const form = await request.formData();
-    const supplied = form.get("pairing_secret");
-    if (typeof supplied !== "string" || !constantTimeEqual(supplied, env.PAIRING_SECRET)) {
-      return pairingPage(clientName, "Pairing code was not accepted.");
+    const accountId = resolveAuthorizationAccount(form, env);
+    if (!accountId) {
+      return pairingPage(clientName, "Credentials were not accepted.", true);
     }
 
     const scope = parsed.scope.filter((value) => value === "mcp:read");
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       request: parsed,
-      userId: env.DEV_ACCOUNT_ID,
+      userId: accountId,
       metadata: { clientName },
       scope,
-      props: { accountId: env.DEV_ACCOUNT_ID },
+      props: { accountId },
     });
     return Response.redirect(redirectTo, 302);
   },
 };
+
+function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): string | null {
+  const pairingSecret = form.get("pairing_secret");
+  if (typeof pairingSecret === "string" && constantTimeEqual(pairingSecret, env.PAIRING_SECRET)) {
+    return env.DEV_ACCOUNT_ID;
+  }
+
+  const reviewerUsername = form.get("reviewer_username");
+  const reviewerPassword = form.get("reviewer_password");
+  if (
+    reviewerUsername === REVIEWER_ACCOUNT_ID
+    && typeof reviewerPassword === "string"
+    && constantTimeEqual(reviewerPassword, env.REVIEWER_PAIRING_SECRET)
+  ) {
+    return REVIEWER_ACCOUNT_ID;
+  }
+  return null;
+}
 
 async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> {
   if (request.headers.get("Authorization") !== `Bearer ${env.DEVICE_TOKEN}`) {

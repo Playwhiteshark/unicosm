@@ -24,7 +24,7 @@
     }
   },
   "secrets": {
-    "required": ["DEVICE_TOKEN", "PAIRING_SECRET"]
+    "required": ["DEVICE_TOKEN", "PAIRING_SECRET", "REVIEWER_PAIRING_SECRET"]
   },
   "vars": {
     "DEV_ACCOUNT_ID": "local_account"

@@ -20,23 +20,22 @@ The Worker holds no UCL/provider credentials. Provider execution, Moodle browser
 OAuth MCP client
   -> HTTPS /mcp
   -> Cloudflare Worker OAuth boundary
-  -> DeviceSession Durable Object
-  -> authenticated WSS /device
-  -> paired local companion
-  -> local UCL Study Connector stdio MCP
+       -> local_account: DeviceSession Durable Object -> authenticated WSS /device -> paired local companion
+       -> reviewer_demo: deterministic synthetic Worker fixtures only
 ```
 
-The Worker exposes only the assistant-safe production tool allowlist.
+Both identities expose the same assistant-safe 15-tool allowlist. The reviewer identity exists only to satisfy public plugin review without exposing the user's UCL account or requiring the user's laptop to be online.
 
 ## Required Cloudflare bindings
 
-`relay-worker/wrangler.jsonc` is the source of truth. Production uses:
+`relay-worker/wrangler.jsonc` is the source of truth. The submission-ready production build uses:
 
 - `DEVICE_SESSIONS` Durable Object binding;
 - `DeviceSession` as a SQLite-backed Durable Object export;
 - `OAUTH_KV` for OAuth provider state;
 - required secret `DEVICE_TOKEN` for `/device`;
-- required secret `PAIRING_SECRET` for explicit OAuth pairing approval;
+- required secret `PAIRING_SECRET` for the real user's explicit OAuth pairing approval;
+- required secret `REVIEWER_PAIRING_SECRET` as the password for the isolated `reviewer_demo` account;
 - `DEV_ACCOUNT_ID` currently set to the single-user account id `local_account`.
 
 `MCP_DEV_TOKEN` belonged to the pre-OAuth transport stage and has been deleted from the live Worker.
@@ -52,11 +51,18 @@ $deviceToken = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
 $deviceToken | npx wrangler secret put DEVICE_TOKEN
 ```
 
-A pairing secret can be rotated similarly:
+The real-user pairing secret can be rotated similarly:
 
 ```powershell
 $pairingSecret = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
 $pairingSecret | npx wrangler secret put PAIRING_SECRET
+```
+
+The reviewer password must be generated independently:
+
+```powershell
+$reviewerPassword = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$reviewerPassword | npx wrangler secret put REVIEWER_PAIRING_SECRET
 ```
 
 After source changes, deploy from `relay-worker/` with:
@@ -71,11 +77,17 @@ Then verify secret names without revealing values:
 npx wrangler secret list --format pretty
 ```
 
-The expected production secret set is only `DEVICE_TOKEN` and `PAIRING_SECRET`.
+The submission-ready production secret set is:
 
-## Public OAuth acceptance
+```text
+DEVICE_TOKEN
+PAIRING_SECRET
+REVIEWER_PAIRING_SECRET
+```
 
-In the repo-root PowerShell, set the retained production credentials and public endpoints without printing the secret values:
+## Public OAuth acceptance — real identity
+
+In the repo-root PowerShell, set the retained production credentials and public endpoints without printing secret values:
 
 ```powershell
 $env:UCL_RELAY_ACCOUNT_ID = "local_account"
@@ -91,23 +103,27 @@ Run:
 npm run verify:relay-oauth
 ```
 
-Acceptance requires:
+Acceptance requires the companion to connect over `wss://`, OAuth DCR/S256 PKCE/pairing and refresh to succeed, the exact 15 tools plus OAuth metadata/annotations to be present, and `connector_status` to return through the paired local connector before and after refresh.
 
-- companion connects over `wss://`;
-- unauthenticated MCP discovery starts OAuth correctly;
-- DCR, S256 PKCE and pairing complete;
-- a wrong pairing code is rejected;
-- access and refresh tokens both work;
-- remote MCP lists the exact 15 approved tools and their OAuth security metadata;
-- `connector_status` returns through the public relay before and after refresh;
-- verifier reports `providerRequestsPerformed: false`.
+## Public OAuth acceptance — reviewer identity
 
-The production OAuth round trip has been proven successfully. Re-run this verifier after any authentication, tool-metadata or relay transport change.
+The reviewer verifier must pass without starting or depending on the device companion:
+
+```powershell
+$env:UCL_RELAY_REVIEWER_PAIRING_SECRET = $reviewerPassword
+$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+npm run verify:relay-reviewer
+```
+
+It verifies reviewer username/password login, wrong-credential rejection, authorization-code + refresh-token flow, all 15 synthetic tool fixtures, three deterministic not-found cases, and a second reviewer-mode call after refresh. `connector_status` must identify `mode: reviewer-demo`.
+
+See `docs/PLUGIN-SUBMISSION-REVIEW.md` for reviewer fixture identifiers and the submission test matrix.
 
 ## Security boundaries
 
-- Never commit or paste production token values.
-- Do not place token values in `wrangler.jsonc` or source.
-- The relay must not receive Moodle cookies, browser profiles, storage state, UCL credentials, cached teaching documents, or authenticated final Moodle URLs.
+- Never commit or paste production token/password values.
+- Do not place secret values in `wrangler.jsonc` or source.
+- The real-user relay must not receive Moodle cookies, browser profiles, storage state, UCL credentials, cached teaching documents, or authenticated final Moodle URLs.
+- Reviewer OAuth grants are isolated to synthetic deterministic fixtures and cannot access `DeviceSession` or real provider data.
 - Raw/binary tools remain excluded from the public MCP surface.
-- The companion independently enforces the same production tool allowlist and text-only result boundary.
+- The companion independently enforces the same production tool allowlist and text-only result boundary for the real-user path.
