@@ -13,16 +13,15 @@ Real UCL-account testing has established all of the following:
 - interactive UCL/Microsoft SSO succeeds in the dedicated Edge profile;
 - `/my/courses.php` is authenticated and exposes a Moodle `sesskey`;
 - the authenticated account exposes enrolled courses in the dashboard;
-- one real course can be inspected structurally;
-- the standard REST endpoint exists but rejects tokenless Web Services calls;
-- the reusable auth-state file contains the real `MoodleSessionmipmdl` session cookie;
-- restoring that exact saved state in **headed Edge succeeds**;
+- the reusable auth-state file contains the real Moodle session cookie while keeping Microsoft identity-provider state out of the reusable Moodle state;
+- restoring the saved state in **headed Edge succeeds**;
 - restoring the same saved state in **headless Edge does not authenticate**;
-- `core_webservice_get_site_info` is not available through UCL's browser AJAX endpoint;
 - `core_course_get_enrolled_courses_by_timeline_classification` is available through UCL browser AJAX;
 - UCL's own course page calls `core_courseformat_get_state` and `core_course_get_contents`;
-- direct connector calls to `core_course_get_contents` fail on the tested UCL course, so it is not used as the primary course-structure transport;
-- the tested course page exposes standard activity types including `resource`, `page`, `url`, `assign`, `forum` and `hsuforum`.
+- direct connector calls to `core_course_get_contents` fail on the tested UCL surface, so the connector uses `core_courseformat_get_state` for course structure;
+- real enrolled courses can be listed and structurally inspected through the public MCP surface;
+- one real Moodle `resource` activity has been explicitly selected, fetched as a valid PDF, and extracted to Markdown through `moodle_fetch_resource` and `moodle_read_resource`;
+- UCL may redirect a selected same-host Moodle resource activity to a different HTTPS document-serving host; that redirect is valid only after the user-selected Moodle activity is revalidated and opened through the authenticated headed browser.
 
 Therefore the supported browser transport defaults to **headed Edge**. Headless mode is retained only as an explicit compatibility/debug override.
 
@@ -50,7 +49,7 @@ After successful Moodle authentication, the command also saves a Moodle-scoped r
 
 Only cookies/storage applicable to the configured Moodle site are copied into that file; Microsoft identity-provider state is not copied. Both the profile and the storage-state file are credential-equivalent local authentication material and must never be committed, uploaded, pasted into chat, or used as fixtures.
 
-The auth command also writes a sanitized report at `.local/moodle-browser-report.json`. That report omits cookies, storage values, sesskey values, user identity, course names/IDs and document contents and is safe to share for debugging.
+The auth command also writes a sanitized report at `.local/moodle-browser-report.json`. That report omits cookie values, storage values, sesskey values, user identity, course names/IDs and document contents and is safe to share for debugging.
 
 ## Runtime behavior
 
@@ -66,27 +65,28 @@ moodle_course_outline / moodle_resources
   -> core_courseformat_get_state
 ```
 
-`core_courseformat_get_state(courseid)` returns an encoded course state containing ordered sections and visible course modules. Moodle's upstream implementation explicitly builds this state from the user's current course context, includes section `cmlist` ordering, and exposes module id/name/type/section/url information for modules visible to that user.
-
-UCL's page was observed calling `core_course_get_contents`, but a direct connector probe of that method failed for the sampled course. The connector therefore uses `core_courseformat_get_state` for structure instead of assuming `core_course_get_contents` is generally callable.
+`core_courseformat_get_state(courseid)` returns encoded course state containing ordered sections and visible course modules. The connector normalizes UCL's observed string-form IDs before mapping that state into the public MCP model.
 
 The Moodle `sesskey` remains inside the browser page/context and is never returned to Node/client output.
 
 ## Selected file access
 
-`moodle_resources` never exposes Moodle's authenticated underlying file URL and does not download files. For each visible Moodle `resource` activity it creates a random process-local `fileId` with a one-hour TTL. The ID refers to the visible resource activity, not to a cached secret URL.
+`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. For each visible Moodle `resource` activity it creates a random process-local `fileId` with a one-hour TTL. The ID refers to the visible resource activity, not to a cached secret URL.
 
 When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the connector:
 
 1. re-calls `core_courseformat_get_state` for the original course;
 2. verifies the selected module is still visible and still a `resource` activity;
-3. uses the current same-host Moodle resource activity URL internally;
-4. follows that selected activity only at fetch time;
-5. accepts direct file responses or resolves same-host `pluginfile.php` links from the resource page;
-6. strips token query parameters before browser-session file fetching;
-7. rejects non-HTTPS, off-host or login redirects;
-8. fetches only that explicitly selected resource;
-9. returns raw bytes or passes them to the existing local document extractor.
+3. requires the current activity URL itself to be HTTPS on the configured Moodle host;
+4. opens that selected activity with the authenticated headed browser;
+5. if Moodle returns HTML, resolves only safe same-host `pluginfile.php` candidates from that selected page;
+6. allows the real browser navigation to follow Moodle's normal HTTPS redirect chain to the final non-HTML document response, including an off-host document-serving endpoint;
+7. only after that browser-authorized navigation, replays the final HTTPS file endpoint internally to obtain the raw bytes needed by MCP/document extraction;
+8. rejects login responses, HTTP destinations, HTML/interstitial final responses, failed final-file fetches and oversized files;
+9. never returns or logs the authenticated Moodle activity URL, final document URL, cookies, sesskey or token values;
+10. returns raw bytes or passes them to the local document extractor only for that explicitly selected resource.
+
+The real-account acceptance test produced a valid PDF byte stream and successful Markdown extraction through the public stdio MCP surface.
 
 Browser file IDs intentionally do not survive a connector restart. Call `moodle_resources` again to obtain fresh IDs.
 
@@ -111,6 +111,8 @@ To revoke the connector's local Moodle access, remove **both**:
 
 Deleting only the profile is not sufficient while a reusable storage-state file still exists. Local deletion does not change the user's UCL password or account.
 
+Session reuse after normal connector restarts is proven. A deliberate local auth-state reset or natural UCL expiry followed by a fresh successful re-authentication remains the one lifecycle behavior not yet explicitly exercised in Issue #1; do not describe natural expiry recovery as tested until it is observed.
+
 ## Verification commands
 
 Sanitized transport smoke test:
@@ -119,7 +121,18 @@ Sanitized transport smoke test:
 npm run smoke:moodle-browser
 ```
 
-This checks enrolled-course listing, one course outline and one resource listing without downloading a file. It prints only counts/status and no course names/IDs, session values, file URLs or document contents.
+This inspects enrolled-course structure without downloading course files and prints only bounded structural/status information.
+
+Public MCP verifier:
+
+```powershell
+npm run verify:moodle-mcp
+npm run verify:moodle-mcp -- --scan-resources
+npm run verify:moodle-mcp -- --course <index>
+npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
+```
+
+The final command is explicitly gated because it performs the selected fetch/read. It prints fetch metadata and only a bounded extraction preview. For PDFs it also reports simple raw-byte integrity checks so a browser viewer response cannot be mistaken for the actual document bytes.
 
 Session-reuse diagnostic:
 
@@ -127,7 +140,7 @@ Session-reuse diagnostic:
 npm run diagnose:moodle-browser
 ```
 
-This reports only cookie names/domain/flags and boolean/count authentication signals. It never prints cookie values. It was used to establish that UCL accepts the restored Moodle session in headed Edge but not headless Edge.
+This reports cookie names/domain/flags and boolean/count authentication signals, never cookie values.
 
 Page-surface diagnostic:
 
@@ -135,7 +148,7 @@ Page-surface diagnostic:
 npm run diagnose:moodle-surface
 ```
 
-This reports only sanitized structural/AJAX metadata and was used to identify UCL's actual course-page surface before selecting the course-format state transport.
+This reports sanitized structural/AJAX metadata and was used to identify UCL's actual course-page surface before selecting the course-format state transport.
 
 Optional runtime override for explicit testing only:
 
@@ -168,27 +181,29 @@ Do not use username/password calls to `/login/token.php` for UCL SSO and do not 
 Do not:
 
 - treat the Moodle RSS token as an API/Web Services token;
-- commit or paste a UCL password, cookie, SSO assertion, sesskey or token into Git/chat/issues;
+- commit or paste a UCL password, cookie value, SSO assertion, sesskey or token into Git/chat/issues;
 - commit browser profiles, cookie databases or storage-state dumps;
 - put real UCL credentials into CI;
 - automate UCL/Microsoft password replay;
 - attach to/copy the user's ordinary browser profile;
 - silently download all enrolled-course content during authentication or indexing;
-- expose Playwright as a generic browser tool through this MCP.
+- expose Playwright as a generic browser tool through this MCP;
+- trust arbitrary off-host URLs supplied directly by Moodle metadata as selected files.
 
 ## Issue #1 completion criteria
 
-Browser authentication and session reuse are now proven. Close Issue #1 only after the actual MCP tool surface is verified on the real account for:
+The public MCP surface is now proven on the real account for:
 
 1. `moodle_status`;
 2. `moodle_courses`;
 3. one `moodle_course_outline`;
 4. one `moodle_resources` result;
 5. one explicitly selected `moodle_fetch_resource`;
-6. one PDF/PPTX/DOCX through `moodle_read_resource`;
-7. session reuse after a normal connector restart;
-8. re-authentication behavior after actual UCL session expiry/reset;
-9. no credential/session leakage in output/logs/source/fixtures.
+6. one real PDF through `moodle_read_resource`;
+7. session reuse after normal connector restarts;
+8. no credential/session leakage observed in normal diagnostic/verifier output.
+
+Keep Issue #1 open only for the remaining lifecycle check: deliberately clear/expire the dedicated local auth state, re-authenticate normally with `npm run auth:moodle-browser`, and confirm the MCP path recovers without credential leakage.
 
 ## Other providers
 
