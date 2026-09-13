@@ -5,6 +5,7 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
+import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
 export type RelayAuthProps = {
   accountId: string;
@@ -12,6 +13,7 @@ export type RelayAuthProps = {
 
 type OAuthEnv = Env & {
   OAUTH_PROVIDER: OAuthHelpers;
+  REVIEWER_PAIRING_SECRET?: string;
 };
 
 export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
@@ -48,21 +50,30 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
 
     const form = await request.formData();
     const supplied = form.get("pairing_secret");
-    if (typeof supplied !== "string" || !constantTimeEqual(supplied, env.PAIRING_SECRET)) {
+    const accountId = typeof supplied === "string" ? resolvePairingAccount(supplied, env) : null;
+    if (!accountId) {
       return pairingPage(clientName, "Pairing code was not accepted.");
     }
 
     const scope = parsed.scope.filter((value) => value === "mcp:read");
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       request: parsed,
-      userId: env.DEV_ACCOUNT_ID,
+      userId: accountId,
       metadata: { clientName },
       scope,
-      props: { accountId: env.DEV_ACCOUNT_ID },
+      props: { accountId },
     });
     return Response.redirect(redirectTo, 302);
   },
 };
+
+function resolvePairingAccount(supplied: string, env: OAuthEnv): string | null {
+  if (constantTimeEqual(supplied, env.PAIRING_SECRET)) return env.DEV_ACCOUNT_ID;
+  if (env.REVIEWER_PAIRING_SECRET && constantTimeEqual(supplied, env.REVIEWER_PAIRING_SECRET)) {
+    return REVIEWER_ACCOUNT_ID;
+  }
+  return null;
+}
 
 async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> {
   if (request.headers.get("Authorization") !== `Bearer ${env.DEVICE_TOKEN}`) {
