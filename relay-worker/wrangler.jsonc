@@ -12,12 +12,15 @@
       }
     ]
   },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["DeviceSession"]
+  "exports": {
+    "DeviceSession": {
+      "type": "durable-object",
+      "storage": "sqlite"
     }
-  ],
+  },
+  "secrets": {
+    "required": ["DEVICE_TOKEN", "MCP_DEV_TOKEN"]
+  },
   "vars": {
     "DEV_ACCOUNT_ID": "local_account"
   }
