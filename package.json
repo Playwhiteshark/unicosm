@@ -15,6 +15,7 @@
     "test": "tsx --test tests/**/*.test.ts",
     "check": "npm run typecheck && npm test",
     "cache:clear": "tsx src/cache/clear.ts",
+    "verify:document-cache": "tsx src/cache/verify.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
     "smoke:moodle-browser": "tsx src/auth/moodle-browser-smoke.ts",
     "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",

@@ -102,6 +102,28 @@ document_search
 
 This is intentionally the first retrieval layer. No embeddings, vector database, cloud index or background service is required.
 
+## Local verification
+
+Use the actual public MCP tools without opening MCP Inspector:
+
+```powershell
+npm run verify:document-cache
+```
+
+This calls only `document_cache_status` and performs no provider request. Search the local cache with:
+
+```powershell
+npm run verify:document-cache -- --query "module selection"
+```
+
+Optional filters:
+
+```powershell
+npm run verify:document-cache -- --query "kinematics" --provider moodle --course-id <id> --limit 5
+```
+
+The verifier launches the real stdio connector but invokes only `document_cache_status` / `document_search`. It prints `providerRequestsPerformed: false`; a cache verification/search run should therefore require no Moodle navigation or document download.
+
 ## Failure behavior
 
 The cache is acceleration, not infrastructure required to read authoritative sources. If a cache record is missing/corrupt or a local cache write fails:
