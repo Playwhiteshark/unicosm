@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 
 import { DeviceSession, type DeviceToolCall } from "./device-session.js";
+import { createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
+import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
 import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
 import { registerLibraryRelayTools } from "./relay-library-tools.js";
@@ -10,7 +12,7 @@ import { registerReadingRelayTools } from "./relay-reading-tools.js";
 
 export { DeviceSession };
 
-function createServer(env: Env): McpServer {
+function createServer(env: RelayEnv): McpServer {
   const server = new McpServer(
     { name: "ucl-study-connector-relay", version: "0.1.0" },
     {
@@ -36,37 +38,15 @@ function createServer(env: Env): McpServer {
   return server;
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/healthz") {
-      return Response.json({ ok: true, service: "ucl-study-connector-relay" });
-    }
-
-    if (url.pathname === "/device") {
-      if (!hasBearer(request, env.DEVICE_TOKEN)) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      if (request.headers.get("x-ucl-account") !== env.DEV_ACCOUNT_ID) {
-        return new Response("Unknown account", { status: 403 });
-      }
-      const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
-      return await stub.fetch(request);
-    }
-
-    if (url.pathname === "/mcp") {
-      if (!hasBearer(request, env.MCP_DEV_TOKEN)) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      return await createMcpHandler(() => createServer(env))(request, env, ctx);
-    }
-
-    return new Response("Not found", { status: 404 });
+const mcpApiHandler = {
+  async fetch(request: Request, env: RelayEnv, ctx: ExecutionContext): Promise<Response> {
+    return await createMcpHandler(() => createServer(env))(request, env, ctx);
   },
-} satisfies ExportedHandler<Env>;
+} satisfies RequiredFetchHandler;
 
-function hasBearer(request: Request, expected: string): boolean {
-  if (!expected) return false;
-  return request.headers.get("Authorization") === `Bearer ${expected}`;
-}
+export default {
+  async fetch(request: Request, env: RelayEnv, ctx: ExecutionContext): Promise<Response> {
+    const provider = createRelayOAuthProvider(request, mcpApiHandler);
+    return await provider.fetch(request, env, ctx);
+  },
+} satisfies ExportedHandler<RelayEnv>;

@@ -1,0 +1,44 @@
+import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+
+import { relayDefaultHandler } from "./oauth-auth-handler.js";
+import type { RelayEnv } from "./relay-env.js";
+
+const PRODUCTION_ORIGIN = "https://your-relay.your-account.workers.dev";
+
+export type RequiredFetchHandler = ExportedHandler<RelayEnv> & {
+  fetch: NonNullable<ExportedHandler<RelayEnv>["fetch"]>;
+};
+
+export function canonicalRelayOrigin(request: Request): string {
+  const url = new URL(request.url);
+  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") {
+    return url.origin;
+  }
+  return PRODUCTION_ORIGIN;
+}
+
+export function createRelayOAuthProvider(
+  request: Request,
+  apiHandler: RequiredFetchHandler,
+): OAuthProvider<RelayEnv> {
+  const origin = canonicalRelayOrigin(request);
+  const resource = `${origin}/mcp`;
+
+  return new OAuthProvider<RelayEnv>({
+    apiRoute: "/mcp",
+    apiHandler,
+    defaultHandler: relayDefaultHandler as unknown as RequiredFetchHandler,
+    authorizeEndpoint: "/authorize",
+    tokenEndpoint: "/oauth/token",
+    clientRegistrationEndpoint: `${origin}/oauth/register`,
+    scopesSupported: ["mcp:read"],
+    resourceMetadata: {
+      resource,
+      authorization_servers: [origin],
+      scopes_supported: ["mcp:read"],
+      bearer_methods_supported: ["header"],
+      resource_name: "UCL Study Connector",
+    },
+    clientIdMetadataDocumentEnabled: true,
+  });
+}

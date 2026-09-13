@@ -3,7 +3,12 @@
   "name": "ucl-study-connector-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-13",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {
@@ -19,7 +24,7 @@
     }
   },
   "secrets": {
-    "required": ["DEVICE_TOKEN", "MCP_DEV_TOKEN"]
+    "required": ["DEVICE_TOKEN", "PAIRING_SECRET"]
   },
   "vars": {
     "DEV_ACCOUNT_ID": "local_account"
