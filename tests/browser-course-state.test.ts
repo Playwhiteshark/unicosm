@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BrowserMoodleClient } from "../src/moodle/browser-client.js";
+import {
+  BrowserMoodleClient,
+  classifyBrowserResourceResponse,
+} from "../src/moodle/browser-client.js";
 
 function clientWithState(rawState: unknown) {
   const client = new BrowserMoodleClient({
@@ -65,4 +68,33 @@ test("resources creates opaque selectable IDs from UCL string activity IDs", asy
 test("courseContents rejects malformed course-format state", async () => {
   const client = clientWithState("not json");
   await assert.rejects(() => client.courseContents(10), /invalid JSON/i);
+});
+
+test("resource response trust boundary allows HTTPS file redirects from Moodle", () => {
+  const site = "https://moodle.ucl.ac.uk";
+
+  assert.equal(
+    classifyBrowserResourceResponse("https://moodle.ucl.ac.uk/pluginfile.php/1/file.pdf", "application/pdf", site),
+    "file",
+  );
+  assert.equal(
+    classifyBrowserResourceResponse("https://files.example-cdn.test/signed/file.pdf", "application/pdf", site),
+    "file",
+  );
+  assert.equal(
+    classifyBrowserResourceResponse("https://moodle.ucl.ac.uk/mod/resource/view.php?id=1", "text/html", site),
+    "moodle-html",
+  );
+  assert.equal(
+    classifyBrowserResourceResponse("https://files.example-cdn.test/interstitial", "text/html", site),
+    "reject",
+  );
+  assert.equal(
+    classifyBrowserResourceResponse("http://files.example-cdn.test/file.pdf", "application/pdf", site),
+    "reject",
+  );
+  assert.equal(
+    classifyBrowserResourceResponse("https://moodle.ucl.ac.uk/login/index.php", "text/html", site),
+    "reject",
+  );
 });
