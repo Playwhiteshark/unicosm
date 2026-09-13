@@ -6,9 +6,20 @@ const HTML_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
 } as const;
 
-export function pairingPage(clientName: string, error?: string): Response {
+export function pairingPage(clientName: string, error?: string, reviewerEnabled = false): Response {
   const safeClient = escapeHtml(clientName);
   const errorMarkup = error ? `<p class="error">${escapeHtml(error)}</p>` : "";
+  const reviewerMarkup = reviewerEnabled ? `
+<hr>
+<h2>Plugin review demo</h2>
+<p>OpenAI reviewers can use the supplied demo username and password. This account contains synthetic data only and does not require a paired device.</p>
+<form method="post">
+<label for="reviewer_username">Demo username</label>
+<input id="reviewer_username" name="reviewer_username" autocomplete="username" required>
+<label for="reviewer_password">Demo password</label>
+<input id="reviewer_password" name="reviewer_password" type="password" autocomplete="current-password" required>
+<button type="submit">Authorize demo account</button>
+</form>` : "";
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -16,19 +27,20 @@ export function pairingPage(clientName: string, error?: string): Response {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect UCL Study Connector</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}input,button{font:inherit;padding:.7rem;width:100%;box-sizing:border-box}button{margin-top:1rem}.error{font-weight:600}
+body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}input,button{font:inherit;padding:.7rem;width:100%;box-sizing:border-box;margin:.25rem 0 .75rem}button{margin-top:.5rem}.error{font-weight:600}hr{margin:2rem 0}
 </style>
 </head>
 <body>
 <h1>Connect UCL Study Connector</h1>
-<p><strong>${safeClient}</strong> is requesting read-only access to your paired UCL Study Connector.</p>
-<p>Enter the pairing code from your local companion. Moodle credentials and browser session data stay on your computer.</p>
+<p><strong>${safeClient}</strong> is requesting read-only access to UCL Study Connector.</p>
+<p>For normal use, enter the pairing code from your local companion. Moodle credentials and browser session data stay on your computer.</p>
 ${errorMarkup}
 <form method="post">
 <label for="pairing_secret">Pairing code</label>
 <input id="pairing_secret" name="pairing_secret" type="password" autocomplete="off" required>
-<button type="submit">Authorize</button>
+<button type="submit">Authorize paired connector</button>
 </form>
+${reviewerMarkup}
 </body>
 </html>`;
   return new Response(html, { status: error ? 401 : 200, headers: HTML_HEADERS });
