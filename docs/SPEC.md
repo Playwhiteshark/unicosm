@@ -176,7 +176,6 @@ A first useful release must prove all of the following:
 8. No provider write operation exists in V1.
 9. Secrets/session material do not enter Git, normal logs or assistant-visible output.
 10. Removing the local cache does not lose authoritative information; the cache can be rebuilt from providers.
-11. ChatGPT client integration should expose the connector as one coherent app/tool surface rather than separate provider-specific apps. The connector itself remains client-agnostic.
 
 ## Explicit non-goals for V1
 
@@ -220,7 +219,7 @@ Expose the narrow read/search/fetch tools and test them in an MCP-capable client
 
 ### Phase 5 — client integration
 
-Connect ChatGPT through one custom MCP app backed by the complete UCL Study Connector. For a local/private deployment, prefer OpenAI Secure MCP Tunnel directly over the existing stdio server rather than adding a public endpoint solely for ChatGPT. Keep Moodle/browser/session/cache state on the user's machine.
+Connect ChatGPT if the account/surface supports the required custom integration; otherwise use another supported MCP/service client without redesigning the backend.
 
 ### Phase 6 — optional expansion
 
