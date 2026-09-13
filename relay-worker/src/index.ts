@@ -1,55 +1,37 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import * as z from "zod/v4";
 
 import { DeviceSession, type DeviceToolCall } from "./device-session.js";
+import { registerCoreRelayTools } from "./relay-core-tools.js";
+import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
+import { registerLibraryRelayTools } from "./relay-library-tools.js";
+import { registerMoodleRelayTools } from "./relay-moodle-tools.js";
+import { registerReadingRelayTools } from "./relay-reading-tools.js";
 
 export { DeviceSession };
-
-const READ_ONLY = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
 
 function createServer(env: Env): McpServer {
   const server = new McpServer(
     { name: "ucl-study-connector-relay", version: "0.1.0" },
     {
-      instructions: "Development vertical slice for the UCL Study Connector relay. Calls are forwarded to the paired local connector. The relay does not hold UCL credentials.",
+      instructions: [
+        "UCL Study Connector relay forwards the approved read-only study tool surface to the paired local connector.",
+        "The relay does not hold UCL credentials or provider session state.",
+        "Use Moodle tools for enrolled course content, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
+      ].join(" "),
     },
   );
 
-  server.registerTool(
-    "connector_status",
-    {
-      title: "UCL Study Connector status",
-      description: "Check the paired local UCL Study Connector and return its provider status.",
-      inputSchema: z.object({}),
-      annotations: READ_ONLY,
-    },
-    async () => {
-      const call: DeviceToolCall = {
-        type: "tool_call",
-        requestId: crypto.randomUUID(),
-        tool: "connector_status",
-        arguments: {},
-        deadlineMs: 15_000,
-      };
-      const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
-      const result = await stub.forward(call);
-      if (!result.ok) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: result.error }],
-        };
-      }
-      return {
-        content: [{ type: "text" as const, text: result.content }],
-      };
-    },
-  );
+  const forward = async (call: DeviceToolCall) => {
+    const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
+    return await stub.forward(call);
+  };
+
+  registerCoreRelayTools(server, forward);
+  registerMoodleRelayTools(server, forward);
+  registerReadingRelayTools(server, forward);
+  registerLibraryRelayTools(server, forward);
+  registerDiscoveryRelayTools(server, forward);
 
   return server;
 }

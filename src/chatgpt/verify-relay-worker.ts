@@ -3,7 +3,7 @@ import "dotenv/config";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { DeviceCompanion, loadDeviceCompanionConfig } from "./device-companion.js";
-import { normalizeProductionToolResult } from "./production-tool-policy.js";
+import { normalizeProductionToolResult, PRODUCTION_TOOL_NAMES } from "./production-tool-policy.js";
 
 const DEFAULT_MCP_URL = "http://127.0.0.1:8787/mcp";
 const CONNECT_RETRIES = 20;
@@ -24,11 +24,7 @@ async function main(): Promise<void> {
     { capabilities: {} },
   );
   const transport = new StreamableHTTPClientTransport(mcpUrl, {
-    requestInit: {
-      headers: {
-        Authorization: `Bearer ${mcpToken}`,
-      },
-    },
+    requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } },
   });
 
   await companion.start();
@@ -36,36 +32,52 @@ async function main(): Promise<void> {
     await client.connect(transport);
     const listed = await client.listTools();
     const names = listed.tools.map((tool) => tool.name);
-    if (!names.includes("connector_status")) {
-      throw new Error("Remote relay MCP did not expose connector_status.");
+    const missing = PRODUCTION_TOOL_NAMES.filter((name) => !names.includes(name));
+    const unexpected = names.filter((name) => !PRODUCTION_TOOL_NAMES.includes(name as typeof PRODUCTION_TOOL_NAMES[number]));
+    if (missing.length > 0 || unexpected.length > 0) {
+      throw new Error(`Remote relay tool surface mismatch. Missing: ${missing.join(", ") || "none"}; unexpected: ${unexpected.join(", ") || "none"}.`);
     }
 
-    let finalResult: Awaited<ReturnType<Client["callTool"]>> | undefined;
-    for (let attempt = 1; attempt <= CONNECT_RETRIES; attempt += 1) {
-      const result = await client.callTool({ name: "connector_status", arguments: {} });
-      finalResult = result;
-      if (!result.isError) break;
+    const statusResult = await callWithDeviceRetry(client, "connector_status", {});
+    const statusContent = normalizeProductionToolResult("connector_status", statusResult);
 
-      const text = extractText(result.content);
-      const retryable = /offline|session count|disconnected|paired device/i.test(text);
-      if (!retryable || attempt === CONNECT_RETRIES) break;
-      await delay(RETRY_DELAY_MS);
-    }
-
-    if (!finalResult) throw new Error("Remote relay MCP returned no connector_status result.");
-    const content = normalizeProductionToolResult("connector_status", finalResult);
+    const searchResult = await client.callTool({
+      name: "document_search",
+      arguments: { query: "relay_transport_verifier_no_match", limit: 1 },
+    });
+    const searchContent = normalizeProductionToolResult("document_search", searchResult);
 
     console.log(JSON.stringify({
       ok: true,
       remoteMcpUrl: `${mcpUrl.protocol}//${mcpUrl.host}${mcpUrl.pathname}`,
       remoteTools: names,
-      connectorStatus: JSON.parse(content) as unknown,
+      connectorStatus: JSON.parse(statusContent) as unknown,
+      documentSearch: JSON.parse(searchContent) as unknown,
       path: "MCP client -> Worker /mcp -> Durable Object -> companion WebSocket -> local stdio MCP",
       providerRequestsPerformed: false,
     }, null, 2));
   } finally {
     await Promise.allSettled([client.close(), companion.stop()]);
   }
+}
+
+async function callWithDeviceRetry(
+  client: Client,
+  name: string,
+  argumentsValue: Record<string, unknown>,
+): Promise<Awaited<ReturnType<Client["callTool"]>>> {
+  let finalResult: Awaited<ReturnType<Client["callTool"]>> | undefined;
+  for (let attempt = 1; attempt <= CONNECT_RETRIES; attempt += 1) {
+    const result = await client.callTool({ name, arguments: argumentsValue });
+    finalResult = result;
+    if (!result.isError) break;
+    const text = extractText(result.content);
+    const retryable = /offline|session count|disconnected|paired device/i.test(text);
+    if (!retryable || attempt === CONNECT_RETRIES) break;
+    await delay(RETRY_DELAY_MS);
+  }
+  if (!finalResult) throw new Error(`Remote relay MCP returned no ${name} result.`);
+  return finalResult;
 }
 
 function extractText(content: unknown): string {
