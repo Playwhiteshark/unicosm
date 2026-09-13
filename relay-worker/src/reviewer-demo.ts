@@ -1,0 +1,142 @@
+import type { DeviceToolCall, DeviceToolResult } from "./device-session.js";
+
+export const REVIEWER_ACCOUNT_ID = "reviewer_demo";
+export const DEMO_COURSE_ID = 900001;
+export const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
+export const DEMO_READING_LIST_URL = "https://demo.invalid/reading-lists/DEMO1001";
+export const DEMO_LIBRARY_RECORD_ID = "demo-primo-001";
+export const DEMO_DISCOVERY_ID = "990001";
+
+const demoDocument = {
+  title: "Feedback Control Notes (synthetic demo)",
+  text: "A PID controller combines present error, accumulated error and error-rate terms. In this synthetic mobile-robot example, tune proportional action first, add derivative damping, then add only enough integral action to remove steady-state bias. Check actuator saturation and sensor noise before increasing gains.",
+};
+
+const demoLibraryRecord = {
+  recordId: DEMO_LIBRARY_RECORD_ID,
+  title: "Feedback Control for Small Robots (synthetic demo record)",
+  creators: ["A. Researcher"],
+  year: "2025",
+  resourceType: "books",
+  publisher: "Demo Academic Press",
+  availability: "Available in synthetic reviewer data",
+  subjects: ["robotics", "feedback control", "mobile robots"],
+};
+
+export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
+  const args = call.arguments;
+  switch (call.tool) {
+    case "connector_status":
+      return ok(call, {
+        name: "UCL Study Connector",
+        version: "0.1.0",
+        mode: "reviewer-demo",
+        data: "synthetic deterministic reviewer fixtures; no UCL account or paired laptop is used",
+        providers: {
+          moodle: { configured: true, auth: "synthetic reviewer fixture" },
+          readingLists: { enabled: true, auth: "synthetic reviewer fixture" },
+          primo: { enabled: true, auth: "synthetic reviewer fixture" },
+          discovery: { enabled: true, auth: "synthetic reviewer fixture" },
+        },
+      });
+    case "document_cache_status":
+      return ok(call, { enabled: true, documentCount: 1, policy: "synthetic reviewer fixtures only" });
+    case "document_search": {
+      const query = text(args, "query").toLowerCase();
+      const matches = `${demoDocument.title} ${demoDocument.text}`.toLowerCase().includes(query);
+      return ok(call, {
+        query,
+        results: matches ? [{ title: demoDocument.title, provider: "moodle", courseId: DEMO_COURSE_ID, snippet: demoDocument.text }] : [],
+      });
+    }
+    case "moodle_status":
+      return ok(call, { configured: true, authenticated: true, mode: "reviewer-demo", site: "synthetic reviewer Moodle fixture" });
+    case "moodle_courses":
+      return ok(call, { courses: [{ id: DEMO_COURSE_ID, shortName: "DEMO1001", fullName: "Robotics Foundations (synthetic demo)" }] });
+    case "moodle_course_outline": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, {
+        courseId,
+        course: "Robotics Foundations (synthetic demo)",
+        sections: [{ title: "Week 1 — Feedback control", activities: [
+          { type: "page", name: "Control-loop overview" },
+          { type: "resource", name: demoDocument.title, fileId: DEMO_RESOURCE_ID },
+        ] }],
+      });
+    }
+    case "moodle_resources": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, { courseId, sections: [{ title: "Week 1 — Feedback control", resources: [
+        { name: demoDocument.title, kind: "file", fileId: DEMO_RESOURCE_ID, mediaType: "application/pdf" },
+      ] }] });
+    }
+    case "moodle_read_resource": {
+      const fileId = text(args, "fileId");
+      if (fileId !== DEMO_RESOURCE_ID) return fail(call, `Synthetic demo resource ${fileId} was not found.`);
+      const format = optionalText(args, "format") ?? "markdown";
+      return ok(call, { title: demoDocument.title, format, content: format === "text" ? demoDocument.text : `# ${demoDocument.title}\n\n${demoDocument.text}`, source: "synthetic reviewer fixture" });
+    }
+    case "reading_list_for_module": {
+      const moduleCode = text(args, "moduleCode").toUpperCase();
+      return ok(call, { moduleCode, lists: moduleCode === "DEMO1001" ? [{ title: "Robotics Foundations reading list (synthetic demo)", listUrl: DEMO_READING_LIST_URL, period: "2026-27" }] : [] });
+    }
+    case "reading_list_items": {
+      const listUrl = text(args, "listUrl");
+      if (listUrl !== DEMO_READING_LIST_URL) return fail(call, "Only the synthetic DEMO1001 reading list is available in reviewer mode.");
+      return ok(call, { title: "Robotics Foundations reading list (synthetic demo)", items: [
+        { importance: "Essential", title: demoLibraryRecord.title, creator: "A. Researcher", year: "2025" },
+        { importance: "Recommended", title: "Perception and Planning in Educational Robotics (synthetic demo item)", creator: "B. Example", year: "2024" },
+      ] });
+    }
+    case "library_search": {
+      const query = text(args, "query").toLowerCase();
+      const matches = `${demoLibraryRecord.title} ${demoLibraryRecord.subjects.join(" ")}`.toLowerCase().includes(query);
+      return ok(call, { query, total: matches ? 1 : 0, records: matches ? [demoLibraryRecord] : [] });
+    }
+    case "library_record": {
+      const recordId = text(args, "recordId");
+      return recordId === DEMO_LIBRARY_RECORD_ID ? ok(call, demoLibraryRecord) : fail(call, `Synthetic demo library record ${recordId} was not found.`);
+    }
+    case "library_suggest": {
+      const query = text(args, "query");
+      return ok(call, { query, suggestions: ["robotics feedback control", "robotics perception", "robotics motion planning"] });
+    }
+    case "library_cite": {
+      const ids = args.recordIds;
+      if (!Array.isArray(ids) || ids.some((id) => id !== DEMO_LIBRARY_RECORD_ID)) return fail(call, "Reviewer demo citation supports only demo-primo-001.");
+      return ok(call, { style: optionalText(args, "style") ?? "apa7", citations: [{ recordId: DEMO_LIBRARY_RECORD_ID, citation: "Researcher, A. (2025). Feedback Control for Small Robots (synthetic demo record). Demo Academic Press. [Synthetic reviewer fixture]" }], warning: "Verify citations before academic use." });
+    }
+    case "ucl_discovery_record": {
+      const eprintId = text(args, "eprintId");
+      if (eprintId !== DEMO_DISCOVERY_ID) return fail(call, `Synthetic demo Discovery record ${eprintId} was not found.`);
+      return ok(call, { eprintId, title: "Learning Safe Manipulation from Vision (synthetic demo record)", creators: ["D. Demonstrator", "E. Example"], year: "2026", type: "article", abstract: "A synthetic reviewer fixture about vision-based manipulation with uncertainty estimates and conservative fallback behavior.", source: "synthetic reviewer fixture" });
+    }
+    default:
+      return fail(call, "Tool is not available in reviewer demo mode.");
+  }
+}
+
+function ok(call: DeviceToolCall, value: unknown): DeviceToolResult {
+  return { type: "tool_result", requestId: call.requestId, ok: true, content: JSON.stringify(value, null, 2) };
+}
+function fail(call: DeviceToolCall, error: string): DeviceToolResult {
+  return { type: "tool_result", requestId: call.requestId, ok: false, error };
+}
+function text(args: Record<string, unknown>, name: string): string {
+  const value = args[name];
+  if (typeof value !== "string" || value.length === 0) throw new Error(`${name} is required.`);
+  return value;
+}
+function optionalText(args: Record<string, unknown>, name: string): string | undefined {
+  const value = args[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new Error(`${name} must be a string.`);
+  return value;
+}
+function number(args: Record<string, unknown>, name: string): number {
+  const value = args[name];
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${name} is required.`);
+  return value;
+}
