@@ -20,6 +20,7 @@
     "verify:relay-simulator": "tsx src/chatgpt/verify-relay-simulator.ts",
     "verify:relay-worker": "tsx src/chatgpt/verify-relay-worker.ts",
     "verify:relay-oauth": "tsx src/chatgpt/verify-relay-oauth.ts",
+    "verify:relay-reviewer": "tsx src/chatgpt/verify-relay-reviewer.ts",
     "cache:clear": "tsx src/cache/clear.ts",
     "verify:document-cache": "tsx src/cache/verify.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
