@@ -1,63 +1,77 @@
 # Cloudflare relay implementation
 
-The production relay is now pinned to Cloudflare rather than left vendor-neutral.
+The production relay is pinned to Cloudflare and is live at the fixed public HTTPS MCP endpoint.
 
 ## Chosen topology
 
 ```text
 ordinary ChatGPT Chat
   -> UCL Study Connector plugin
-  -> HTTPS Streamable MCP at Cloudflare Worker /mcp
+  -> OAuth-protected HTTPS Streamable MCP at Cloudflare Worker /mcp
   -> DeviceSession Durable Object for the authenticated relay account
-  -> hibernatable WebSocket from the user's local companion
+  -> authenticated hibernatable WebSocket from the user's local companion
   -> local UCL Study Connector stdio MCP
 ```
 
 Reasons:
 
-- Cloudflare's current MCP guidance recommends stateless `createMcpHandler()` for new remote MCP servers.
-- Durable Objects are designed for long-lived WebSocket coordination.
-- Hibernatable WebSockets keep the laptop connection alive while allowing the Durable Object to sleep when idle.
-- The Worker gives the plugin a fixed public HTTPS MCP URL while the laptop still needs no inbound port or firewall rule.
-
-## Vertical slice
-
-`relay-worker/` is the first deployable slice. It deliberately exposes only `connector_status` and uses two development bearer secrets:
-
-- `MCP_DEV_TOKEN` protects `/mcp` during pre-OAuth development.
-- `DEVICE_TOKEN` authenticates the local companion WebSocket at `/device`.
-
-`DEV_ACCOUNT_ID` is a single development account name. None of these development mechanisms are the final plugin authentication design.
-
-The Durable Object holds the live device socket and forwards one bounded request to it. Provider credentials and Moodle state never belong in the Worker or Durable Object.
+- Cloudflare's MCP stack supports stateless Streamable HTTP through `createMcpHandler()`.
+- Durable Objects coordinate the long-lived device WebSocket.
+- Hibernatable WebSockets let the laptop connection remain available without requiring an inbound port or firewall rule.
+- The Worker gives the plugin a fixed public HTTPS MCP URL while UCL authentication and provider state remain local.
 
 ## Production authentication
 
-Before connecting ChatGPT, replace the development MCP bearer with OAuth 2.1. Cloudflare's current MCP stack supports OAuth-protected Streamable HTTP servers. The authenticated principal becomes the relay account key used to select the correct Durable Object.
+`/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library. The live flow includes protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens, and refresh tokens. The only MCP scope is `mcp:read`.
 
-The device credential remains a separate credential issued during explicit device pairing. ChatGPT/plugin authentication must never grant direct access to the local device secret.
+`/device` is separately authenticated with `DEVICE_TOKEN`; ChatGPT/plugin OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page. OAuth grants and client records use `OAUTH_KV`.
 
-## Tool definitions
+The obsolete pre-OAuth `MCP_DEV_TOKEN` has been removed from the live Worker. Production secret names are therefore only:
 
-The remote MCP server ultimately needs stable schemas even when the laptop is offline. Do not hand-maintain a second tool catalog.
+- `DEVICE_TOKEN`;
+- `PAIRING_SECRET`.
 
-Planned approach:
+Provider credentials, Moodle cookies, browser state and cached teaching documents never belong in the Worker, KV namespace or Durable Object.
 
-1. generate an assistant-safe tool manifest from the real local MCP `listTools()` output;
-2. commit the generated manifest;
-3. CI regenerates and compares it so schema drift fails visibly;
-4. the Cloudflare Worker registers tools from that manifest;
-5. raw-resource tools excluded by the production policy remain absent.
+## Tool surface
 
-The current vertical slice hard-codes only `connector_status` so the transport can be proven before manifest generation is added.
+The relay exposes the exact assistant-safe 15-tool allowlist:
 
-## Deployment gate
+```text
+connector_status
+document_cache_status
+document_search
+moodle_status
+moodle_courses
+moodle_course_outline
+moodle_resources
+moodle_read_resource
+reading_list_for_module
+reading_list_items
+library_search
+library_record
+library_suggest
+library_cite
+ucl_discovery_record
+```
 
-Do not publish the relay as a ChatGPT plugin yet. First prove:
+Raw/binary resource tools remain excluded. The companion independently enforces the same allowlist and bounded text-result policy.
 
-1. relay Worker builds in CI;
-2. local companion connects to `/device`;
-3. MCP Inspector calls remote `connector_status` through `/mcp`;
-4. the call reaches the real local stdio connector and returns through the Durable Object;
-5. device offline and timeout states are explicit;
-6. OAuth replaces the temporary MCP development bearer.
+All exposed tools are strictly read-only and advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. Provider-backed tools may read external UCL services, but they cannot create, update, submit, publish or otherwise change state. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool for ChatGPT linking and submission scanning.
+
+## Proven acceptance
+
+The following are proven against both local `wrangler dev` and the live public Worker:
+
+1. unauthenticated `/mcp` receives an OAuth challenge;
+2. protected-resource and authorization-server discovery succeed;
+3. DCR plus S256 PKCE authorization succeeds;
+4. a wrong pairing secret is rejected and the correct secret approves the grant;
+5. access-token MCP calls list the exact 15 tools;
+6. `connector_status` travels Worker -> Durable Object -> WebSocket -> local stdio connector and back;
+7. refresh-token exchange issues a new usable access token;
+8. the same round trip succeeds after refresh;
+9. no provider request is needed for the transport acceptance call;
+10. removing the obsolete `MCP_DEV_TOKEN` does not affect the OAuth path.
+
+The next gate is ChatGPT plugin submission hardening and reviewer-safe test data, not relay transport implementation.

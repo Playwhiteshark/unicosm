@@ -9,6 +9,7 @@ import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
 import { registerLibraryRelayTools } from "./relay-library-tools.js";
 import { registerMoodleRelayTools } from "./relay-moodle-tools.js";
 import { registerReadingRelayTools } from "./relay-reading-tools.js";
+import { installOAuthToolList } from "./relay-tools.js";
 
 export { DeviceSession };
 
@@ -34,6 +35,7 @@ function createServer(env: RelayEnv): McpServer {
   registerReadingRelayTools(server, forward);
   registerLibraryRelayTools(server, forward);
   registerDiscoveryRelayTools(server, forward);
+  installOAuthToolList(server);
 
   return server;
 }

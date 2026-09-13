@@ -62,6 +62,8 @@ async function main(): Promise<void> {
         wrongPairingSecret: "rejected",
         authorizationCodePkce: "verified",
         refreshToken: "verified",
+        toolSecuritySchemes: "verified-on-wire",
+        toolAnnotations: "verified",
       },
       remoteTools: firstMcp.toolNames,
       connectorStatus: firstMcp.connectorStatus,
@@ -82,10 +84,12 @@ async function verifyMcpAccess(mcpUrl: URL, tokens: RelayOAuthTokens): Promise<{
     { name: "ucl-study-oauth-verifier", version: "0.1.0" },
     { capabilities: {} },
   );
+  const wireCapture = createToolsListWireCapture();
   const transport = new StreamableHTTPClientTransport(mcpUrl, {
     requestInit: {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     },
+    fetch: wireCapture.fetch,
   });
 
   await client.connect(transport);
@@ -97,12 +101,156 @@ async function verifyMcpAccess(mcpUrl: URL, tokens: RelayOAuthTokens): Promise<{
       throw new Error(`Remote OAuth MCP tool surface mismatch: ${toolNames.join(", ")}`);
     }
 
+    for (const tool of listed.tools) {
+      const wireTool = wireCapture.tools.get(tool.name);
+      if (!wireTool) {
+        const observed = [...wireCapture.contentTypes].join(", ") || "none";
+        throw new Error(
+          `Remote tool ${tool.name} was not observed in the raw tools/list wire response. `
+          + `Observed successful MCP response content types: ${observed}.`,
+        );
+      }
+      assertOAuthToolSecurityScheme(tool.name, wireTool);
+      assertReadOnlyToolAnnotations(tool.name, tool as unknown as Record<string, unknown>);
+    }
+
     const statusResult = await client.callTool({ name: "connector_status", arguments: {} });
     const statusText = normalizeProductionToolResult("connector_status", statusResult);
     return { toolNames, connectorStatus: JSON.parse(statusText) as unknown };
   } finally {
     await client.close();
   }
+}
+
+type ToolsListWireCapture = {
+  fetch: typeof fetch;
+  tools: Map<string, Record<string, unknown>>;
+  contentTypes: Set<string>;
+};
+
+function createToolsListWireCapture(): ToolsListWireCapture {
+  const tools = new Map<string, Record<string, unknown>>();
+  const contentTypes = new Set<string>();
+  const baseFetch = globalThis.fetch;
+
+  const captureFetch: typeof fetch = async (input, init) => {
+    const response = await baseFetch(input, init);
+    await captureToolsListWireResponse(response, tools, contentTypes);
+    return response;
+  };
+
+  return { fetch: captureFetch, tools, contentTypes };
+}
+
+async function captureToolsListWireResponse(
+  response: Response,
+  tools: Map<string, Record<string, unknown>>,
+  contentTypes: Set<string>,
+): Promise<void> {
+  if (!response.ok) return;
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  contentTypes.add(contentType || "(missing content-type)");
+
+  if (contentType.includes("application/json")) {
+    let payload: unknown;
+    try {
+      payload = await response.clone().json();
+    } catch {
+      return;
+    }
+    captureToolsFromJsonRpc(payload, tools);
+    return;
+  }
+
+  if (contentType.includes("text/event-stream")) {
+    let body: string;
+    try {
+      body = await response.clone().text();
+    } catch {
+      return;
+    }
+    captureToolsFromEventStream(body, tools);
+  }
+}
+
+function captureToolsFromEventStream(
+  body: string,
+  tools: Map<string, Record<string, unknown>>,
+): void {
+  for (const event of body.split(/\r?\n\r?\n/)) {
+    const dataLines = event
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice("data:".length).trimStart());
+    if (dataLines.length === 0) continue;
+
+    const data = dataLines.join("\n").trim();
+    if (!data || data === "[DONE]") continue;
+
+    try {
+      captureToolsFromJsonRpc(JSON.parse(data) as unknown, tools);
+    } catch {
+      // Ignore non-JSON SSE data; MCP JSON-RPC messages are the only payloads relevant here.
+    }
+  }
+}
+
+function captureToolsFromJsonRpc(
+  payload: unknown,
+  tools: Map<string, Record<string, unknown>>,
+): void {
+  if (Array.isArray(payload)) {
+    for (const item of payload) captureToolsFromJsonRpc(item, tools);
+    return;
+  }
+  if (!isRecord(payload)) return;
+
+  const result = payload.result;
+  if (!isRecord(result) || !Array.isArray(result.tools)) return;
+
+  for (const candidate of result.tools) {
+    if (!isRecord(candidate) || typeof candidate.name !== "string") continue;
+    tools.set(candidate.name, candidate);
+  }
+}
+
+function assertOAuthToolSecurityScheme(name: string, tool: Record<string, unknown>): void {
+  const schemes = tool.securitySchemes;
+  if (!Array.isArray(schemes) || schemes.length !== 1) {
+    throw new Error(`Remote tool ${name} did not advertise exactly one OAuth security scheme on the wire.`);
+  }
+  const scheme = schemes[0];
+  if (!isRecord(scheme)) {
+    throw new Error(`Remote tool ${name} advertised an invalid OAuth security scheme on the wire.`);
+  }
+  const scopes = scheme.scopes;
+  if (
+    scheme.type !== "oauth2"
+    || !Array.isArray(scopes)
+    || scopes.length !== 1
+    || scopes[0] !== "mcp:read"
+  ) {
+    throw new Error(`Remote tool ${name} did not advertise OAuth scope mcp:read on the wire.`);
+  }
+}
+
+function assertReadOnlyToolAnnotations(name: string, tool: Record<string, unknown>): void {
+  const annotations = tool.annotations;
+  if (!isRecord(annotations)) {
+    throw new Error(`Remote tool ${name} did not advertise tool annotations.`);
+  }
+  if (
+    annotations.readOnlyHint !== true
+    || annotations.destructiveHint !== false
+    || annotations.idempotentHint !== true
+    || annotations.openWorldHint !== false
+  ) {
+    throw new Error(`Remote tool ${name} did not advertise the expected read-only annotations.`);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isLoopbackHttp(url: URL): boolean {

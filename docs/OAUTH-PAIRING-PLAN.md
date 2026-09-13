@@ -1,45 +1,60 @@
 # OAuth pairing plan
 
-The public MCP relay currently uses temporary bearer tokens only for transport acceptance. Production ChatGPT integration will replace the MCP-side development bearer token with OAuth 2.1 while retaining the outbound device credential for the local companion.
+OAuth 2.1 is now the live authentication boundary for the public MCP relay. The earlier temporary MCP bearer token has been removed. The outbound device credential remains separate and authenticates only the local companion connection.
 
-Target flow:
+Implemented flow:
 
 ```text
 ChatGPT/plugin
   -> unauthenticated /mcp receives OAuth challenge
-  -> OAuth discovery
+  -> protected-resource discovery
+  -> authorization-server discovery
+  -> dynamic client registration / supported client metadata
+  -> PKCE authorization
   -> /authorize pairing page
-  -> user enters pairing code from local companion
-  -> authorization code + PKCE
-  -> access/refresh tokens
+  -> user enters pairing code
+  -> authorization code
+  -> access + refresh tokens
   -> authenticated /mcp
   -> paired local companion
 ```
 
-Implementation requirements:
+## Implemented requirements
 
-- Cloudflare Workers OAuth Provider Library for protocol handling and token storage.
-- Workers KV binding named `OAUTH_KV`.
-- canonical resource URL for the public `/mcp` endpoint.
-- `mcp:read` only.
-- PKCE and refresh-token support.
-- CIMD support plus DCR compatibility while clients transition.
-- OAuth access tokens map to a paired account id; provider credentials never enter OAuth state.
-- pairing secret is supplied as a Worker secret and entered only on the authorization page.
-- `/device` remains separately authenticated by the companion credential.
-- no raw/binary tools are exposed.
+- Cloudflare Workers OAuth Provider Library handles protocol flows and token storage.
+- Workers KV binding is named `OAUTH_KV`.
+- canonical production resource is the public HTTPS `/mcp` URL.
+- OAuth scope is `mcp:read` only.
+- S256 PKCE and refresh-token support are enabled and verified.
+- CIMD support plus DCR compatibility are enabled while clients transition.
+- OAuth access tokens map to the paired relay account id; provider credentials never enter OAuth state.
+- `PAIRING_SECRET` is a Worker secret and is entered only on the authorization page.
+- `/device` remains separately authenticated by `DEVICE_TOKEN`.
+- raw/binary tools are not exposed.
+- all 15 exposed tools advertise the OAuth `mcp:read` security policy in `tools/list` for ChatGPT tool scanning/linking.
 
 ## Local verification compatibility
 
-The published `@cloudflare/workers-oauth-provider@0.10.3` validates an explicitly configured `resourceMetadata.authorization_servers` entry as HTTPS-only, even though loopback HTTP is useful for `wrangler dev`. For local loopback requests the relay therefore leaves that field unset and lets the provider derive the authorization-server origin from the local token endpoint. Production HTTPS requests still configure the canonical authorization server explicitly.
+The published `@cloudflare/workers-oauth-provider@0.10.3` validates an explicitly configured `resourceMetadata.authorization_servers` entry as HTTPS-only, even though loopback HTTP is useful for `wrangler dev`. For local loopback requests the relay therefore leaves that field unset and lets the provider derive the authorization-server origin from the local token endpoint. Production HTTPS requests configure the canonical authorization server explicitly.
 
 This exception is only for `localhost` / `127.0.0.1` development because `canonicalRelayOrigin()` maps every non-loopback request to the fixed production HTTPS origin.
 
-Acceptance before plugin submission:
+## Proven acceptance
 
-1. unauthenticated `/mcp` returns a standards-compliant OAuth challenge;
+Both local `wrangler dev` and the live public Worker have passed the end-to-end OAuth verifier:
+
+1. unauthenticated `/mcp` returns an OAuth challenge;
 2. protected-resource and authorization-server metadata are discoverable;
-3. a test client registers/discovers, completes PKCE authorization using the pairing page, and obtains access + refresh tokens;
-4. access token lists the exact 15 approved tools and calls `connector_status` through the paired companion;
-5. refreshed token can repeat the call;
-6. invalid pairing code, wrong resource, wrong redirect and expired/reused authorization codes fail closed.
+3. a test client dynamically registers and completes S256 PKCE authorization;
+4. the pairing page loads, a wrong pairing secret is rejected, and the correct secret approves the request;
+5. authorization-code exchange returns an access token and refresh token;
+6. the access token lists the exact 15 approved tools and calls `connector_status` through the paired companion;
+7. refresh-token exchange returns another usable access token;
+8. `connector_status` succeeds again after refresh;
+9. the obsolete `MCP_DEV_TOKEN` has been deleted without affecting the OAuth path.
+
+## Remaining protocol hardening
+
+Before public plugin submission, add explicit negative acceptance checks for wrong resource, wrong redirect URI and authorization-code replay. Expiry behavior is provided by the OAuth provider library but should also be covered by a deterministic test where practical.
+
+Plugin-review hardening is tracked separately from transport acceptance: reviewer-safe data/authentication, submission metadata, privacy disclosures and test prompts must not depend on the user's real UCL account or personal laptop session.

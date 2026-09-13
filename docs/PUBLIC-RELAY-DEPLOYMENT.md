@@ -1,99 +1,113 @@
 # Public relay deployment
 
-This is the first single-user internet deployment of the ordinary-Chat transport. It proves that the existing local companion can stay connected outward to a public HTTPS/WSS relay while the relay itself holds no UCL/provider credentials.
+The single-user production relay is live at:
 
-This stage still uses temporary bearer-token authentication. It is not the final plugin pairing/authentication model.
+```text
+https://your-relay.your-account.workers.dev/mcp
+```
+
+The local companion connects outward to:
+
+```text
+wss://your-relay.your-account.workers.dev/device
+```
+
+The Worker holds no UCL/provider credentials. Provider execution, Moodle browser state and the disposable document cache stay on the paired Windows machine.
 
 ## What is deployed
 
 ```text
-remote MCP client
-  -> https://<worker>.workers.dev/mcp
-  -> Cloudflare Worker
+OAuth MCP client
+  -> HTTPS /mcp
+  -> Cloudflare Worker OAuth boundary
   -> DeviceSession Durable Object
-  -> wss://<worker>.workers.dev/device
+  -> authenticated WSS /device
   -> paired local companion
   -> local UCL Study Connector stdio MCP
 ```
 
-The Worker exposes only the assistant-safe production tool allowlist. Provider execution stays on the paired Windows machine.
+The Worker exposes only the assistant-safe production tool allowlist.
 
 ## Required Cloudflare bindings
 
-`relay-worker/wrangler.jsonc` is the source of truth. It declares:
+`relay-worker/wrangler.jsonc` is the source of truth. Production uses:
 
 - `DEVICE_SESSIONS` Durable Object binding;
 - `DeviceSession` as a SQLite-backed Durable Object export;
-- required secrets `DEVICE_TOKEN` and `MCP_DEV_TOKEN`;
-- current single-user account id `local_account`.
+- `OAUTH_KV` for OAuth provider state;
+- required secret `DEVICE_TOKEN` for `/device`;
+- required secret `PAIRING_SECRET` for explicit OAuth pairing approval;
+- `DEV_ACCOUNT_ID` currently set to the single-user account id `local_account`.
 
-The required-secret declaration makes local development warn when a secret is absent and makes deployment fail if either production secret is not configured.
+`MCP_DEV_TOKEN` belonged to the pre-OAuth transport stage and has been deleted from the live Worker.
 
-## First deployment
+## Deployment and secret rotation
 
-From `relay-worker/`:
+Never reuse local `.dev.vars` credentials in production and never commit production secret values.
 
-```powershell
-npm install
-npx wrangler login
-```
-
-Generate fresh production-only tokens in PowerShell. Do not reuse the local `.dev.vars` tokens:
+A new or rotated device credential can be uploaded with:
 
 ```powershell
 $deviceToken = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
-$mcpToken    = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$deviceToken | npx wrangler secret put DEVICE_TOKEN
 ```
 
-For the first deploy, upload both required secrets atomically with the Worker. `.env.production` is covered by the repository's `.env.*` ignore rule and must never be committed:
+A pairing secret can be rotated similarly:
 
 ```powershell
-@"
-DEVICE_TOKEN=$deviceToken
-MCP_DEV_TOKEN=$mcpToken
-"@ | Set-Content -Encoding utf8 ".env.production"
-
-npx wrangler deploy --secrets-file .env.production
-Remove-Item ".env.production"
+$pairingSecret = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$pairingSecret | npx wrangler secret put PAIRING_SECRET
 ```
 
-Cloudflare supports `--secrets-file` on `wrangler deploy`, so the initial Worker version and both required encrypted secrets are created together. Later rotations can use `wrangler secret put` normally.
+After source changes, deploy from `relay-worker/` with:
 
-Wrangler prints the public `workers.dev` URL. Record only the URL, never the token values.
+```powershell
+npx wrangler deploy
+```
 
-## Public round-trip acceptance
+Then verify secret names without revealing values:
 
-In the repo-root PowerShell that will run the verifier, set:
+```powershell
+npx wrangler secret list --format pretty
+```
+
+The expected production secret set is only `DEVICE_TOKEN` and `PAIRING_SECRET`.
+
+## Public OAuth acceptance
+
+In the repo-root PowerShell, set the retained production credentials and public endpoints without printing the secret values:
 
 ```powershell
 $env:UCL_RELAY_ACCOUNT_ID = "local_account"
-$env:UCL_RELAY_DEVICE_TOKEN = $deviceToken
-$env:UCL_RELAY_MCP_DEV_TOKEN = $mcpToken
-$env:UCL_RELAY_WS_URL = "wss://<worker-host>/device"
-$env:UCL_RELAY_MCP_URL = "https://<worker-host>/mcp"
+$env:UCL_RELAY_DEVICE_TOKEN = $prodDeviceToken
+$env:UCL_RELAY_PAIRING_SECRET = $prodPairingSecret
+$env:UCL_RELAY_WS_URL = "wss://your-relay.your-account.workers.dev/device"
+$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
 ```
 
-Then run:
+Run:
 
 ```powershell
-npm run verify:relay-worker
+npm run verify:relay-oauth
 ```
 
 Acceptance requires:
 
 - companion connects over `wss://`;
-- remote MCP lists the exact approved tool surface;
-- `connector_status` returns through the public relay;
-- `document_search` returns through the public relay;
+- unauthenticated MCP discovery starts OAuth correctly;
+- DCR, S256 PKCE and pairing complete;
+- a wrong pairing code is rejected;
+- access and refresh tokens both work;
+- remote MCP lists the exact 15 approved tools and their OAuth security metadata;
+- `connector_status` returns through the public relay before and after refresh;
 - verifier reports `providerRequestsPerformed: false`.
 
-Only after this passes should plugin authentication/pairing replace the temporary bearer tokens.
+The production OAuth round trip has been proven successfully. Re-run this verifier after any authentication, tool-metadata or relay transport change.
 
 ## Security boundaries
 
 - Never commit or paste production token values.
 - Do not place token values in `wrangler.jsonc` or source.
-- Delete the temporary `.env.production` immediately after the successful deploy.
 - The relay must not receive Moodle cookies, browser profiles, storage state, UCL credentials, cached teaching documents, or authenticated final Moodle URLs.
 - Raw/binary tools remain excluded from the public MCP surface.
 - The companion independently enforces the same production tool allowlist and text-only result boundary.

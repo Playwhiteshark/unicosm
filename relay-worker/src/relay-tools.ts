@@ -10,23 +10,30 @@ export const LOCAL_READ_ONLY = {
   openWorldHint: false,
 } as const;
 
-export const PROVIDER_READ_ONLY = {
-  ...LOCAL_READ_ONLY,
-  openWorldHint: true,
-} as const;
+// Provider-backed tools also only read data. They do not create, update, submit,
+// publish or otherwise change state outside the connector.
+export const PROVIDER_READ_ONLY = LOCAL_READ_ONLY;
+
+const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["mcp:read"] }] as const;
+
+type RelayToolAnnotations = typeof LOCAL_READ_ONLY | typeof PROVIDER_READ_ONLY;
+
+type RelayToolAdvertisement = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodTypeAny;
+  annotations: RelayToolAnnotations;
+};
+
+const relayToolAdvertisements = new WeakMap<McpServer, RelayToolAdvertisement[]>();
 
 export type DeviceForwarder = (call: DeviceToolCall) => Promise<DeviceToolResult>;
 
 export function registerForwardedTool(
   server: McpServer,
   forward: DeviceForwarder,
-  options: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodTypeAny;
-    annotations: typeof LOCAL_READ_ONLY | typeof PROVIDER_READ_ONLY;
-  },
+  options: RelayToolAdvertisement,
 ): void {
   server.registerTool(
     options.name,
@@ -50,4 +57,34 @@ export function registerForwardedTool(
       return { content: [{ type: "text" as const, text: result.content }] };
     },
   );
+
+  const advertisements = relayToolAdvertisements.get(server) ?? [];
+  advertisements.push(options);
+  relayToolAdvertisements.set(server, advertisements);
+}
+
+export function installOAuthToolList(server: McpServer): void {
+  const advertisements = relayToolAdvertisements.get(server) ?? [];
+
+  server.server.setRequestHandler("tools/list", async () => ({
+    tools: advertisements.map((tool) => ({
+      name: tool.name,
+      title: tool.title,
+      description: tool.description,
+      inputSchema: toObjectInputSchema(tool.inputSchema),
+      annotations: tool.annotations,
+      securitySchemes: OAUTH_SECURITY_SCHEMES.map((scheme) => ({
+        type: scheme.type,
+        scopes: [...scheme.scopes],
+      })),
+    })),
+  }));
+}
+
+function toObjectInputSchema(schema: z.ZodTypeAny): Record<string, unknown> & { type: "object" } {
+  const jsonSchema = z.toJSONSchema(schema, { io: "input", target: "draft-2020-12" });
+  if (jsonSchema.type !== "object") {
+    throw new Error("Relay MCP tool input schemas must serialize to JSON Schema objects.");
+  }
+  return jsonSchema as Record<string, unknown> & { type: "object" };
 }
