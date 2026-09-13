@@ -15,6 +15,9 @@
     "test": "tsx --test tests/**/*.test.ts",
     "check": "npm run typecheck && npm test",
     "probe:webmcp": "tsx src/chatgpt/webmcp-probe.ts",
+    "chatgpt:companion": "tsx src/chatgpt/device-companion.ts",
+    "verify:production-tools": "tsx src/chatgpt/verify-production-tools.ts",
+    "verify:relay-simulator": "tsx src/chatgpt/verify-relay-simulator.ts",
     "cache:clear": "tsx src/cache/clear.ts",
     "verify:document-cache": "tsx src/cache/verify.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
@@ -32,6 +35,7 @@
     "moodle-mcp": "0.2.0",
     "officeparser": "7.8.0",
     "playwright-core": "1.63.0",
+    "ws": "^8.18.3",
     "zod": "^4.1.0"
   },
   "overrides": {
@@ -41,6 +45,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
   }
