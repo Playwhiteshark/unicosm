@@ -111,6 +111,18 @@ function resourceLinkCount(value: unknown): number {
   }, 0);
 }
 
+function pdfIntegrity(bytes: Buffer): JsonRecord {
+  const head = bytes.subarray(0, Math.min(bytes.length, 1024)).toString("latin1");
+  const tail = bytes.subarray(Math.max(0, bytes.length - 4096)).toString("latin1");
+  const headerOffset = head.indexOf("%PDF-");
+  return {
+    hasPdfHeader: headerOffset >= 0,
+    ...(headerOffset >= 0 ? { pdfHeaderOffset: headerOffset } : {}),
+    hasPdfEofMarker: tail.includes("%%EOF"),
+    looksLikeHtml: /^\s*<(?:!doctype\s+html|html|head|body|embed|iframe)\b/i.test(head),
+  };
+}
+
 function summarizeFetched(result: ToolResult): JsonRecord {
   if (result.isError) throw toolFailure("moodle_fetch_resource", result);
   const summary: JsonRecord = { contentTypes: [], resourceParts: 0, byteLength: 0 };
@@ -121,6 +133,7 @@ function summarizeFetched(result: ToolResult): JsonRecord {
   let byteLength = 0;
   let mimeType: string | undefined;
   let heading: string | undefined;
+  let firstBinary: Buffer | undefined;
 
   for (const item of result.content) {
     if (!isRecord(item) || typeof item.type !== "string") continue;
@@ -132,7 +145,9 @@ function summarizeFetched(result: ToolResult): JsonRecord {
     resourceParts += 1;
     if (typeof item.resource.mimeType === "string") mimeType = item.resource.mimeType;
     if (typeof item.resource.blob === "string") {
-      byteLength += Buffer.from(item.resource.blob, "base64").byteLength;
+      const bytes = Buffer.from(item.resource.blob, "base64");
+      byteLength += bytes.byteLength;
+      firstBinary ??= bytes;
     } else if (typeof item.resource.text === "string") {
       byteLength += Buffer.byteLength(item.resource.text, "utf8");
     }
@@ -143,6 +158,9 @@ function summarizeFetched(result: ToolResult): JsonRecord {
   summary.byteLength = byteLength;
   if (mimeType) summary.mimeType = mimeType;
   if (heading) summary.heading = heading;
+  if (mimeType?.split(";", 1)[0]?.trim().toLowerCase() === "application/pdf" && firstBinary) {
+    summary.pdfIntegrity = pdfIntegrity(firstBinary);
+  }
   return summary;
 }
 
@@ -290,13 +308,33 @@ async function main(): Promise<void> {
     }) as ToolResult;
     const fetched = summarizeFetched(fetchedResult);
 
+    let extraction: JsonRecord;
+    let extractionFailed = false;
     const readResult = await client.callTool({
       name: "moodle_read_resource",
       arguments: { fileId: resource.fileId, format },
     }) as ToolResult;
-    if (readResult.isError) throw toolFailure("moodle_read_resource", readResult);
-    const readText = textParts(readResult).join("\n");
-    if (!readText.trim()) throw new Error("moodle_read_resource returned no extracted text.");
+
+    if (readResult.isError) {
+      extractionFailed = true;
+      extraction = {
+        ok: false,
+        error: toolFailure("moodle_read_resource", readResult).message,
+      };
+    } else {
+      const readText = textParts(readResult).join("\n");
+      if (!readText.trim()) {
+        extractionFailed = true;
+        extraction = { ok: false, error: "moodle_read_resource returned no extracted text." };
+      } else {
+        extraction = {
+          ok: true,
+          format,
+          characterCount: readText.length,
+          preview: readText.slice(0, 1200),
+        };
+      }
+    }
 
     console.log(JSON.stringify({
       status,
@@ -311,13 +349,11 @@ async function main(): Promise<void> {
         section: resource.sectionName,
       },
       rawFetch: fetched,
-      extraction: {
-        format,
-        characterCount: readText.length,
-        preview: readText.slice(0, 1200),
-      },
-      note: "The selected resource was explicitly fetched and read through the public MCP tool surface in one MCP server process. Only a bounded extraction preview is printed.",
+      extraction,
+      note: "The selected resource was explicitly fetched and read through the public MCP tool surface in one MCP server process. Raw-file integrity metadata is shown even when extraction fails; document contents remain bounded to the extraction preview only.",
     }, null, 2));
+
+    if (extractionFailed) process.exitCode = 1;
   } finally {
     await client.close();
   }

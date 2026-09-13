@@ -7,7 +7,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
-  type Response,
+  type Route,
 } from "playwright-core";
 
 import { browserStorageStatePath } from "./browser-state.js";
@@ -73,6 +73,13 @@ interface CourseState {
   course?: Record<string, unknown> | undefined;
   section: CourseStateSection[];
   cm: CourseStateModule[];
+}
+
+interface BrowserFetchedResponse {
+  status: number;
+  url: string;
+  headers: Record<string, string>;
+  bytes: Buffer;
 }
 
 export type BrowserResourceResponseKind = "file" | "moodle-html" | "reject";
@@ -262,18 +269,17 @@ export class BrowserMoodleClient {
     if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
 
     const response = await this.resolveResourceResponse(moduleUrl);
-    const headers = response.headers();
-    const contentLength = Number(headers["content-length"] ?? "0");
+    const contentLength = Number(response.headers["content-length"] ?? "0");
     if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
       throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
     }
 
-    const bytes = await response.body();
+    const bytes = response.bytes;
     if (bytes.byteLength > MAX_RAW_DOWNLOAD_BYTES) {
       throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
     }
 
-    const mimeType = normalizeMime(headers["content-type"] ?? "application/octet-stream");
+    const mimeType = normalizeMime(response.headers["content-type"] ?? "application/octet-stream");
     const filename = filenameFromResponse(response, ref.moduleName);
     const uri = `moodle-browser://resource/${encodeURIComponent(fileId)}/${encodeURIComponent(filename)}`;
     const heading = `**${filename}** (${mimeType || "application/octet-stream"}, ${bytes.byteLength} bytes)`;
@@ -513,32 +519,27 @@ export class BrowserMoodleClient {
     return module;
   }
 
-  private async resolveResourceResponse(moduleUrl: string): Promise<Response> {
-    const { page } = await this.ensureAuthenticated();
+  private async resolveResourceResponse(moduleUrl: string): Promise<BrowserFetchedResponse> {
     const expected = new URL(this.config.siteUrl);
     const source = new URL(moduleUrl);
     if (source.protocol !== "https:" || source.hostname !== expected.hostname) {
       throw new Error("Moodle returned a resource URL outside the configured HTTPS Moodle host.");
     }
 
-    const initial = await page.goto(source.toString(), {
-      waitUntil: "commit",
-      timeout: 60_000,
-    });
-    if (!initial) throw new Error("Moodle resource navigation returned no response.");
-    if (initial.status() < 200 || initial.status() >= 300) {
-      throw new Error(`Moodle resource navigation failed with HTTP ${initial.status()}.`);
+    const initial = await this.fetchThroughBrowserRequest(source.toString());
+    if (initial.status < 200 || initial.status >= 300) {
+      throw new Error(`Moodle resource navigation failed with HTTP ${initial.status}.`);
     }
 
-    const initialMime = normalizeMime(initial.headers()["content-type"] ?? "");
-    const classification = classifyBrowserResourceResponse(initial.url(), initialMime, this.config.siteUrl);
+    const initialMime = normalizeMime(initial.headers["content-type"] ?? "");
+    const classification = classifyBrowserResourceResponse(initial.url, initialMime, this.config.siteUrl);
     if (classification === "file") return initial;
     if (classification === "reject") {
       throw new Error("Moodle resource navigation reached an unsafe or unexpected response.");
     }
 
-    const finalUrl = new URL(initial.url());
-    const html = await page.content();
+    const finalUrl = new URL(initial.url);
+    const html = initial.bytes.toString("utf8");
     for (const candidate of pluginfileCandidates(html, finalUrl)) {
       try {
         return await this.fetchFileResponse(candidate);
@@ -550,8 +551,7 @@ export class BrowserMoodleClient {
     throw new Error("Selected Moodle resource resolved to an HTML page but no accessible pluginfile link was found.");
   }
 
-  private async fetchFileResponse(fileUrl: string): Promise<Response> {
-    const { page } = await this.ensureAuthenticated();
+  private async fetchFileResponse(fileUrl: string): Promise<BrowserFetchedResponse> {
     const source = new URL(fileUrl);
     const expected = new URL(this.config.siteUrl);
     if (source.protocol !== "https:" || source.hostname !== expected.hostname) {
@@ -568,21 +568,69 @@ export class BrowserMoodleClient {
 
     let lastStatus: number | undefined;
     for (const candidate of candidates) {
-      const response = await page.goto(candidate, {
-        waitUntil: "commit",
-        timeout: 60_000,
-      });
-      if (!response) continue;
-      lastStatus = response.status();
-      if (response.status() < 200 || response.status() >= 300) continue;
+      const response = await this.fetchThroughBrowserRequest(candidate);
+      lastStatus = response.status;
+      if (response.status < 200 || response.status >= 300) continue;
 
-      const mimeType = normalizeMime(response.headers()["content-type"] ?? "");
-      if (classifyBrowserResourceResponse(response.url(), mimeType, this.config.siteUrl) === "file") {
+      const mimeType = normalizeMime(response.headers["content-type"] ?? "");
+      if (classifyBrowserResourceResponse(response.url, mimeType, this.config.siteUrl) === "file") {
         return response;
       }
     }
 
     throw new Error(`Moodle file download failed${lastStatus ? ` with HTTP ${lastStatus}` : ""}. The session may have expired or the resource may no longer be available.`);
+  }
+
+  private async fetchThroughBrowserRequest(url: string): Promise<BrowserFetchedResponse> {
+    const { page } = await this.ensureAuthenticated();
+    let captured: BrowserFetchedResponse | undefined;
+    let handlerError: unknown;
+
+    const handler = async (route: Route): Promise<void> => {
+      try {
+        const response = await route.fetch({
+          timeout: 60_000,
+          maxRedirects: 10,
+        });
+        const headers = response.headers();
+        const contentLength = Number(headers["content-length"] ?? "0");
+        if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
+          throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
+        }
+
+        const bytes = Buffer.from(await response.body());
+        if (bytes.byteLength > MAX_RAW_DOWNLOAD_BYTES) {
+          throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
+        }
+
+        captured = {
+          status: response.status(),
+          url: response.url(),
+          headers,
+          bytes,
+        };
+        await route.fulfill({ status: 204 });
+      } catch (error) {
+        handlerError = error;
+        await route.abort().catch(() => undefined);
+      }
+    };
+
+    await page.route(url, handler, { times: 1 });
+    try {
+      await page.goto(url, {
+        waitUntil: "commit",
+        timeout: 60_000,
+      });
+    } catch (error) {
+      if (!captured && !handlerError) handlerError = error;
+    } finally {
+      await page.unroute(url, handler);
+    }
+
+    if (handlerError) throw handlerError;
+    if (!captured) throw new Error("Moodle browser request interception returned no response.");
+    return captured;
   }
 
   private pruneFileRefs(): void {
@@ -700,8 +748,8 @@ function pluginfileCandidates(html: string, baseUrl: URL): string[] {
   return [...matches];
 }
 
-function filenameFromResponse(response: Response, fallback: string): string {
-  const disposition = response.headers()["content-disposition"] ?? "";
+function filenameFromResponse(response: BrowserFetchedResponse, fallback: string): string {
+  const disposition = response.headers["content-disposition"] ?? "";
   const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   if (utf8) {
     try {
@@ -716,7 +764,7 @@ function filenameFromResponse(response: Response, fallback: string): string {
   if (plain) return plain.replace(/^"|"$/g, "");
 
   try {
-    const url = new URL(response.url());
+    const url = new URL(response.url);
     const name = url.pathname.split("/").filter(Boolean).pop();
     if (name) return decodeURIComponent(name);
   } catch {
