@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 
+import { DocumentCache } from "../cache/document-cache.js";
 import type { MoodleConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
 import { ChildMcpClient, childFailure } from "../mcp/child.js";
@@ -13,11 +14,25 @@ const READ_ONLY = {
   openWorldHint: true,
 } as const;
 
+interface MoodleCacheRef {
+  courseId: number;
+  moduleId: number;
+  moduleName: string;
+  sourceKey: string;
+  sectionId?: number;
+  sectionNumber?: number;
+  sectionName?: string;
+}
+
 export class MoodleProvider {
   private readonly child?: ChildMcpClient;
   private readonly browser: BrowserMoodleClient;
+  private readonly cacheRefs = new Map<string, MoodleCacheRef>();
 
-  constructor(private readonly config: MoodleConfig) {
+  constructor(
+    private readonly config: MoodleConfig,
+    private readonly documentCache?: DocumentCache,
+  ) {
     if (config.token) {
       this.child = new ChildMcpClient({
         name: "moodle",
@@ -111,7 +126,11 @@ export class MoodleProvider {
       },
       async ({ courseId }) => {
         if (this.child) return this.forwardChild("moodle_list_resources", { courseId });
-        return this.runBrowser("Moodle resources", () => this.browser.resources(courseId));
+        return this.runBrowser("Moodle resources", async () => {
+          const value = await this.browser.resources(courseId);
+          this.rememberCacheRefs(courseId, value);
+          return value;
+        });
       },
     );
 
@@ -138,7 +157,7 @@ export class MoodleProvider {
       "moodle_read_resource",
       {
         title: "Read selected Moodle document",
-        description: "Fetch one explicitly selected Moodle resource and extract model-friendly text/Markdown. PDF, PPTX, DOCX and common office formats are parsed locally with officeparser; no bulk course ingestion occurs.",
+        description: "Fetch one explicitly selected Moodle resource and extract model-friendly text/Markdown. Successful browser-session reads are stored in the disposable local document cache for later lexical search; no bulk course ingestion occurs.",
         inputSchema: z.object({
           fileId: z.string().min(1),
           format: z.enum(["markdown", "text"]).default("markdown"),
@@ -149,15 +168,47 @@ export class MoodleProvider {
         if (!this.configured) return this.notConfigured();
 
         try {
+          const cacheRef = this.child ? undefined : this.cacheRefs.get(fileId);
           const downloaded = this.child
             ? await this.child.callTool("moodle_download_file", { fileId })
             : await this.browser.fetchResource(fileId);
           const document = await extractDownloadedToolResult(downloaded, format);
+
+          let cacheState: "updated" | "unchanged" | "failed" | undefined;
+          if (cacheRef && this.documentCache) {
+            try {
+              const cached = await this.documentCache.put({
+                provenance: {
+                  provider: "moodle",
+                  sourceKey: cacheRef.sourceKey,
+                  title: document.filename,
+                  mimeType: document.mimeType,
+                  courseId: cacheRef.courseId,
+                  moduleId: cacheRef.moduleId,
+                  moduleName: cacheRef.moduleName,
+                  ...(cacheRef.sectionId !== undefined ? { sectionId: cacheRef.sectionId } : {}),
+                  ...(cacheRef.sectionNumber !== undefined ? { sectionNumber: cacheRef.sectionNumber } : {}),
+                  ...(cacheRef.sectionName ? { sectionName: cacheRef.sectionName } : {}),
+                },
+                format: document.format,
+                text: document.text,
+                truncated: document.truncated,
+                contentHash: document.contentHash,
+              });
+              cacheState = cached.changed ? "updated" : "unchanged";
+            } catch {
+              cacheState = "failed";
+            }
+          }
+
           const metadata = [
             `# ${document.filename}`,
             `- MIME: ${document.mimeType}`,
             `- Extraction format: ${document.format}`,
             `- Truncated: ${document.truncated ? "yes" : "no"}`,
+            ...(cacheState === "updated" ? ["- Local cache: updated"] : []),
+            ...(cacheState === "unchanged" ? ["- Local cache: unchanged"] : []),
+            ...(cacheState === "failed" ? ["- Local cache: unavailable; document read still succeeded"] : []),
             ...(document.warnings.length > 0 ? [`- Parser warnings: ${document.warnings.join(" | ")}`] : []),
           ].join("\n");
 
@@ -179,6 +230,40 @@ export class MoodleProvider {
       this.child?.close(),
       this.browser.close(),
     ]);
+  }
+
+  private rememberCacheRefs(courseId: number, value: unknown): void {
+    for (const [fileId, ref] of this.cacheRefs) {
+      if (ref.courseId === courseId) this.cacheRefs.delete(fileId);
+    }
+
+    if (!isRecord(value) || !Array.isArray(value.sections)) return;
+    for (const section of value.sections) {
+      if (!isRecord(section) || !Array.isArray(section.resources)) continue;
+      const sectionId = numberValue(section.id);
+      const sectionNumber = numberValue(section.number);
+      const sectionName = typeof section.name === "string" ? section.name : undefined;
+
+      for (const resource of section.resources) {
+        if (!isRecord(resource)) continue;
+        const fileId = typeof resource.fileId === "string" ? resource.fileId : undefined;
+        const moduleId = numberValue(resource.moduleId);
+        if (!fileId || moduleId === undefined) continue;
+        const moduleName = typeof resource.moduleName === "string" && resource.moduleName
+          ? resource.moduleName
+          : "Moodle resource";
+
+        this.cacheRefs.set(fileId, {
+          courseId,
+          moduleId,
+          moduleName,
+          sourceKey: `moodle:course:${courseId}:module:${moduleId}`,
+          ...(sectionId !== undefined ? { sectionId } : {}),
+          ...(sectionNumber !== undefined ? { sectionNumber } : {}),
+          ...(sectionName ? { sectionName } : {}),
+        });
+      }
+    }
   }
 
   private notConfigured() {
@@ -224,4 +309,12 @@ function textResult(value: unknown) {
       text: JSON.stringify(value, null, 2),
     }],
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function numberValue(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }

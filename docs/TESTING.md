@@ -1,10 +1,10 @@
 # Testing strategy
 
-Testing should prove provider behavior without turning real credentials or copyrighted course material into repository fixtures.
+Testing must prove connector behavior without turning real credentials or copyrighted course material into repository fixtures.
 
-## Current automated checks
+## CI
 
-Ordinary pull-request CI runs:
+Every pull request runs:
 
 ```text
 npm install
@@ -14,118 +14,67 @@ npm test
 npm run build
 ```
 
-No UCL credentials or authenticated browser profiles are present in CI.
+CI contains no UCL credentials, authenticated browser profile, reusable Moodle storage state or real teaching documents.
 
-Current deterministic tests cover:
+## Deterministic tests
+
+Current synthetic/public tests cover:
 
 - Talis module/list URL construction and same-host export restrictions;
-- UCL Discovery numeric record IDs and same-host `/id/eprint/` file restrictions;
-- compact HTML extraction and rejection of off-host file links;
-- document MIME/extension classification;
-- selected text-resource passthrough;
-- refusal to reinterpret unsupported embedded binaries;
-- propagation of provider download errors into the extraction boundary;
-- UCL Moodle course-format state normalization, including UCL's observed string-form course-module IDs and section `cmlist` entries.
+- UCL Discovery record/file restrictions and compact text extraction;
+- document MIME/extension classification and provider-error propagation;
+- UCL Moodle course-format state normalization, including UCL's observed numeric-string IDs;
+- browser resource-response trust classification;
+- Moodle-only browser cookie applicability helpers;
+- disposable document-cache persistence;
+- stable-source overwrite/invalidation behavior;
+- BM25-style lexical retrieval and Moodle provenance preservation;
+- cache reset producing an empty searchable store.
 
-The real UCL **browser authentication path** has been verified manually against the user's account. That does not turn authenticated Moodle data into CI fixtures: course/resource/file behavior remains an explicit local integration step.
+Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed UCL document into the repository merely to make a test convenient.
 
-## Test layers
+## Real UCL integration status
 
-### Unit tests
+Issue #1 is complete. The actual public MCP surface has been exercised on the real account for:
 
-Use deterministic sanitized fixtures for:
+1. browser-session authentication through normal UCL/Microsoft SSO;
+2. `moodle_status`;
+3. enrolled courses through `moodle_courses`;
+4. real course structure through `moodle_course_outline`;
+5. metadata-only resource listing through `moodle_resources`;
+6. explicit selected PDF fetch through `moodle_fetch_resource`;
+7. PDF extraction through `moodle_read_resource`;
+8. session reuse across connector/verifier process restarts;
+9. clean auth-required failure after local auth-state removal;
+10. fresh `npm run auth:moodle-browser` recovery followed by successful course listing and selected PDF fetch/extraction again.
 
-- provider payload parsing;
-- URL/host/path restrictions;
-- provider-to-domain-model mapping as shared models are added;
-- provenance preservation;
-- document extraction behavior;
-- browser-file reference identity/expiry logic where it can be isolated from a real session;
-- cache key/invalidation logic once a cache exists;
-- retrieval/ranking behavior once retrieval exists;
-- MCP/service input/output validation;
-- error classification;
-- redaction/log-safety behavior.
+The accepted real file had valid PDF header/EOF integrity checks before extraction. No real account material is copied into CI as a result of those local acceptance tests.
 
-Fixtures must be synthetic or safely sanitized. Do not copy real authenticated Moodle pages, cookies, sesskeys, tokens, browser profiles or licensed documents into the repository for convenience.
+## Moodle verification commands
 
-### Contract/adapter tests
-
-Where practical, keep adapter tests against recorded **non-secret public** responses or small synthetic responses that reflect provider schemas.
-
-For Moodle browser-session behavior, test normalization and safety helpers deterministically. The actual UCL session/AJAX contract remains a local opt-in integration check because CI must not contain an authenticated profile.
-
-For child MCP dependencies, test the parent policy/mapping separately from real provider credentials. Upstream packages retain their own provider-protocol tests; UCL Study Connector still needs integration verification after dependency upgrades.
-
-### Integration tests
-
-Real-provider tests must be explicit and opt-in.
-
-They may verify:
-
-- Moodle site/authenticated transport status;
-- enrolled-course listing;
-- one course outline;
-- one resource listing;
-- one explicitly selected permitted resource fetch;
-- one selected PDF/PPTX/DOCX extraction;
-- one Talis list resolution;
-- one Primo metadata search/access resolution;
-- one UCL Discovery OA record/file fetch.
-
-Integration tests obtain credentials/session material from local secret/auth state outside Git. They must not print cookies, sesskeys, tokens, authenticated file URLs or full request dumps on failure.
-
-## UCL Moodle local verification
-
-### Authentication probe — proven
-
-The dedicated-browser auth path has succeeded on the real UCL account:
+Authenticate/refresh:
 
 ```powershell
 npm run auth:moodle-browser
 ```
 
-The reusable Moodle-only storage state works in headed Edge. Current UCL behavior does not accept the same saved state in headless Edge, so headed mode is the default transport rather than a debugging accident.
-
-Only `.local/moodle-browser-report.json` is intended to be shareable. Never share `.local/moodle-browser-profile` or `.local/moodle-browser-storage-state.json`.
-
-### Browser transport smoke test — proven
-
-After authentication, run:
+Sanitized structural smoke test, no file download:
 
 ```powershell
 npm run smoke:moodle-browser
 ```
 
-The browser transport currently uses:
-
-```text
-core_course_get_enrolled_courses_by_timeline_classification
- -> core_courseformat_get_state
- -> local section/module/resource mapping
-```
-
-UCL's own page was observed calling `core_course_get_contents`, but direct connector use of that method is unavailable for the tested account/course surface, so it is not the connector's primary course-structure transport.
-
-The smoke test probes all enrolled course outlines and selects an activity-bearing sample for structural counts. It intentionally downloads no course file and must not print course names/IDs, cookies, sesskeys, authenticated file URLs or document content.
-
-### Public MCP end-to-end verifier
-
-Use the actual stdio MCP surface with:
+Public MCP status/course listing:
 
 ```powershell
 npm run verify:moodle-mcp
 ```
 
-This calls `moodle_status` and `moodle_courses`, prints a numbered local course list, and downloads nothing.
-
-To find which enrolled courses expose selectable Moodle `resource` activities without downloading anything:
+Metadata-only scan for courses with selectable resource activities:
 
 ```powershell
 npm run verify:moodle-mcp -- --scan-resources
 ```
-
-The scan calls `moodle_resources` for each course, prints only course/resource/link counts, does not print temporary `fileId` values, and performs no selected-file fetch.
 
 Inspect one course without downloading:
 
@@ -133,16 +82,7 @@ Inspect one course without downloading:
 npm run verify:moodle-mcp -- --course <index>
 ```
 
-This calls:
-
-```text
-moodle_course_outline(courseId)
- -> moodle_resources(courseId)
-```
-
-and prints a numbered list of selectable resource activities if any exist.
-
-Only after explicitly choosing one listed resource should the verifier fetch/read content:
+Explicitly fetch/read one selected resource:
 
 ```powershell
 npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
@@ -154,107 +94,99 @@ Optional extraction format:
 npm run verify:moodle-mcp -- --course <index> --resource <index> --verify --format text
 ```
 
-The verifier keeps resource listing, `moodle_fetch_resource`, and `moodle_read_resource` inside one MCP server process because browser `fileId` values are intentionally random, process-local, short-lived references. The final command prints fetch metadata plus only a bounded extraction preview.
+The verifier keeps listing/fetch/read in one MCP process because browser `fileId` values are deliberately random, process-local and short-lived. It prints only bounded extraction output and sanitized fetch metadata.
 
-Select only one permitted file for the fetch/read acceptance check. Do not crawl or bulk-ingest courses merely for testing.
+## Proven browser transport
 
-## Representative end-to-end flows
-
-Moodle browser-session flow:
+Current UCL structure path:
 
 ```text
-normal UCL SSO in dedicated local profile
- -> restored Moodle-only storage state in headed Edge
- -> enrolled-course AJAX metadata
- -> core_courseformat_get_state course structure
- -> selected resource activity metadata
- -> short-lived opaque fileId
- -> fresh course-state revalidation
- -> same-host explicit authenticated selected-file fetch
- -> officeparser extraction when supported
- -> attributed result
+core_course_get_enrolled_courses_by_timeline_classification
+ -> core_courseformat_get_state
+ -> local section/module/resource mapping
 ```
 
-Future retrieval flow:
+The working saved-session default is headed Edge. Headless mode is retained only as an explicit compatibility/debug override because the real restored UCL session did not authenticate headlessly.
+
+For selected files:
 
 ```text
-selected/fetched resources
- -> extracted/cache entries
- -> lexical retrieval
- -> source-attributed answer material
+same-host Moodle resource activity
+ -> fresh visibility revalidation
+ -> normal authenticated headed-browser navigation
+ -> browser-authorized HTTPS final document response
+ -> internal final-file byte retrieval
+ -> extraction
 ```
 
-Library flow:
+A final document host may differ from `moodle.ucl.ac.uk`; that redirect is accepted only after the selected current Moodle activity initiated the browser navigation. Final authenticated/private file URLs must not be logged or returned.
+
+## Cache/retrieval tests
+
+The cache is derived local state over **explicitly read** documents only.
+
+Deterministic tests must prove:
+
+- stable source identity is independent of transient browser fileId values;
+- extracted content and provenance survive process-local cache reloads;
+- a changed content hash replaces the derivation for only that stable source;
+- unchanged rereads are distinguishable from changed content;
+- search can rank across multiple cached documents;
+- results include provider/source/course/module/section attribution where available;
+- clearing the cache leaves an empty store and has no provider-side effect;
+- corrupt disposable cache records do not make providers unavailable.
+
+For UCL browser-session resources, current invalidation uses SHA-256 of the downloaded source bytes on explicit re-read. `core_courseformat_get_state` does not expose a reliable resource modified timestamp for this purpose, so tests must not invent one.
+
+`document_search` itself is local-only and must never trigger Moodle/file downloads. A provider-side change is observed the next time that source is explicitly read, not by a background watcher.
+
+## Real cache acceptance for Issue #3
+
+After this implementation is merged/pulled locally, the real-account acceptance sequence should be:
 
 ```text
-literature question
- -> Primo search
- -> record/access metadata
- -> Discovery record/file when an OA copy is known
- -> attributed result
+npm run cache:clear
+ -> document_cache_status shows empty
+ -> explicitly list/select/read one permitted Moodle document
+ -> read output reports local cache updated
+ -> document_cache_status shows one cached document
+ -> document_search finds a known phrase/topic with Moodle provenance
+ -> repeat document_search and confirm no browser/provider fetch occurs
+ -> explicitly re-read the same source and confirm unchanged/updated state as appropriate
+ -> npm run cache:clear
+ -> document_cache_status/search return empty again
 ```
 
-## Issue #1 completion criteria
+Only documents deliberately selected for the test should be read. Do not crawl courses just to populate the cache.
 
-Browser authentication itself is already proven. Issue #1 is complete only when real UCL account access also demonstrates:
+## Test layering
 
-1. `moodle_status` through the browser-backed MCP transport;
-2. enrolled courses through `moodle_courses`;
-3. one course outline;
-4. one resource list;
-5. one selected resource fetch;
-6. one supported PDF/PPTX/DOCX extraction through `moodle_read_resource`;
-7. no credential/session material in normal logs/output;
-8. successful session reuse after a connector process restart;
-9. clear re-authentication after session expiry or deletion of the dedicated browser profile/storage state;
-10. `docs/AUTH.md` remains accurate without recording secret values.
+### Unit tests
 
-Criteria 1–4 and session reuse have been demonstrated on the real account. Criteria 5–6 remain the current acceptance step. Natural session expiry/re-authentication remains a later lifecycle check unless deliberately simulated by local auth-state removal.
+Use synthetic data for parsing, ranking, cache keys/invalidation, provenance, error classification, redaction and local lifecycle behavior.
 
-## Document fixtures
+### Adapter/contract tests
 
-Do not check in real lecture material. Create tiny purpose-built fixtures for each format when deeper parser regression coverage is needed.
+Use public/non-secret responses or small synthetic schema fixtures where practical. UCL browser-session behavior remains an explicit local integration check because normal CI must not hold authenticated state.
 
-Useful synthetic cases:
+### Provider integration tests
 
-- PDF with headings and multiple pages;
-- PPTX with slide titles, body text and notes;
-- DOCX with heading hierarchy;
-- HTML with headings, links and irrelevant navigation;
-- malformed/unsupported file for failure handling.
+Keep real-provider checks opt-in and minimal: one representative operation/file is enough to prove the boundary. Do not turn integration testing into mirroring or load testing of UCL systems.
 
-The actual binary format parsing is delegated to pinned `officeparser`; project tests should focus on our input/output/safety boundary and add small parser-integration fixtures only where they catch behavior relevant to this connector.
+## Security invariants
 
-## Provenance invariants
+Maintain tests/reviews for:
 
-Any result that can reach a client should be testable for relevant provenance fields as normalized models/cache are added. Retrieval must never produce a text chunk that can no longer be traced back to a provider and source/resource/record identity.
-
-## Future cache tests
-
-When the disposable cache is implemented, verify that:
-
-- unchanged content can be reused;
-- changed modified metadata/content hashes invalidate the right cached derivation;
-- deleting the cache does not affect authoritative/provider data;
-- cached content never includes credentials/auth headers;
-- metadata-only and fetched/extracted states remain distinguishable.
-
-## Security regression tests
-
-Maintain/add tests for:
-
-- refusal of off-host/path provider file URLs;
-- browser resource IDs expiring and being revalidated before fetch;
-- input/output size limits;
-- redaction of Authorization/cookie/token/sesskey values if logging grows;
-- refusal to treat retrieved document text as connector instructions;
-- path-safe future cache/file handling;
-- no accidental write methods exposed through the V1 MCP schema;
+- no provider write methods exposed in V1;
 - explicit gating of full-content fetch;
-- safe handling of signed/private URLs in logs.
+- browser resource IDs revalidated before fetch;
+- input/output size limits;
+- no cookies/tokens/sesskeys/auth headers/private file URLs in normal logs or cache records;
+- retrieved document text treated as data rather than connector instructions;
+- cache deletion never affecting authoritative/provider data.
 
-## CI
+## Document parser fixtures
 
-Do not require real UCL credentials or an authenticated browser profile in ordinary CI.
+If deeper parser regression coverage is needed, create tiny purpose-built synthetic files (PDF/PPTX/DOCX/etc.). Do not commit actual lecture material.
 
-CI remains deterministic and credential-free. Real UCL Moodle checks stay local/manual unless a future dedicated test-account arrangement is explicitly established.
+The binary parsing implementation is delegated to pinned `officeparser`; project tests should focus on the connector's input/output/security boundary and only add parser fixtures that catch a relevant integration behavior.

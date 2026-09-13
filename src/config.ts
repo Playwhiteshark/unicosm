@@ -24,6 +24,7 @@ export interface AppConfig {
   primo: PrimoConfig;
   readingListsBaseUrl: string;
   discoveryBaseUrl: string;
+  documentCacheDirectory: string;
 }
 
 function trimmed(name: string): string | undefined {
@@ -76,5 +77,6 @@ export function loadConfig(): AppConfig {
     },
     readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://readinglists.ucl.ac.uk").replace(/\/+$/, ""),
     discoveryBaseUrl: (trimmed("UCL_DISCOVERY_BASE_URL") ?? "https://discovery.ucl.ac.uk").replace(/\/+$/, ""),
+    documentCacheDirectory: path.resolve(trimmed("UCL_DOCUMENT_CACHE_DIR") ?? ".local/document-cache"),
   };
 }

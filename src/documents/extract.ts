@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { OfficeParser } from "officeparser";
 
 export type ExtractionFormat = "markdown" | "text";
@@ -9,6 +11,7 @@ export interface ExtractedDocument {
   text: string;
   truncated: boolean;
   warnings: string[];
+  contentHash: string;
 }
 
 const MAX_INPUT_BYTES = 30 * 1024 * 1024;
@@ -70,6 +73,7 @@ export async function extractDownloadedToolResult(
     if (!text) throw new Error("Downloaded resource contained neither text nor an embedded file.");
 
     const parsed = parseUpstreamHeading(text);
+    const sourceBytes = Buffer.from(parsed.body, "utf8");
     const limited = limitOutput(parsed.body);
     return {
       filename: parsed.filename ?? "document.txt",
@@ -78,10 +82,12 @@ export async function extractDownloadedToolResult(
       text: limited.text,
       truncated: limited.truncated,
       warnings: [],
+      contentHash: sha256(sourceBytes),
     };
   }
 
   if (typeof resource.resource.text === "string") {
+    const sourceBytes = Buffer.from(resource.resource.text, "utf8");
     const limited = limitOutput(resource.resource.text);
     return {
       filename: filenameFromUri(resource.resource.uri) ?? "document.txt",
@@ -90,6 +96,7 @@ export async function extractDownloadedToolResult(
       text: limited.text,
       truncated: limited.truncated,
       warnings: [],
+      contentHash: sha256(sourceBytes),
     };
   }
 
@@ -134,6 +141,7 @@ export async function extractDownloadedToolResult(
     text: limited.text,
     truncated: limited.truncated,
     warnings,
+    contentHash: sha256(bytes),
   };
 }
 
@@ -221,4 +229,8 @@ function warningText(value: unknown): string {
     if (typeof maybeMessage === "string") return maybeMessage;
   }
   return String(value ?? "");
+}
+
+function sha256(value: Uint8Array): string {
+  return createHash("sha256").update(value).digest("hex");
 }

@@ -14,6 +14,7 @@
     "start": "node dist/index.js",
     "test": "tsx --test tests/**/*.test.ts",
     "check": "npm run typecheck && npm test",
+    "cache:clear": "tsx src/cache/clear.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
     "smoke:moodle-browser": "tsx src/auth/moodle-browser-smoke.ts",
     "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",
