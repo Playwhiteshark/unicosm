@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ucl-study-connector-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DEVICE_SESSIONS",
+        "class_name": "DeviceSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DeviceSession"]
+    }
+  ],
+  "vars": {
+    "DEV_ACCOUNT_ID": "local_account"
+  }
+}
