@@ -18,6 +18,7 @@
     "chatgpt:companion": "tsx src/chatgpt/device-companion.ts",
     "verify:production-tools": "tsx src/chatgpt/verify-production-tools.ts",
     "verify:relay-simulator": "tsx src/chatgpt/verify-relay-simulator.ts",
+    "verify:relay-worker": "tsx src/chatgpt/verify-relay-worker.ts",
     "cache:clear": "tsx src/cache/clear.ts",
     "verify:document-cache": "tsx src/cache/verify.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
