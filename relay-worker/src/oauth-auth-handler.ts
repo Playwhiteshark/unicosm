@@ -13,7 +13,6 @@ export type RelayAuthProps = {
 
 type OAuthEnv = Env & {
   OAUTH_PROVIDER: OAuthHelpers;
-  REVIEWER_PAIRING_SECRET?: string;
 };
 
 export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
@@ -40,10 +39,9 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
     const client = await env.OAUTH_PROVIDER.lookupClient(parsed.clientId);
     if (!client) return new Response("Unknown OAuth client", { status: 400 });
     const clientName = client.clientName ?? "MCP client";
-    const reviewerEnabled = Boolean(env.REVIEWER_PAIRING_SECRET);
 
     if (request.method === "GET") {
-      return pairingPage(clientName, undefined, reviewerEnabled);
+      return pairingPage(clientName, undefined, true);
     }
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
@@ -52,7 +50,7 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
     const form = await request.formData();
     const accountId = resolveAuthorizationAccount(form, env);
     if (!accountId) {
-      return pairingPage(clientName, "Credentials were not accepted.", reviewerEnabled);
+      return pairingPage(clientName, "Credentials were not accepted.", true);
     }
 
     const scope = parsed.scope.filter((value) => value === "mcp:read");
@@ -78,7 +76,6 @@ function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): string | nu
   if (
     reviewerUsername === REVIEWER_ACCOUNT_ID
     && typeof reviewerPassword === "string"
-    && env.REVIEWER_PAIRING_SECRET
     && constantTimeEqual(reviewerPassword, env.REVIEWER_PAIRING_SECRET)
   ) {
     return REVIEWER_ACCOUNT_ID;
