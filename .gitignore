@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+**/.dev.vars
 *.pem
 *.key
 *.p12
@@ -55,6 +56,7 @@ coverage/
 out/
 .target/
 .wrangler/
+relay-worker/.wrangler-build/
 .DS_Store
 Thumbs.db
 
