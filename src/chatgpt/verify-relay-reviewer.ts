@@ -11,11 +11,12 @@ import {
   openPairingPage,
   refreshRelayOAuthToken,
   registerRelayOAuthClient,
-  submitPairing,
+  type PendingAuthorization,
   type RelayOAuthTokens,
 } from "./relay-oauth-client.js";
 
 const DEFAULT_MCP_URL = "https://your-relay.your-account.workers.dev/mcp";
+const REVIEWER_USERNAME = "reviewer_demo";
 const DEMO_COURSE_ID = 900001;
 const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
 const DEMO_READING_LIST_URL = "https://demo.invalid/reading-lists/DEMO1001";
@@ -24,15 +25,16 @@ const DEMO_DISCOVERY_ID = "990001";
 
 async function main(): Promise<void> {
   const mcpUrl = new URL(process.env.UCL_RELAY_MCP_URL?.trim() || DEFAULT_MCP_URL);
-  const reviewerSecret = process.env.UCL_RELAY_REVIEWER_PAIRING_SECRET?.trim();
-  if (!reviewerSecret) throw new Error("UCL_RELAY_REVIEWER_PAIRING_SECRET is required.");
+  const reviewerPassword = process.env.UCL_RELAY_REVIEWER_PAIRING_SECRET?.trim();
+  if (!reviewerPassword) throw new Error("UCL_RELAY_REVIEWER_PAIRING_SECRET is required.");
 
   const discovery = await discoverRelayOAuth(mcpUrl);
   const oauthClient = await registerRelayOAuthClient(discovery);
   const pending = await createPendingAuthorization(discovery, oauthClient);
   await openPairingPage(pending);
   await assertWrongPairingRejected(pending);
-  const callback = await submitPairing(pending, reviewerSecret);
+  await assertWrongReviewerCredentialsRejected(pending);
+  const callback = await submitReviewerCredentials(pending, REVIEWER_USERNAME, reviewerPassword);
   const tokens = await exchangeAuthorizationCode(discovery, oauthClient, pending, callback);
   if (!tokens.refreshToken) throw new Error("Reviewer OAuth authorization did not issue a refresh token.");
 
@@ -44,7 +46,8 @@ async function main(): Promise<void> {
     ok: true,
     remoteMcpUrl: mcpUrl.toString(),
     reviewer: {
-      authentication: "verified",
+      authentication: "username-password verified",
+      wrongCredentials: "rejected",
       syntheticData: "verified",
       pairedDeviceRequired: false,
       all15Tools: "verified",
@@ -115,6 +118,36 @@ async function verifyReviewerTools(
   } finally {
     await client.close();
   }
+}
+
+async function submitReviewerCredentials(
+  pending: PendingAuthorization,
+  username: string,
+  password: string,
+): Promise<URL> {
+  const response = await fetch(pending.authorizationUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ reviewer_username: username, reviewer_password: password }),
+    redirect: "manual",
+  });
+  if (response.status !== 302) throw new Error(`Reviewer login returned ${response.status}; expected 302.`);
+  const location = response.headers.get("location");
+  if (!location) throw new Error("Reviewer login did not return a redirect location.");
+  const callback = new URL(location);
+  if (callback.searchParams.get("state") !== pending.state) throw new Error("Reviewer OAuth callback state mismatch.");
+  if (!callback.searchParams.get("code")) throw new Error("Reviewer OAuth callback did not contain an authorization code.");
+  return callback;
+}
+
+async function assertWrongReviewerCredentialsRejected(pending: PendingAuthorization): Promise<void> {
+  const response = await fetch(pending.authorizationUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ reviewer_username: REVIEWER_USERNAME, reviewer_password: "definitely-wrong-reviewer-password" }),
+    redirect: "manual",
+  });
+  if (response.status !== 401) throw new Error(`Wrong reviewer credentials returned ${response.status}; expected 401.`);
 }
 
 async function callJson(
