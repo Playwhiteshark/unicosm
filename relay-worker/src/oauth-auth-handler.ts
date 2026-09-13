@@ -40,19 +40,19 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
     const client = await env.OAUTH_PROVIDER.lookupClient(parsed.clientId);
     if (!client) return new Response("Unknown OAuth client", { status: 400 });
     const clientName = client.clientName ?? "MCP client";
+    const reviewerEnabled = Boolean(env.REVIEWER_PAIRING_SECRET);
 
     if (request.method === "GET") {
-      return pairingPage(clientName);
+      return pairingPage(clientName, undefined, reviewerEnabled);
     }
     if (request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
     }
 
     const form = await request.formData();
-    const supplied = form.get("pairing_secret");
-    const accountId = typeof supplied === "string" ? resolvePairingAccount(supplied, env) : null;
+    const accountId = resolveAuthorizationAccount(form, env);
     if (!accountId) {
-      return pairingPage(clientName, "Pairing code was not accepted.");
+      return pairingPage(clientName, "Credentials were not accepted.", reviewerEnabled);
     }
 
     const scope = parsed.scope.filter((value) => value === "mcp:read");
@@ -67,9 +67,20 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
   },
 };
 
-function resolvePairingAccount(supplied: string, env: OAuthEnv): string | null {
-  if (constantTimeEqual(supplied, env.PAIRING_SECRET)) return env.DEV_ACCOUNT_ID;
-  if (env.REVIEWER_PAIRING_SECRET && constantTimeEqual(supplied, env.REVIEWER_PAIRING_SECRET)) {
+function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): string | null {
+  const pairingSecret = form.get("pairing_secret");
+  if (typeof pairingSecret === "string" && constantTimeEqual(pairingSecret, env.PAIRING_SECRET)) {
+    return env.DEV_ACCOUNT_ID;
+  }
+
+  const reviewerUsername = form.get("reviewer_username");
+  const reviewerPassword = form.get("reviewer_password");
+  if (
+    reviewerUsername === REVIEWER_ACCOUNT_ID
+    && typeof reviewerPassword === "string"
+    && env.REVIEWER_PAIRING_SECRET
+    && constantTimeEqual(reviewerPassword, env.REVIEWER_PAIRING_SECRET)
+  ) {
     return REVIEWER_ACCOUNT_ID;
   }
   return null;
