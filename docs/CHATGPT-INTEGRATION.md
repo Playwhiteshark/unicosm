@@ -2,53 +2,59 @@
 
 ## Goal
 
-Expose the complete UCL Study Connector to ChatGPT as one coherent assistant-facing surface. ChatGPT should route naturally across Moodle, ReadingLists@UCL, UCL Explore/Primo, UCL Discovery and the local document cache without requiring the user to know which provider owns the answer.
+Expose the complete UCL Study Connector to **ordinary ChatGPT Chat** on the user's existing Plus account. The finished experience must not require Work, Codex, the desktop built-in browser, or a special development surface.
 
-The backend remains client-agnostic and read-only. UCL browser/session state and cached teaching material stay on the user's machine.
+The assistant should route naturally across Moodle, ReadingLists@UCL, UCL Explore/Primo, UCL Discovery and the local document cache without requiring the user to know which provider owns the answer.
 
-## Current Plus decision
+## Production decision
 
-For the user's current Plus account, the primary personal integration is **ChatGPT Desktop Work + a localhost WebMCP bridge over the existing stdio MCP server**.
+The production Plus path is an **installable ChatGPT plugin/app** backed by a public HTTPS MCP relay and a paired outbound connection from the user's local UCL Study Connector.
 
-The exact architecture, tool exposure policy, local security model, implementation files, commands, tests, manual acceptance and fallback triggers are defined in:
-
-- [`WEBMCP-INTEGRATION-PLAN.md`](./WEBMCP-INTEGRATION-PLAN.md)
-
-The first implementation step is deliberately a tiny capability probe. We must prove that this Plus account/model exposes WebMCP site tools on a local `http://127.0.0.1` page in the ChatGPT Desktop built-in browser before building the full bridge.
-
-## Target personal UX
-
-After first setup:
-
-```powershell
-npm run chatgpt:local
+```text
+ordinary ChatGPT Chat (web / desktop / supported mobile surface)
+  -> installed UCL Study Connector plugin/app
+  -> public HTTPS MCP relay
+  -> authenticated paired-device channel
+  -> local UCL Study Connector on Windows
+  -> Moodle / ReadingLists / Primo / Discovery / local cache
 ```
 
-Then keep one local UCL Study page open in ChatGPT Desktop Work. No terminal command is needed per query.
+OpenAI currently allows installed plugins/apps to be invoked from normal Chat using `@mention` or the `+` menu when the plugin is available on that surface. The Plugin Directory is available across ChatGPT plans, with per-plugin availability depending on plan/surface/account.
 
-Representative requests:
+Public MCP-backed plugins require a public production MCP URL and OpenAI review. OpenAI explicitly accepts MCP-only plugins and publishes approved plugins into the universal Plugins Directory shared by ChatGPT and Codex.
+
+See [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md) for the implementation plan.
+
+## Development harnesses are not product dependencies
+
+The localhost WebMCP probe/bridge is retained only as a **development and debugging harness**. It is useful for validating tool schemas, local call behavior, result shaping and provider flows before the public relay exists.
+
+It is not an acceptable production UX because WebMCP site tools are currently tied to the ChatGPT desktop built-in browser/Work-Codex surface and disappear when the providing page closes.
+
+See [`WEBMCP-INTEGRATION-PLAN.md`](./WEBMCP-INTEGRATION-PLAN.md) for the development harness.
+
+Likewise, Secure MCP Tunnel remains useful for direct testing on supported developer surfaces, but it is not the Plus production delivery path.
+
+## Target UX
+
+After initial pairing/setup, normal use should look like:
 
 - "What courses can you see on my Moodle?"
-- "What resources are in Robotics & AI?"
-- "Read this Moodle document and explain the important dates."
 - "What's on the reading list for this module?"
 - "Find UCL Library material on visual SLAM."
+- "Read the newest document in this Moodle section and explain it."
 - "Search the documents you've already read for inverse kinematics."
 
-## Other delivery paths
+No per-query terminal commands, no Work-mode requirement, and no need to keep a localhost page open.
 
-These remain fallbacks/secondary paths, not the primary Plus implementation:
-
-- **Secure MCP Tunnel:** direct and clean for account surfaces that permit custom MCP; the existing stdio connector is already suitable.
-- **Brave/Chrome-family browser bridge:** temporary fallback if the desktop built-in browser works but WebMCP site tools are unavailable on this account/model.
-- **Published Plus-installable plugin:** long-term first-class distribution option using a public HTTPS MCP relay plus an authenticated outbound paired-device connection from the local connector. This requires public infrastructure and plugin review, so it is not personal V1.
+The local companion may need to be running for fresh private/local data, and UCL may occasionally require re-authentication when its browser session expires.
 
 ## Provider readiness
 
 Moodle authentication, real course/resource access, document extraction and local document retrieval are proven against the real account.
 
-ReadingLists@UCL, Primo/Explore and UCL Discovery are implemented but their real-provider acceptance is tracked separately in Issue #26. ChatGPT transport work must not duplicate or mask provider-layer deficiencies.
+ReadingLists@UCL, Primo/Explore and UCL Discovery are implemented but their real-provider acceptance is tracked separately in Issue #26. Transport work must not duplicate or mask provider-layer deficiencies.
 
 ## Definition of done
 
-The user asks a normal UCL study question from the supported ChatGPT Plus surface and ChatGPT itself invokes the relevant UCL Study Connector tools. Brave remains the user's normal browser, UCL auth/data remain local, and no per-query copy/paste or verifier commands are required.
+From an ordinary ChatGPT Chat conversation on the user's Plus account, the user can select/mention UCL Study Connector and ask a natural study question. ChatGPT itself invokes the appropriate connector tools and returns the requested UCL information. Brave remains the user's normal browser, UCL auth/session state remains local, and Work/Codex/WebMCP are not required for actual use.
