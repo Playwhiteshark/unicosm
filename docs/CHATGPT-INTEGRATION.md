@@ -2,61 +2,53 @@
 
 ## Goal
 
-Expose the complete UCL Study Connector to ChatGPT as one custom MCP app. ChatGPT should not integrate separately with Moodle, ReadingLists, UCL Explore or UCL Discovery; provider routing remains inside UCL Study Connector.
+Expose the complete UCL Study Connector to ChatGPT as one coherent assistant-facing surface. ChatGPT should route naturally across Moodle, ReadingLists@UCL, UCL Explore/Primo, UCL Discovery and the local document cache without requiring the user to know which provider owns the answer.
 
-## Preferred architecture
+The backend remains client-agnostic and read-only. UCL browser/session state and cached teaching material stay on the user's machine.
 
-```text
-ChatGPT
-  -> custom MCP app
-  -> OpenAI Secure MCP Tunnel
-  -> tunnel-client on the user's Windows machine
-  -> existing UCL Study Connector stdio MCP process
-     -> Moodle browser-session transport
-     -> ReadingLists@UCL / Talis
-     -> UCL Explore / Primo
-     -> UCL Discovery
-     -> local extracted-document cache/search
+## Current Plus decision
+
+For the user's current Plus account, the primary personal integration is **ChatGPT Desktop Work + a localhost WebMCP bridge over the existing stdio MCP server**.
+
+The exact architecture, tool exposure policy, local security model, implementation files, commands, tests, manual acceptance and fallback triggers are defined in:
+
+- [`WEBMCP-INTEGRATION-PLAN.md`](./WEBMCP-INTEGRATION-PLAN.md)
+
+The first implementation step is deliberately a tiny capability probe. We must prove that this Plus account/model exposes WebMCP site tools on a local `http://127.0.0.1` page in the ChatGPT Desktop built-in browser before building the full bridge.
+
+## Target personal UX
+
+After first setup:
+
+```powershell
+npm run chatgpt:local
 ```
 
-The official OpenAI tunnel client supports a local stdio MCP command directly, so no extra HTTP transport is required solely for ChatGPT connectivity.
+Then keep one local UCL Study page open in ChatGPT Desktop Work. No terminal command is needed per query.
 
-All UCL browser/session state and cached teaching material remain on the user's machine. The OpenAI tunnel relays MCP requests without requiring a public inbound endpoint for the connector.
+Representative requests:
 
-## Local tunnel profile
+- "What courses can you see on my Moodle?"
+- "What resources are in Robotics & AI?"
+- "Read this Moodle document and explain the important dates."
+- "What's on the reading list for this module?"
+- "Find UCL Library material on visual SLAM."
+- "Search the documents you've already read for inverse kinematics."
 
-Use the official Secure MCP Tunnel client's stdio profile. The downstream command should run the built connector directly, for example:
+## Other delivery paths
 
-```text
-node C:\Users\<user>\CODING STUFF\UCL-Study-Connector\dist\index.js
-```
+These remain fallbacks/secondary paths, not the primary Plus implementation:
 
-A typical tunnel-client setup uses:
+- **Secure MCP Tunnel:** direct and clean for account surfaces that permit custom MCP; the existing stdio connector is already suitable.
+- **Brave/Chrome-family browser bridge:** temporary fallback if the desktop built-in browser works but WebMCP site tools are unavailable on this account/model.
+- **Published Plus-installable plugin:** long-term first-class distribution option using a public HTTPS MCP relay plus an authenticated outbound paired-device connection from the local connector. This requires public infrastructure and plugin review, so it is not personal V1.
 
-```text
-tunnel-client init --sample sample_mcp_stdio_local --profile ucl-study --tunnel-id <tunnel-id> --mcp-command "node <absolute-path-to-dist/index.js>"
-tunnel-client doctor --profile ucl-study --explain
-tunnel-client run --profile ucl-study
-```
+## Provider readiness
 
-Only one active tunnel-client instance should use a given tunnel ID when the tunnel launches the MCP server via stdio.
+Moodle authentication, real course/resource access, document extraction and local document retrieval are proven against the real account.
 
-The tunnel ID and OpenAI Platform runtime API key are local operator credentials and must not be committed.
-
-## ChatGPT app registration
-
-While the tunnel client is healthy, create/enable one custom MCP app in ChatGPT and point it at the OpenAI-hosted tunnel endpoint for that tunnel. Scan the UCL Study Connector tools and keep the app read-only.
-
-The app should expose the complete connector tool surface, including Moodle, local document search, ReadingLists, Primo/Explore and Discovery tools.
-
-No Apps SDK UI is required for the first version. A plain custom MCP app is enough for ChatGPT to select and call the connector tools. Apps SDK UI can be added later only if it improves the study workflow.
-
-## Product availability
-
-OpenAI currently documents custom MCP connection in Developer Mode for Pro read/fetch use, with full MCP support on Business and Enterprise/Edu. Plus is not currently listed for custom MCP connection. This is a ChatGPT product-access constraint, not a connector architecture constraint.
-
-If the ChatGPT account cannot yet create a custom MCP app, the same Secure MCP Tunnel can still be exercised through other supported OpenAI MCP clients (for example the Responses API or Codex) to validate the transport. Final acceptance remains a normal ChatGPT conversation once the account exposes custom MCP access.
+ReadingLists@UCL, Primo/Explore and UCL Discovery are implemented but their real-provider acceptance is tracked separately in Issue #26. ChatGPT transport work must not duplicate or mask provider-layer deficiencies.
 
 ## Definition of done
 
-From a normal ChatGPT conversation, the user can select/mention UCL Study Connector and ask a study question without running a per-query terminal command. ChatGPT itself can choose and invoke the appropriate connector tools, including fresh Moodle access and public UCL library/reading-list providers.
+The user asks a normal UCL study question from the supported ChatGPT Plus surface and ChatGPT itself invokes the relevant UCL Study Connector tools. Brave remains the user's normal browser, UCL auth/data remain local, and no per-query copy/paste or verifier commands are required.
