@@ -19,7 +19,8 @@
     "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",
     "diagnose:moodle-browser": "tsx src/auth/moodle-browser-diagnose.ts",
     "diagnose:moodle-surface": "tsx src/auth/moodle-page-surface-diagnose.ts",
-    "diagnose:moodle-state-shape": "tsx src/auth/moodle-state-shape-diagnose.ts"
+    "diagnose:moodle-state-shape": "tsx src/auth/moodle-state-shape-diagnose.ts",
+    "diagnose:moodle-resource-navigation": "tsx src/auth/moodle-resource-navigation-diagnose.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.0.0",
