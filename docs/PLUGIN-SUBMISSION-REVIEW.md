@@ -29,7 +29,7 @@ Never commit, paste into an issue, or include the password in this document. Sup
 The `/authorize` page presents two independent options:
 
 1. the normal local-companion pairing-code form;
-2. a clearly labelled Plugin review demo username/password form when `REVIEWER_PAIRING_SECRET` is configured.
+2. a clearly labelled Plugin review demo username/password form.
 
 A reviewer grant stores OAuth props `{ accountId: "reviewer_demo" }`. MCP calls for that identity are routed to synthetic fixtures and never to `DeviceSession`. The reviewer account therefore works with the user's laptop offline and contains no real UCL, Moodle, library, browser-session or cached-document data.
 
@@ -68,7 +68,7 @@ The fixture content is deliberately synthetic and visibly labelled as such. It i
 
 ## Internal submission test matrix
 
-These are deterministic pre-submission tests. The five positive and three negative conversational cases are an internal coverage target, not a claim that OpenAI currently mandates a specific count.
+These are deterministic pre-submission tests. The five positive and three negative conversational cases match the current OpenAI submission form requirement for five positive and three negative test cases.
 
 | Case | Reviewer prompt / intent | Expected tool path | Expected fixture marker |
 | --- | --- | --- | --- |
@@ -109,6 +109,15 @@ Acceptance requires `ok: true`, `authentication: "username-password verified"`, 
 
 Run the existing `npm run verify:relay-oauth` separately against the real identity after any routing/authentication change to prove that reviewer support did not alter the paired-device path.
 
+## Production acceptance status
+
+The public Worker has now passed both production identity paths:
+
+- `reviewer_demo`: username/password OAuth, no paired device, all 15 synthetic fixtures, three negative cases and refresh-token reuse.
+- `local_account`: pairing-secret OAuth, exact 15-tool surface, wire-level OAuth security metadata, read-only annotations, companion WebSocket forwarding, real local connector status and refresh-token reuse.
+
+This completes reviewer/data-path engineering. Remaining submission work is public listing material, legal/support pages, domain verification, publisher identity, logo/category/localization selection, Scan Tools review, and portal submission.
+
 ## Submission metadata draft
 
 The listing must not imply that the project is an official UCL product unless permission to use that branding has been obtained.
@@ -117,13 +126,35 @@ Working public-facing draft:
 
 ```text
 Name: Study Connector for UCL
-Description: Independent read-only connector that lets a signed-in user search and read their UCL study resources from Moodle, ReadingLists@UCL, UCL Library discovery and UCL Discovery through ChatGPT.
+Short description: Read and search your UCL study resources from ChatGPT through a secure, read-only connector.
+Long description: Study Connector for UCL is an independent read-only connector for UCL students. It lets ChatGPT search and read course information from Moodle, ReadingLists@UCL, UCL Library discovery and UCL Discovery while keeping authenticated Moodle browser state and the local extracted-document cache on the user's own computer. The public relay handles OAuth and transport only; it does not store UCL credentials or Moodle browser sessions.
+Category: Education
+Website: https://your-relay.your-account.workers.dev/
+Support: https://your-relay.your-account.workers.dev/support
+Privacy: https://your-relay.your-account.workers.dev/privacy
+Terms: https://your-relay.your-account.workers.dev/terms
 Developer: publish under the verified individual or business identity selected in the OpenAI Platform Dashboard.
 ```
 
 Do not use the UCL crest/logo or other protected university branding without permission. The plugin logo should be original project artwork.
 
 The MCP-only plugin has no custom UI, so do not submit UI screenshots.
+
+## Starter prompts draft
+
+Use concise prompts that demonstrate the actual read-only workflows:
+
+1. `Show me the UCL Moodle courses I’m enrolled in.`
+2. `Find the resources for my Robotics & AI course and summarize the relevant lecture notes.`
+3. `Find the official reading list for my module and show me the key readings.`
+4. `Search UCL Library for a robotics control textbook and cite it in APA 7.`
+5. `Search my previously read course documents for PID control.`
+
+## Release notes draft
+
+```text
+Initial public submission. Provides a read-only UCL study connector for Moodle, ReadingLists@UCL, UCL Library discovery, UCL Discovery and a local cache of explicitly read documents. Includes OAuth authentication, a paired local companion for private UCL access, and an isolated synthetic reviewer account for plugin review.
+```
 
 ## Data/privacy disclosure inventory
 
@@ -139,20 +170,31 @@ The public privacy policy should accurately cover the real-user path:
 
 Do not claim broader collection, logging or retention than the implementation actually performs. If operational telemetry is added later, update the privacy disclosure before submission.
 
+## Domain verification
+
+Plugins with MCP must verify control of the server domain. The portal provides the exact token during submission. The Worker should expose the token verbatim at:
+
+```text
+https://your-relay.your-account.workers.dev/.well-known/openai-apps-challenge
+```
+
+The endpoint must return only the single challenge token, not JSON. Do not invent or pre-populate the token before the portal generates it.
+
 ## Manual submission prerequisites
 
 Before pressing Submit for review:
 
 - complete individual or business identity verification in the OpenAI Platform Dashboard for the publishing name;
-- make sure the submitting account has `api.apps.write` permission;
+- make sure the submitting account has Apps Management / `api.apps.write` permission;
 - use a project with global data residency for the MCP submission;
-- provide a public company/developer URL, privacy-policy URL and current support contact details;
+- provide the public website, support, privacy-policy and terms URLs;
 - provide an original logo that the developer has rights to use;
-- deploy this reviewer build, configure `REVIEWER_PAIRING_SECRET`, and prove the reviewer verifier from the public endpoint with no device companion;
-- rerun the normal production OAuth verifier to prove the real paired-device path is unchanged;
-- in the plugin submission portal, add the production MCP/OAuth details and select **Scan Tools**; inspect the imported 15 tools, OAuth security schemes, annotations and server instructions before submission;
-- enter the `reviewer_demo` username and the current reviewer password as test credentials;
-- add clear test prompts and expected responses using the synthetic fixtures above;
-- choose only the countries/localizations where the plugin is intended to be publicly available.
+- keep the production reviewer credential available for the portal without exposing it in source or issues;
+- in the plugin submission portal, choose **With MCP** and **Universal**, enter the production MCP URL and OAuth/reviewer details, then select **Scan Tools**;
+- inspect the imported 15 tools, OAuth security schemes, annotations and server instructions before submission;
+- enter the five positive and three negative test cases above with clear expected responses;
+- choose only the countries/localizations where the plugin is intended to be publicly available;
+- add the release notes;
+- complete the domain-verification challenge once the portal gives the exact token.
 
 Do not submit until the reviewer account is confirmed usable without MFA, email/SMS verification, VPN, local network access, the user's laptop or UCL credentials.
