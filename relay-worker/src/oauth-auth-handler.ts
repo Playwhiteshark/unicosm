@@ -5,6 +5,7 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
+import { publicPageResponse } from "./public-pages.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
 export type RelayAuthProps = {
@@ -13,11 +14,15 @@ export type RelayAuthProps = {
 
 type OAuthEnv = Env & {
   OAUTH_PROVIDER: OAuthHelpers;
+  OPENAI_APPS_CHALLENGE?: string;
 };
 
 export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    const publicPage = publicPageResponse(url.pathname, env);
+    if (publicPage) return publicPage;
 
     if (url.pathname === "/healthz") {
       return Response.json({ ok: true, service: "ucl-study-connector-relay" }, {

@@ -1,0 +1,143 @@
+const HTML_HEADERS = {
+  "Cache-Control": "public, max-age=300",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Type": "text/html; charset=utf-8",
+} as const;
+
+const TEXT_HEADERS = {
+  "Cache-Control": "no-store",
+  "Content-Type": "text/plain; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+} as const;
+
+export type PublicPageEnv = {
+  OPENAI_APPS_CHALLENGE?: string;
+};
+
+export function publicPageResponse(pathname: string, env: PublicPageEnv): Response | null {
+  switch (pathname) {
+    case "/":
+      return htmlPage(
+        "Study Connector for UCL",
+        `
+<h1>Study Connector for UCL</h1>
+<p>An independent, read-only connector that lets a signed-in user work with UCL study resources from ChatGPT.</p>
+<p>The connector supports Moodle course information, ReadingLists@UCL, UCL Library discovery, UCL Discovery, and a local cache of documents the user has explicitly read.</p>
+<p>Private Moodle browser state and the local document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or Moodle browser sessions.</p>
+<nav>
+  <a href="/privacy">Privacy</a> ·
+  <a href="/terms">Terms</a> ·
+  <a href="/support">Support</a>
+</nav>
+<p><small>Independent project. Not an official University College London product and not affiliated with or endorsed by UCL or OpenAI.</small></p>`,
+      );
+    case "/privacy":
+      return htmlPage(
+        "Privacy — Study Connector for UCL",
+        `
+<h1>Privacy Policy</h1>
+<p><strong>Effective date:</strong> 15 September 2026</p>
+<p>Study Connector for UCL is an independent read-only connector. This policy describes the data handled by the public relay and paired local companion.</p>
+
+<h2>Data handled by the public relay</h2>
+<ul>
+  <li>OAuth client, authorization, access, and refresh-token state needed to authenticate the plugin.</li>
+  <li>A relay account identifier used to route a request to the correct paired device or to the isolated reviewer demo.</li>
+  <li>Tool arguments and tool results while a request is being fulfilled.</li>
+  <li>Operational request metadata produced by the hosting platform, such as request timing and service diagnostics.</li>
+</ul>
+
+<h2>Data that remains local</h2>
+<p>Moodle credentials, Moodle cookies, browser profiles, authenticated browser-session state, and the extracted-document cache remain on the user's paired computer. They are not intentionally uploaded to or stored by the public relay.</p>
+
+<h2>Study data</h2>
+<p>When the user asks ChatGPT to read or search study resources, relevant course, document, reading-list, library, or Discovery content may transit the relay as necessary to return the requested result. The relay does not intentionally persist tool arguments or study-content results after request handling.</p>
+
+<h2>Reviewer demo</h2>
+<p>The plugin-review account uses deterministic synthetic fixtures. It does not contact UCL systems and does not contain real student data.</p>
+
+<h2>Third-party services</h2>
+<p>The relay is hosted on Cloudflare infrastructure and is accessed by OpenAI products when the user invokes the plugin. UCL provider services remain subject to their own policies. The connector is not operated by UCL or OpenAI.</p>
+
+<h2>Security and access</h2>
+<p>The public MCP surface is read-only and exposes no generic filesystem, shell, or browser-control capability. Device authentication is separate from plugin OAuth authentication.</p>
+
+<h2>Retention</h2>
+<p>OAuth provider state is retained as needed to keep authorized connections working. The relay does not intentionally store returned study content or tool arguments. Local extracted documents remain under the user's control on the paired computer and may be cleared locally.</p>
+
+<h2>Contact and policy updates</h2>
+<p>Use the <a href="/support">support page</a> for current support information. This policy may be updated if the implementation or data handling changes.</p>`,
+      );
+    case "/terms":
+      return htmlPage(
+        "Terms — Study Connector for UCL",
+        `
+<h1>Terms of Use</h1>
+<p><strong>Effective date:</strong> 15 September 2026</p>
+<p>Study Connector for UCL is an independent software project that provides read-only access to study resources through supported provider interfaces and a paired local companion.</p>
+
+<h2>Independent service</h2>
+<p>This project is not an official University College London product and is not affiliated with, sponsored by, or endorsed by UCL or OpenAI. UCL, Moodle, ReadingLists@UCL, UCL Library, UCL Discovery, ChatGPT, and OpenAI remain the property and services of their respective owners.</p>
+
+<h2>Permitted use</h2>
+<p>Users must access only accounts and resources they are authorized to use and must comply with applicable university, provider, platform, copyright, and academic-integrity rules.</p>
+
+<h2>Read-only scope</h2>
+<p>The published plugin exposes read-only tools. It does not submit coursework, modify Moodle data, send messages, alter library records, or perform other write actions on UCL systems.</p>
+
+<h2>Accuracy</h2>
+<p>Tool results, extracted text, search results, and generated citations may be incomplete or contain errors. Users should verify important academic information and citations against authoritative sources before relying on or submitting them.</p>
+
+<h2>Availability</h2>
+<p>The service depends on third-party systems, network access, the user's paired computer for private UCL access, and valid provider sessions. Availability is not guaranteed.</p>
+
+<h2>Changes</h2>
+<p>These terms may be updated as the plugin, provider integrations, or publication requirements change. Continued use after an update constitutes acceptance of the revised terms.</p>`,
+      );
+    case "/support":
+      return htmlPage(
+        "Support — Study Connector for UCL",
+        `
+<h1>Support</h1>
+<p>Study Connector for UCL is an independent project.</p>
+<p>For connection problems, first check that the local companion is running and that the Moodle browser session is still authenticated. If the plugin reports that the paired device is offline, restart the companion before retrying.</p>
+<p>For plugin-review or publication support, use the current support contact provided in the ChatGPT Plugin Directory listing. A dedicated public support contact will be published before directory submission.</p>
+<p>This page is intentionally public so the submission listing has a stable support URL. It does not expose private repository access or UCL credentials.</p>`,
+      );
+    case "/.well-known/openai-apps-challenge": {
+      const token = env.OPENAI_APPS_CHALLENGE?.trim();
+      if (!token) return new Response("Not configured", { status: 404, headers: TEXT_HEADERS });
+      return new Response(token, { status: 200, headers: TEXT_HEADERS });
+    }
+    default:
+      return null;
+  }
+}
+
+function htmlPage(title: string, body: string): Response {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<style>
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light dark}body{max-width:48rem;margin:4rem auto;padding:0 1.25rem;line-height:1.6}h1,h2{line-height:1.2}a{color:inherit}nav{margin:2rem 0}small{opacity:.75}
+</style>
+</head>
+<body>${body}</body>
+</html>`;
+  return new Response(html, { status: 200, headers: HTML_HEADERS });
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character] ?? character);
+}
