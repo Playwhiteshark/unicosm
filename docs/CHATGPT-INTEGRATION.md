@@ -19,9 +19,20 @@ ordinary ChatGPT Chat (web / desktop / supported mobile surface)
   -> Moodle / ReadingLists / Primo / Discovery / local cache
 ```
 
-OpenAI currently allows installed plugins/apps to be invoked from normal Chat using `@mention` or the `+` menu when the plugin is available on that surface. The Plugin Directory is available across ChatGPT plans, with per-plugin availability depending on plan/surface/account.
+OpenAI currently allows installed plugins/apps to be invoked from normal Chat using `@mention` or the `+` menu when the plugin is available on that surface. The Plugin Directory is visible across ChatGPT plans, while installation/invocation of a particular plugin can still depend on plan, surface, region and account capability.
 
-Public MCP-backed plugins require a public production MCP URL and OpenAI review. OpenAI explicitly accepts MCP-only plugins and publishes approved plugins into the universal Plugins Directory shared by ChatGPT and Codex.
+Public MCP-backed plugins require a public production MCP URL and OpenAI review. OpenAI accepts MCP-only plugins and publishes approved plugins into the universal Plugins Directory shared by ChatGPT and Codex.
+
+### Important Plus limitation
+
+Direct private/custom MCP registration through ChatGPT Developer mode is **not the Plus path**. OpenAI's current Help Center documents Developer mode / full custom MCP app testing for ChatGPT Business and Enterprise/Edu workspaces, not consumer Plus accounts. The generic plugin developer documentation describes Developer mode as the MCP testing step, but explicitly notes that availability depends on the account/workspace.
+
+Therefore, on this project:
+
+- do not treat Settings -> Developer mode -> add MCP server as a valid Plus acceptance shortcut;
+- do not require ChatGPT Work for routine use;
+- use direct MCP clients, MCP Inspector, WebMCP, or other supported development surfaces only for engineering verification;
+- for the user's actual Plus account, complete public plugin submission/review/publication, install/connect the approved plugin from the Plugin Directory, then perform acceptance in ordinary Chat.
 
 See [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md) for the implementation plan.
 
