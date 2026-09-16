@@ -24,6 +24,8 @@
     "cache:clear": "tsx src/cache/clear.ts",
     "verify:document-cache": "tsx src/cache/verify.ts",
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
+    "auth:union-browser": "tsx src/auth/union-browser.ts",
+    "verify:union-account": "tsx src/auth/union-account-verify.ts",
     "smoke:moodle-browser": "tsx src/auth/moodle-browser-smoke.ts",
     "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",
     "diagnose:moodle-browser": "tsx src/auth/moodle-browser-diagnose.ts",

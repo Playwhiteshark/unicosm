@@ -12,6 +12,13 @@ export interface MoodleConfig {
   browserHeadless: boolean;
 }
 
+export interface UnionConfig {
+  siteUrl: string;
+  profileDirectory: string;
+  channel: string;
+  headless: boolean;
+}
+
 export interface PrimoConfig {
   enabled: boolean;
   command: string;
@@ -21,6 +28,7 @@ export interface PrimoConfig {
 
 export interface AppConfig {
   moodle: MoodleConfig;
+  union: UnionConfig;
   primo: PrimoConfig;
   readingListsBaseUrl: string;
   discoveryBaseUrl: string;
@@ -46,6 +54,12 @@ export function loadConfig(): AppConfig {
   );
   const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL")
     ?? (process.platform === "win32" ? "msedge" : "chrome");
+  const unionSite = trimmed("UCL_UNION_URL") ?? "https://studentsunionucl.org";
+  const unionProfile = path.resolve(
+    trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile",
+  );
+  const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL")
+    ?? (process.platform === "win32" ? "msedge" : "chrome");
 
   return {
     moodle: {
@@ -58,6 +72,15 @@ export function loadConfig(): AppConfig {
       // headed Edge but not headless Edge. Headed is therefore the default.
       // Set UCL_MOODLE_BROWSER_HEADLESS=1 only for explicit compatibility tests.
       browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") === "1",
+    },
+    union: {
+      siteUrl: unionSite.replace(/\/+$/, ""),
+      profileDirectory: unionProfile,
+      channel: unionChannel,
+      // The Union site is ordinary server-rendered Drupal. Use a headless
+      // browser for authenticated read-only calls after the one-time headed
+      // login probe. Override only if a compatibility issue is discovered.
+      headless: trimmed("UCL_UNION_BROWSER_HEADLESS") !== "0",
     },
     primo: {
       enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",
