@@ -13,7 +13,7 @@ The same endpoint serves two isolated OAuth identities:
 - `local_account` — the real single-user path. Tool calls are forwarded to the paired Windows companion and execute against the local UCL Study Connector.
 - `reviewer_demo` — the review path. Tool calls are answered from deterministic synthetic fixtures inside the Worker and never contact UCL, Students' Union UCL, or a paired device.
 
-The planned published surface now contains 17 read-only MCP tools with OAuth `mcp:read` security schemes and read-only annotations. It adds only two Union tools to the previously verified 15-tool surface:
+The production surface contains 17 read-only MCP tools with OAuth `mcp:read` security schemes and read-only annotations. The Students' Union additions are deliberately narrow:
 
 ```text
 union_status
@@ -24,7 +24,7 @@ The broader local `union_account_overview` tool is intentionally not published. 
 
 ## Reviewer authentication
 
-OpenAI review requires a login and password for a fully featured demo account with sample data, without MFA or additional setup. The review account is therefore:
+The review account is:
 
 ```text
 username: reviewer_demo
@@ -76,7 +76,7 @@ The Union reviewer fixtures are visibly synthetic and never contact Students' Un
 
 ## Internal submission test matrix
 
-These are deterministic pre-submission tests. The five positive and three negative conversational cases match the current submission package target of five positive and three negative test cases.
+These are deterministic pre-submission tests. The conversational package currently uses five positive and three negative cases.
 
 | Case | Reviewer prompt / intent | Expected tool path | Expected fixture marker |
 | --- | --- | --- | --- |
@@ -89,23 +89,9 @@ These are deterministic pre-submission tests. The five positive and three negati
 | Negative 2 | Read resource `demo:moodle:missing`. | `moodle_read_resource` | clear synthetic resource-not-found error |
 | Negative 3 | Open library record `demo-primo-missing`. | `library_record` | clear synthetic record-not-found error |
 
-The automated verifier is stricter than the conversational matrix: on its full pass it calls all 17 tools (including `ucl_discovery_record`), then exercises the three deterministic negative fixtures, refreshes the OAuth token, reconnects and verifies reviewer mode again.
-
-### Local reviewer verification
-
-Run a local Worker with a local-only `REVIEWER_PAIRING_SECRET`, then from the repository root:
-
-```powershell
-$env:UCL_RELAY_REVIEWER_PAIRING_SECRET = $localReviewerSecret
-$env:UCL_RELAY_MCP_URL = "http://127.0.0.1:8790/mcp"
-npm run verify:relay-reviewer
-```
-
-The reviewer verifier deliberately does **not** start the device companion. Passing while no companion is connected proves that the review account is isolated from the user's laptop.
+The automated reviewer verifier is stricter: on its full pass it calls all 17 tools, exercises the three deterministic negative fixtures, refreshes the OAuth token, reconnects and verifies reviewer mode again.
 
 ### Production reviewer verification
-
-After deployment:
 
 ```powershell
 $env:UCL_RELAY_REVIEWER_PAIRING_SECRET = $reviewerPassword
@@ -113,18 +99,51 @@ $env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
 npm run verify:relay-reviewer
 ```
 
-Acceptance requires `ok: true`, `authentication: "username-password verified"`, `pairedDeviceRequired: false`, all 17 tools, synthetic-data verification, three negative fixture checks, and a successful refresh-token pass.
+Acceptance requires `ok: true`, username/password authentication, wrong-credential rejection, no paired-device requirement, all 17 tools, synthetic-data verification, three negative fixture checks and successful refresh-token reuse.
 
-Run `npm run verify:relay-oauth` separately against the real identity after deployment to prove that reviewer support and the added Union tools did not alter the paired-device OAuth path.
+### Production real-user verification
+
+```powershell
+$env:UCL_RELAY_ACCOUNT_ID = "local_account"
+$env:UCL_RELAY_DEVICE_TOKEN = $prodDeviceToken
+$env:UCL_RELAY_PAIRING_SECRET = $prodPairingSecret
+$env:UCL_RELAY_WS_URL = "wss://your-relay.your-account.workers.dev/device"
+$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+npm run verify:relay-oauth
+```
+
+The strengthened real-user verifier also calls `union_status` and all eight allowed `union_account_section` values through the public relay and prints only redacted paths/content lengths, never private Union account text.
 
 ## Production acceptance status
 
-The currently deployed pre-Union Worker previously passed both identity paths with the exact 15-tool surface:
+The current 17-tool production build passed both identity paths on 16 September 2026.
 
-- `reviewer_demo`: username/password OAuth, no paired device, all 15 synthetic fixtures, three negative cases and refresh-token reuse.
-- `local_account`: pairing-secret OAuth, exact 15-tool surface, wire-level OAuth security metadata, read-only annotations, companion WebSocket forwarding, real local connector status and refresh-token reuse.
+`reviewer_demo` passed:
 
-The 17-tool Union update is not considered production-accepted until the updated Worker is deployed and both reviewer and real-user verifiers pass again. Real Students' Union browser authentication and all eight allowed private account sections have already passed local reusable-session verification.
+- username/password OAuth;
+- wrong-credential rejection;
+- exact 17-tool surface;
+- all 17 deterministic positive fixtures;
+- 3 deterministic negative fixtures;
+- no paired device;
+- refresh-token reuse;
+- `providerRequestsPerformed: false`.
+
+`local_account` passed:
+
+- pairing-secret OAuth;
+- DCR + S256 PKCE;
+- wrong-pairing-secret rejection;
+- exact 17-tool surface;
+- wire-level OAuth security schemes;
+- read-only tool annotations;
+- public Worker -> Durable Object -> companion WebSocket -> local stdio MCP;
+- refresh-token reuse;
+- real `union_status` and all eight allowed `union_account_section` reads through the live public relay;
+- post-refresh `union_status` recheck;
+- `privateUnionContentPrinted: false`.
+
+This means the connector/relay backend and reviewer path are ready for plugin submission. Remaining gates are OpenAI publisher identity, listing assets/form fields, domain verification, review/publication, installation on the user's Plus account, and ordinary-Chat acceptance.
 
 ## Submission metadata draft
 
@@ -149,8 +168,6 @@ Do not use the UCL crest, Students' Union UCL logo, or other protected instituti
 The MCP-only plugin has no custom UI, so do not submit UI screenshots.
 
 ## Starter prompts draft
-
-Use concise prompts that demonstrate the actual read-only workflows:
 
 1. `Show me the UCL Moodle courses I’m enrolled in.`
 2. `What Students' Union societies am I actually a member of?`
@@ -181,7 +198,7 @@ Do not claim broader collection, logging or retention than the implementation ac
 
 ## Domain verification
 
-Plugins with MCP must verify control of the server domain. The portal provides the exact token during submission. The Worker should expose the token verbatim at:
+The submission portal provides the exact domain-verification token. The Worker exposes the token verbatim at:
 
 ```text
 https://your-relay.your-account.workers.dev/.well-known/openai-apps-challenge
@@ -194,16 +211,16 @@ The endpoint must return only the single challenge token, not JSON. Do not inven
 Before pressing Submit for review:
 
 - complete individual or business identity verification in the OpenAI Platform Dashboard for the publishing name;
-- make sure the submitting account has Apps Management / `api.apps.write` permission;
-- use a project with global data residency for the MCP submission;
+- make sure the submitting account has the required Apps Management permission;
+- use the intended OpenAI project/organization for the MCP submission;
 - provide the public website, support, privacy-policy and terms URLs;
 - provide an original logo that the developer has rights to use;
 - keep the production reviewer credential available for the portal without exposing it in source or issues;
-- in the plugin submission portal, choose **With MCP** and **Universal**, enter the production MCP URL and OAuth/reviewer details, then select **Scan Tools**;
-- inspect the imported 17 tools, OAuth security schemes, annotations and server instructions before submission;
-- enter the five positive and three negative test cases above with clear expected responses;
-- choose only the countries/localizations where the plugin is intended to be publicly available;
-- add the release notes;
-- complete the domain-verification challenge once the portal gives the exact token.
+- create the MCP-backed plugin draft and enter the production MCP URL plus reviewer/authentication details;
+- scan and inspect all 17 imported tools and their OAuth/read-only metadata;
+- enter the positive and negative review cases required by the current portal;
+- choose the intended availability/localizations;
+- add release notes;
+- complete the portal-generated domain-verification challenge.
 
 Do not submit until the reviewer account is confirmed usable without MFA, email/SMS verification, VPN, local network access, the user's laptop or UCL credentials.
