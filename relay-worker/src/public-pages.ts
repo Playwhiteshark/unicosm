@@ -86,7 +86,7 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
 <p>Users must access only accounts and resources they are authorized to use and must comply with applicable university, union, provider, platform, copyright, and academic-integrity rules.</p>
 
 <h2>Read-only scope</h2>
-<p>The published plugin exposes read-only tools. It does not submit coursework, modify Moodle data, buy tickets or memberships, alter Students' Union account data, submit forms, vote in elections, send messages, alter library records, or perform other write actions on provider systems.</p>
+<p>The published plugin is read-only with respect to provider systems. It does not submit coursework, modify Moodle data, buy tickets or memberships, alter Students' Union account data, submit forms, vote in elections, send messages, alter library records, or perform other write actions on provider systems. Reading a selected Moodle resource may store extracted text in the disposable local cache on the user's paired computer.</p>
 
 <h2>Accuracy</h2>
 <p>Tool results, extracted text, search results, account-page text, and generated citations may be incomplete or contain errors. Users should verify important academic, booking, membership, election, or citation information against the authoritative provider before relying on it.</p>

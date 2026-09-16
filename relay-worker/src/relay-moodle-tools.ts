@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 
 import {
+  LOCAL_CACHE_WRITE,
   PROVIDER_READ_ONLY,
   registerForwardedTool,
   type DeviceForwarder,
@@ -44,6 +45,6 @@ export function registerMoodleRelayTools(server: McpServer, forward: DeviceForwa
       fileId: z.string().min(1),
       format: z.enum(["markdown", "text"]).default("markdown"),
     }),
-    annotations: PROVIDER_READ_ONLY,
+    annotations: LOCAL_CACHE_WRITE,
   });
 }

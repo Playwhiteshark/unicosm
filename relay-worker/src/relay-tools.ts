@@ -14,9 +14,19 @@ export const LOCAL_READ_ONLY = {
 // publish or otherwise change state outside the connector.
 export const PROVIDER_READ_ONLY = LOCAL_READ_ONLY;
 
+export const LOCAL_CACHE_WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
 const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["mcp:read"] }] as const;
 
-type RelayToolAnnotations = typeof LOCAL_READ_ONLY | typeof PROVIDER_READ_ONLY;
+type RelayToolAnnotations =
+  | typeof LOCAL_READ_ONLY
+  | typeof PROVIDER_READ_ONLY
+  | typeof LOCAL_CACHE_WRITE;
 
 type RelayToolAdvertisement = {
   name: string;

@@ -85,7 +85,7 @@ Responsibilities:
 - implement the MCP server surface that OpenAI scans/reviews;
 - authenticate the ChatGPT/plugin user;
 - resolve that user to a paired local device;
-- forward one approved read-only tool call to that online device;
+- forward one approved provider-safe tool call to that online device;
 - return the device's result;
 - reject calls when no paired device is online;
 - store no provider auth secrets;
@@ -196,7 +196,7 @@ union_account_overview
 
 The assistant-facing transport stays bounded to text/structured metadata. Raw resource/blob output is rejected rather than silently base64-encoded through the relay.
 
-All production tools are read-only and publish accurate MCP annotations (`readOnlyHint`, `openWorldHint`, `destructiveHint`, `idempotentHint`).
+All production tools are read-only with respect to authoritative provider data and publish accurate MCP annotations (`readOnlyHint`, `openWorldHint`, `destructiveHint`, `idempotentHint`). `moodle_read_resource` is the sole tool with `readOnlyHint: false` and `idempotentHint: false` because a successful read may update the disposable local extracted-text cache.
 
 ## Result handling
 

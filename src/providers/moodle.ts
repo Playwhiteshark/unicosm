@@ -14,6 +14,13 @@ const READ_ONLY = {
   openWorldHint: true,
 } as const;
 
+const CACHE_WRITING_READ = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
 interface MoodleCacheRef {
   courseId: number;
   moduleId: number;
@@ -162,7 +169,7 @@ export class MoodleProvider {
           fileId: z.string().min(1),
           format: z.enum(["markdown", "text"]).default("markdown"),
         }),
-        annotations: READ_ONLY,
+        annotations: CACHE_WRITING_READ,
       },
       async ({ fileId, format }) => {
         if (!this.configured) return this.notConfigured();
