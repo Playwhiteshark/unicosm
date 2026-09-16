@@ -20,6 +20,47 @@ export const PRODUCTION_TOOL_NAMES = [
 
 export type ProductionToolName = typeof PRODUCTION_TOOL_NAMES[number];
 
+export type ProductionToolAnnotations = {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+};
+
+export function expectedProductionToolAnnotations(
+  name: ProductionToolName,
+): ProductionToolAnnotations {
+  if (name === "moodle_read_resource") {
+    return {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    };
+  }
+  return {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  };
+}
+
+export function assertProductionToolAnnotations(
+  name: ProductionToolName,
+  annotations: unknown,
+): void {
+  if (!isRecord(annotations)) {
+    throw new Error(`Remote tool ${name} did not advertise tool annotations.`);
+  }
+  const expected = expectedProductionToolAnnotations(name);
+  for (const [key, value] of Object.entries(expected)) {
+    if (annotations[key] !== value) {
+      throw new Error(`Remote tool ${name} advertised an unexpected ${key} value.`);
+    }
+  }
+}
+
 export const PRODUCTION_MAX_ARGUMENT_BYTES = 64 * 1024;
 export const PRODUCTION_MAX_RESULT_BYTES = 1024 * 1024;
 export const PRODUCTION_TOOL_DEADLINE_MS = 90_000;

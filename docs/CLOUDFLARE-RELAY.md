@@ -57,7 +57,7 @@ ucl_discovery_record
 
 Raw/binary resource tools remain excluded. The companion independently enforces the same allowlist and bounded text-result policy.
 
-All exposed tools are strictly read-only and advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. Provider-backed tools may read external UCL services, but they cannot create, update, submit, publish or otherwise change state. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool for ChatGPT linking and submission scanning.
+All exposed tools are read-only with respect to authoritative UCL, Students' Union and other provider data. Sixteen advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `moodle_read_resource` instead advertises `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false` and `openWorldHint: false` because a successful read may write extracted text to the disposable local cache. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool for ChatGPT linking and submission scanning.
 
 ## Proven acceptance
 

@@ -13,7 +13,7 @@ The same endpoint serves two isolated OAuth identities:
 - `local_account` — the real single-user path. Tool calls are forwarded to the paired Windows companion and execute against the local UCL Study Connector.
 - `reviewer_demo` — the review path. Tool calls are answered from deterministic synthetic fixtures inside the Worker and never contact UCL, Students' Union UCL, or a paired device.
 
-The production surface contains 17 read-only MCP tools with OAuth `mcp:read` security schemes and read-only annotations. The Students' Union additions are deliberately narrow:
+The production surface contains 17 MCP tools with OAuth `mcp:read` security schemes. All are read-only with respect to authoritative UCL, Students' Union and other provider data. Sixteen advertise `readOnlyHint: true`; `moodle_read_resource` advertises `readOnlyHint: false` and `idempotentHint: false` because a successful read may update or rewrite extracted text in the disposable local document cache. Every tool advertises `destructiveHint: false`. The Students' Union additions are deliberately narrow:
 
 ```text
 union_status
@@ -136,7 +136,7 @@ The current 17-tool production build passed both identity paths on 16 September 
 - wrong-pairing-secret rejection;
 - exact 17-tool surface;
 - wire-level OAuth security schemes;
-- read-only tool annotations;
+- provider-safe tool annotations, including the local-cache-writing exception;
 - public Worker -> Durable Object -> companion WebSocket -> local stdio MCP;
 - refresh-token reuse;
 - real `union_status` and all eight allowed `union_account_section` reads through the live public relay;
@@ -217,7 +217,7 @@ Before pressing Submit for review:
 - provide an original logo that the developer has rights to use;
 - keep the production reviewer credential available for the portal without exposing it in source or issues;
 - create the MCP-backed plugin draft and enter the production MCP URL plus reviewer/authentication details;
-- scan and inspect all 17 imported tools and their OAuth/read-only metadata;
+- scan and inspect all 17 imported tools and their OAuth/tool-annotation metadata;
 - enter the positive and negative review cases required by the current portal;
 - choose the intended availability/localizations;
 - add release notes;

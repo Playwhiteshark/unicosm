@@ -7,6 +7,8 @@ import {
   assertArgumentsWithinProductionLimit,
   assertProductionToolName,
   auditProductionTools,
+  assertProductionToolAnnotations,
+  expectedProductionToolAnnotations,
   normalizeProductionToolResult,
 } from "../src/chatgpt/production-tool-policy.js";
 
@@ -29,6 +31,34 @@ test("production allowlist excludes raw and overly broad tools", () => {
   assert.equal(PRODUCTION_TOOL_NAMES.includes("ucl_discovery_fetch_open_file" as never), false);
   assert.throws(() => assertProductionToolName("moodle_fetch_resource"), /not approved/i);
   assert.throws(() => assertProductionToolName("union_account_overview"), /not approved/i);
+});
+
+test("production annotations identify the single local-cache-writing tool", () => {
+  assert.deepEqual(expectedProductionToolAnnotations("moodle_read_resource"), {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  });
+  assert.deepEqual(expectedProductionToolAnnotations("moodle_courses"), {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  });
+  assert.doesNotThrow(() => assertProductionToolAnnotations(
+    "moodle_read_resource",
+    expectedProductionToolAnnotations("moodle_read_resource"),
+  ));
+  assert.throws(
+    () => assertProductionToolAnnotations("moodle_read_resource", {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    }),
+    /unexpected readOnlyHint/,
+  );
 });
 
 test("audits discovered tools and reports blocked tools", () => {

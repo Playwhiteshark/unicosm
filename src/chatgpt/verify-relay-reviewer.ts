@@ -2,7 +2,12 @@ import "dotenv/config";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { PRODUCTION_TOOL_NAMES, normalizeProductionToolResult } from "./production-tool-policy.js";
+import {
+  PRODUCTION_TOOL_NAMES,
+  assertProductionToolAnnotations,
+  assertProductionToolName,
+  normalizeProductionToolResult,
+} from "./production-tool-policy.js";
 import {
   assertWrongPairingRejected,
   createPendingAuthorization,
@@ -79,6 +84,12 @@ async function verifyReviewerTools(
     const expected = [...PRODUCTION_TOOL_NAMES];
     if (toolNames.length !== expected.length || expected.some((name) => !toolNames.includes(name))) {
       throw new Error(`Reviewer MCP tool surface mismatch: ${toolNames.join(", ")}`);
+    }
+    for (const tool of listed.tools) {
+      assertProductionToolAnnotations(
+        assertProductionToolName(tool.name),
+        tool.annotations,
+      );
     }
 
     const status = await callJson(client, "connector_status", {});

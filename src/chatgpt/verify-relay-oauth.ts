@@ -3,7 +3,12 @@ import "dotenv/config";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { DeviceCompanion, loadDeviceCompanionConfig } from "./device-companion.js";
-import { PRODUCTION_TOOL_NAMES, normalizeProductionToolResult } from "./production-tool-policy.js";
+import {
+  PRODUCTION_TOOL_NAMES,
+  assertProductionToolAnnotations,
+  assertProductionToolName,
+  normalizeProductionToolResult,
+} from "./production-tool-policy.js";
 import {
   assertWrongPairingRejected,
   createPendingAuthorization,
@@ -135,7 +140,10 @@ async function verifyMcpAccess(
         );
       }
       assertOAuthToolSecurityScheme(tool.name, wireTool);
-      assertReadOnlyToolAnnotations(tool.name, tool as unknown as Record<string, unknown>);
+      assertProductionToolAnnotations(
+        assertProductionToolName(tool.name),
+        tool.annotations,
+      );
     }
 
     const connectorStatus = await callJson(client, "connector_status", {});
@@ -288,21 +296,6 @@ function assertOAuthToolSecurityScheme(name: string, tool: Record<string, unknow
     || scopes[0] !== "mcp:read"
   ) {
     throw new Error(`Remote tool ${name} did not advertise OAuth scope mcp:read on the wire.`);
-  }
-}
-
-function assertReadOnlyToolAnnotations(name: string, tool: Record<string, unknown>): void {
-  const annotations = tool.annotations;
-  if (!isRecord(annotations)) {
-    throw new Error(`Remote tool ${name} did not advertise tool annotations.`);
-  }
-  if (
-    annotations.readOnlyHint !== true
-    || annotations.destructiveHint !== false
-    || annotations.idempotentHint !== true
-    || annotations.openWorldHint !== false
-  ) {
-    throw new Error(`Remote tool ${name} did not advertise the expected read-only annotations.`);
   }
 }
 
