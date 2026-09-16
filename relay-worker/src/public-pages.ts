@@ -68,7 +68,7 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
 <p>OAuth provider state is retained as needed to keep authorized connections working. The relay does not intentionally store returned study content or tool arguments. Local extracted documents remain under the user's control on the paired computer and may be cleared locally.</p>
 
 <h2>Contact and policy updates</h2>
-<p>Use the <a href="/support">support page</a> for current support information. This policy may be updated if the implementation or data handling changes.</p>`,
+<p>For privacy or support questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a> or use the <a href="/support">support page</a>. This policy may be updated if the implementation or data handling changes.</p>`,
       );
     case "/terms":
       return htmlPage(
@@ -103,7 +103,7 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
 <h1>Support</h1>
 <p>Study Connector for UCL is an independent project.</p>
 <p>For connection problems, first check that the local companion is running and that the Moodle browser session is still authenticated. If the plugin reports that the paired device is offline, restart the companion before retrying.</p>
-<p>For plugin-review or publication support, use the current support contact provided in the ChatGPT Plugin Directory listing. A dedicated public support contact will be published before directory submission.</p>
+<p>For support, plugin-review, privacy, or publication questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a>.</p>
 <p>This page is intentionally public so the submission listing has a stable support URL. It does not expose private repository access or UCL credentials.</p>`,
       );
     case "/.well-known/openai-apps-challenge": {
