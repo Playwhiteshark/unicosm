@@ -72,8 +72,6 @@ Profile editing, bank details, contact preferences, self-definition and other hi
 
 The reusable-session verifier also passed on 16 September 2026. All eight allowed sections were reachable through the saved Union-only browser state, returned bounded text, and reported only redacted paths/length metadata. The verifier printed no private section content.
 
-The end-to-end local MCP verifier also passed on 16 September 2026. `union_status` confirmed the saved session and `union_account_section` successfully read all eight allowed sections through the actual local stdio MCP server. The verifier again printed only redacted paths and content lengths, not private account text.
-
 ## Smallest architecture
 
 Reuse the successful Moodle pattern without coupling the two sessions:
@@ -148,8 +146,8 @@ Current gates:
 1. real Union login succeeds — **passed**;
 2. sanitized private-account surface discovery — **passed**;
 3. all eight allowed sections are reachable through the reusable Union-only session — **passed**;
-4. local MCP tool path — **passed**;
-5. production allowlist + relay schema + reviewer fixtures + privacy/submission docs — **implemented in the public-relay PR**;
-6. updated Worker reviewer acceptance and real-user production OAuth acceptance — pending deployment after merge.
+4. local MCP tool path — **pending `npm run verify:union-mcp`**;
+5. production allowlist + relay schema + reviewer fixtures + privacy/submission docs — **implemented and merged**;
+6. updated Worker reviewer acceptance and real-user production OAuth acceptance — pending deployment after gate 4.
 
-Do not call the Union public surface production-accepted until gate 6 passes.
+Do not call the Union public surface production-accepted until gates 4 and 6 pass.
