@@ -20,22 +20,36 @@ function descriptor(name: string) {
   };
 }
 
-test("production allowlist excludes raw fetch tools", () => {
+test("production allowlist excludes raw and overly broad tools", () => {
   assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_read_resource"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("union_status"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("union_account_section"));
+  assert.equal(PRODUCTION_TOOL_NAMES.includes("union_account_overview" as never), false);
   assert.equal(PRODUCTION_TOOL_NAMES.includes("moodle_fetch_resource" as never), false);
   assert.equal(PRODUCTION_TOOL_NAMES.includes("ucl_discovery_fetch_open_file" as never), false);
   assert.throws(() => assertProductionToolName("moodle_fetch_resource"), /not approved/i);
+  assert.throws(() => assertProductionToolName("union_account_overview"), /not approved/i);
 });
 
 test("audits discovered tools and reports blocked tools", () => {
   const audit = auditProductionTools([
     descriptor("moodle_fetch_resource"),
     descriptor("moodle_courses"),
+    descriptor("union_account_overview"),
+    descriptor("union_account_section"),
     descriptor("connector_status"),
     descriptor("ucl_discovery_fetch_open_file"),
   ]);
-  assert.deepEqual(audit.approved.map((tool) => tool.name), ["connector_status", "moodle_courses"]);
-  assert.deepEqual(audit.blockedDiscovered, ["moodle_fetch_resource", "ucl_discovery_fetch_open_file"]);
+  assert.deepEqual(audit.approved.map((tool) => tool.name), [
+    "connector_status",
+    "moodle_courses",
+    "union_account_section",
+  ]);
+  assert.deepEqual(audit.blockedDiscovered, [
+    "moodle_fetch_resource",
+    "ucl_discovery_fetch_open_file",
+    "union_account_overview",
+  ]);
   assert.ok(audit.missing.includes("document_search"));
 });
 

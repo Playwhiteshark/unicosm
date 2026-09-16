@@ -9,6 +9,7 @@ import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
 import { registerLibraryRelayTools } from "./relay-library-tools.js";
 import { registerMoodleRelayTools } from "./relay-moodle-tools.js";
 import { registerReadingRelayTools } from "./relay-reading-tools.js";
+import { registerUnionRelayTools } from "./relay-union-tools.js";
 import { installOAuthToolList } from "./relay-tools.js";
 import { forwardReviewerDemo, REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
@@ -21,7 +22,8 @@ function createServer(env: RelayEnv): McpServer {
       instructions: [
         "UCL Study Connector relay exposes a read-only study tool surface.",
         "Normal user grants forward to the paired local connector; the dedicated reviewer grant serves synthetic deterministic fixtures without UCL credentials.",
-        "Use Moodle tools for enrolled course content, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
+        "Use Moodle tools for enrolled course content, union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
+        "For the student's own Union memberships, bookings, tickets, orders, courses/training, submissions, elections or saved items, prefer union_account_section over public Union listings.",
       ].join(" "),
     },
   );
@@ -38,6 +40,7 @@ function createServer(env: RelayEnv): McpServer {
 
   registerCoreRelayTools(server, forward);
   registerMoodleRelayTools(server, forward);
+  registerUnionRelayTools(server, forward);
   registerReadingRelayTools(server, forward);
   registerLibraryRelayTools(server, forward);
   registerDiscoveryRelayTools(server, forward);

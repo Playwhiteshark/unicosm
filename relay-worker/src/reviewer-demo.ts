@@ -23,6 +23,17 @@ const demoLibraryRecord = {
   subjects: ["robotics", "feedback control", "mobile robots"],
 };
 
+const demoUnionSections: Record<string, string> = {
+  memberships: "Memberships\nRobotics Society — synthetic active membership\nMusic Society — synthetic active membership",
+  bookings: "Bookings\nWelcome Fair Quiet Hour — synthetic booking\nRobotics Society taster session — synthetic booking",
+  tickets: "Tickets\nWelcome Fair Quiet Hour — synthetic ticket\nReference: DEMO-TICKET-001",
+  orders: "Orders\nSynthetic society membership order — completed\nReference: DEMO-ORDER-001",
+  courses: "Courses & training\nSynthetic committee induction — completed\nSynthetic event-safety training — booked",
+  submissions: "Submissions\nSynthetic volunteering application — submitted",
+  elections: "Elections\nSynthetic department representative election — eligible to vote\nNo synthetic nomination is active",
+  saved: "Saved\nSynthetic Robotics Society event\nSynthetic volunteering opportunity",
+};
+
 export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
   const args = call.arguments;
   switch (call.tool) {
@@ -34,6 +45,7 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
         data: "synthetic deterministic reviewer fixtures; no UCL account or paired laptop is used",
         providers: {
           moodle: { configured: true, auth: "synthetic reviewer fixture" },
+          union: { configured: true, auth: "synthetic reviewer fixture" },
           readingLists: { enabled: true, auth: "synthetic reviewer fixture" },
           primo: { enabled: true, auth: "synthetic reviewer fixture" },
           discovery: { enabled: true, auth: "synthetic reviewer fixture" },
@@ -77,6 +89,27 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       if (fileId !== DEMO_RESOURCE_ID) return fail(call, `Synthetic demo resource ${fileId} was not found.`);
       const format = optionalText(args, "format") ?? "markdown";
       return ok(call, { title: demoDocument.title, format, content: format === "text" ? demoDocument.text : `# ${demoDocument.title}\n\n${demoDocument.text}`, source: "synthetic reviewer fixture" });
+    }
+    case "union_status":
+      return ok(call, {
+        transport: "synthetic reviewer fixture",
+        site: "synthetic reviewer Students' Union UCL fixture",
+        authenticated: true,
+        accountPath: "/user/:id",
+      });
+    case "union_account_section": {
+      const section = text(args, "section");
+      const content = demoUnionSections[section];
+      if (!content) return fail(call, `Synthetic demo Union section ${section} is not available.`);
+      return ok(call, {
+        site: "synthetic reviewer Students' Union UCL fixture",
+        authenticated: true,
+        section,
+        accountPath: `/user/:id/${section}`,
+        text: content,
+        truncated: false,
+        note: "Synthetic reviewer fixture; no real Students' Union account or UCL identity is used.",
+      });
     }
     case "reading_list_for_module": {
       const moduleCode = text(args, "moduleCode").toUpperCase();

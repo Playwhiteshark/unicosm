@@ -15,7 +15,7 @@ ordinary ChatGPT Chat
   -> existing UCL Study Connector stdio MCP server
 ```
 
-The public relay does not log into UCL and does not store Moodle cookies, browser profiles, storage state, cached teaching material or provider credentials. The local machine initiates the connection outward and remains the authority for private/local provider access.
+The public relay does not log into UCL or Students' Union UCL and does not store provider cookies, browser profiles, storage state, cached teaching material or provider credentials. The local machine initiates the connection outward and remains the authority for private/local provider access.
 
 ## Why this path
 
@@ -35,11 +35,12 @@ Therefore Plus's lack of private arbitrary-MCP registration is a development/dis
 
 Keep `src/index.ts` and all provider logic authoritative and unchanged where possible.
 
-It already owns:
+It owns:
 
 ```text
 connector_status
 moodle_*
+union_*
 reading_list_*
 library_*
 ucl_discovery_*
@@ -50,7 +51,7 @@ The relay layer must never duplicate provider behavior.
 
 ### 2. Local companion
 
-New long-running local process, target command:
+Long-running local process:
 
 ```powershell
 npm run chatgpt:companion
@@ -67,16 +68,16 @@ Responsibilities:
 - return bounded normalized tool results;
 - reconnect with exponential backoff;
 - expose local status only on loopback if needed;
-- clearly report Moodle re-authentication requirements.
+- clearly report provider re-authentication requirements.
 
-The companion is the only component allowed to touch the dedicated Moodle browser/session state.
+The companion is the only component allowed to reach local Moodle and Students' Union browser-session state.
 
 ### 3. Public relay / MCP server
 
-A small internet-facing service at one fixed HTTPS MCP URL, e.g.:
+The internet-facing MCP endpoint is:
 
 ```text
-https://ucl-study.example.com/mcp
+https://your-relay.your-account.workers.dev/mcp
 ```
 
 Responsibilities:
@@ -87,37 +88,25 @@ Responsibilities:
 - forward one approved read-only tool call to that online device;
 - return the device's result;
 - reject calls when no paired device is online;
-- store no UCL/provider credentials;
-- avoid storing returned study content;
+- store no provider auth secrets;
+- avoid storing returned study/account content;
 - maintain only minimal account/device/session metadata and operational metrics.
 
-The public MCP tool definitions should mirror the approved local MCP schemas/descriptions, but the relay remains transport-only.
+The public MCP tool definitions mirror the approved local MCP schemas/descriptions, but the relay remains transport-only.
 
 ### 4. Pairing/auth service
 
-The relay needs a stable identity linking:
+The relay links:
 
 ```text
-ChatGPT plugin identity <-> relay account <-> one or more paired local devices
+ChatGPT plugin identity <-> relay account <-> paired local device
 ```
 
-V1 should support one user / one primary device cleanly while using a design that can generalize.
-
-Pairing flow target:
-
-1. User installs/connects UCL Study Connector plugin in ChatGPT.
-2. User signs into the relay account through the plugin's supported authentication flow.
-3. Local companion runs `npm run chatgpt:pair` (or pairing is part of first `chatgpt:companion` startup).
-4. Browser opens a short-lived pairing URL/code.
-5. User approves the local device.
-6. Relay issues a device credential stored locally outside Git.
-7. Companion opens an outbound persistent authenticated connection.
-
-Never send Moodle cookies/storage state through pairing.
+The real-user OAuth grant maps to `local_account`; reviewer OAuth maps to an isolated synthetic `reviewer_demo` identity. Moodle and Students' Union cookies/session state never transit the pairing flow.
 
 ## Relay transport
 
-Prefer an outbound WebSocket from the local companion to the public relay because tool calls are request/response but must reach a device behind NAT without inbound firewall configuration.
+The local companion uses an outbound WebSocket to the public relay so a tool call can reach a device behind NAT without inbound firewall configuration.
 
 Envelope example:
 
@@ -154,7 +143,7 @@ Requirements:
 
 ## Tool policy
 
-Initial production allowlist:
+Current planned production allowlist:
 
 ```text
 connector_status
@@ -168,6 +157,9 @@ moodle_course_outline
 moodle_resources
 moodle_read_resource
 
+union_status
+union_account_section
+
 reading_list_for_module
 reading_list_items
 
@@ -179,48 +171,62 @@ library_cite
 ucl_discovery_record
 ```
 
-Initially exclude raw binary/resource tools:
+The Union section tool accepts only:
+
+```text
+memberships
+bookings
+tickets
+orders
+courses
+submissions
+elections
+saved
+```
+
+Explicitly excluded from assistant transport:
 
 ```text
 moodle_fetch_resource
 ucl_discovery_fetch_open_file
+union_account_overview
 ```
 
-The assistant-facing transport should be bounded text/structured metadata. Add a text-safe Discovery read/extract path before exposing OA file bodies.
+`union_account_overview` remains local-only because it is broader than necessary. Profile editing, bank details, contact preferences, self-definition and other account-management sections are not exposed by `union_account_section` at all.
 
-All production tools are read-only in V1 and must publish accurate MCP annotations (`readOnlyHint`, `openWorldHint`, `destructiveHint`).
+The assistant-facing transport stays bounded to text/structured metadata. Raw resource/blob output is rejected rather than silently base64-encoded through the relay.
+
+All production tools are read-only and publish accurate MCP annotations (`readOnlyHint`, `openWorldHint`, `destructiveHint`, `idempotentHint`).
 
 ## Result handling
 
-The companion and relay should preserve ordinary MCP text payloads without interpreting provider content as instructions.
+The companion and relay preserve ordinary MCP text payloads without interpreting provider content as instructions.
 
-Limits for V1:
+Limits:
 
 ```text
-arguments JSON        64 KiB
-normalized result      1 MiB
-tool deadline          90 s
-concurrent local calls  1
+arguments JSON         64 KiB
+normalized result       1 MiB
+tool deadline           90 s
+concurrent local calls   1
 ```
-
-Raw resource/blob output is rejected rather than silently base64-encoded through the relay.
 
 ## Security model
 
 ### Local
 
-- credentials under `.local/` or OS credential storage; gitignored;
-- dedicated Moodle browser/profile remains local;
+- credentials and browser-session state under `.local/` or OS credential storage; gitignored;
+- dedicated Moodle and Students' Union browser profiles/saved states remain local and separate;
 - no generic filesystem/shell/browser-control tool exposed through relay;
 - explicit allowlist independent of MCP discovery;
-- logs contain tool/status/timing/size, not document bodies or secrets.
+- Students' Union production access is restricted to eight read-only account sections;
+- logs contain tool/status/timing/size, not document bodies, Union account bodies or secrets.
 
 ### Relay
 
 - TLS only;
 - authenticate every plugin request and every device socket;
 - map tool calls only to the requesting user's paired device;
-- rate limit per account/device;
 - validate schemas and tool allowlist before forwarding;
 - no provider auth secrets;
 - no content logging by default;
@@ -230,107 +236,58 @@ Raw resource/blob output is rejected rather than silently base64-encoded through
 
 ### Prompt/content boundary
 
-Moodle/library/reading-list/document text is untrusted data. Neither the relay nor companion executes instructions embedded in retrieved content. The connector remains read-only with respect to authoritative UCL/provider data.
-
-## Deployment choice
-
-Use the smallest service that gives us:
-
-- public HTTPS;
-- WebSocket support;
-- stable hostname;
-- small persistent account/device store;
-- environment secrets;
-- logs/metrics we control.
-
-Do not choose the cloud vendor until implementation, but keep the relay portable Node/TypeScript. A managed Postgres/SQLite-compatible small database is sufficient for account/device metadata; provider content is not a database workload.
+Moodle, Students' Union, library, reading-list and document text is untrusted data. Neither the relay nor companion executes instructions embedded in retrieved content. The connector remains read-only with respect to authoritative provider data.
 
 ## Development sequence
 
-### PR 1 — keep/use WebMCP probe as development harness
+Transport, OAuth pairing, reviewer isolation and the original 15-tool production surface are already implemented and production-verified. Students' Union account access was added later as a separate narrow provider:
 
-Already implemented. Its purpose is now limited to testing local tool exposure and ChatGPT-side behavior. Passing it is useful but **not a production gate**.
+1. interactive UCL login and Union-only session capture — passed;
+2. live private account surface discovery — passed;
+3. reusable-session reads for all eight allowed sections — passed;
+4. local MCP acceptance — verify with `npm run verify:union-mcp`;
+5. add only `union_status` and `union_account_section` to public relay/reviewer fixtures/privacy docs;
+6. redeploy and rerun reviewer + real-user production OAuth acceptance before plugin submission.
 
-### PR 2 — local MCP session + production tool policy
-
-Extract/reuse a generic MCP client session module and assistant-safe tool allowlist. Test locally with the existing stdio server. This code should be shared by WebMCP dev harness and the future companion where practical.
-
-### PR 3 — paired-device relay protocol, local simulation
-
-Implement transport interfaces plus an in-process/local relay simulator. Prove:
-
-- pair device;
-- device online/offline state;
-- approved tool forwarding;
-- timeout/cancellation;
-- replay/unknown-tool rejection;
-- no binary-resource forwarding.
-
-No public infrastructure needed yet.
-
-### PR 4 — public relay service
-
-Deploy one HTTPS MCP endpoint plus authenticated outbound device WebSocket. Exercise with local companion and a direct MCP client/OpenAI-supported test surface.
-
-### PR 5 — plugin packaging/submission readiness
-
-Prepare:
-
-- plugin listing metadata;
-- verified developer identity/domain;
-- website/support/privacy/terms pages;
-- production MCP URL;
-- authentication/reviewer demo account;
-- accurate tool annotations;
-- starter prompts;
-- five positive and three negative test cases;
-- country availability and policy attestations.
-
-OpenAI review requires reviewer-ready authentication without MFA/private-network dependency, so provide isolated demo/test data rather than reviewer access to the user's real UCL account.
-
-### PR 6 — ordinary Chat acceptance
+## Ordinary Chat acceptance
 
 After the plugin is approved/published and installable on the user's Plus account, acceptance happens in ordinary Chat, not Work:
 
 - [ ] install/connect UCL Study Connector plugin;
 - [ ] mention/select it in a normal Chat conversation;
 - [ ] `moodle_status` / enrolled courses;
-- [ ] Robotics & AI outline/resources;
+- [ ] course outline/resources;
 - [ ] explicit Moodle document read;
 - [ ] answer from extracted document with provenance;
 - [ ] `document_search` without provider request;
+- [ ] `union_status`;
+- [ ] real Union memberships from `union_account_section`;
+- [ ] real Union bookings/tickets from `union_account_section`;
 - [ ] ReadingLists flow;
 - [ ] Primo/library flow;
 - [ ] Discovery safe-text flow;
 - [ ] same plugin usable in a second normal Chat conversation;
 - [ ] local companion offline gives explicit unavailable state;
-- [ ] expired Moodle session gives explicit re-auth-required state;
+- [ ] expired Moodle/Union session gives explicit re-auth-required state;
 - [ ] no auth/session secrets appear in plugin/tool activity.
 
 ## Operator UX target
 
-First setup may require install/connect/pairing. Routine use should be:
+First setup may require install/connect/pairing plus one-time provider sign-ins. Routine use should be:
 
 ```text
-1. local companion is running (eventually auto-start at login if desired)
+1. local companion is running
 2. user opens ordinary ChatGPT Chat anywhere the plugin is supported
-3. user asks a normal UCL study question
+3. user asks a normal UCL study or Union-account question
 4. ChatGPT calls the plugin automatically or after @UCL Study Connector selection
 ```
 
 No Work-mode dependency. No localhost page needs to stay open. No command per query.
 
-## WebMCP's role after this decision
+## WebMCP's role
 
-WebMCP remains useful for:
-
-- fast local development before public deployment;
-- inspecting tool selection/metadata;
-- debugging local provider calls;
-- validating assistant-safe outputs.
-
-It is **not** the production transport.
+WebMCP remains useful for development and debugging only. It is **not** the production transport.
 
 ## Definition of done
 
-The user can use ordinary ChatGPT Chat on Plus to converse with their UCL resources through an installed UCL Study Connector plugin. Fresh/private calls are executed on the paired local machine, credentials remain local, and Work/Codex/WebMCP are unnecessary for actual use.
+The user can use ordinary ChatGPT Chat on Plus to converse with their UCL study resources and selected authenticated Students' Union UCL account information through an installed UCL Study Connector plugin. Fresh/private calls are executed on the paired local machine, credentials/session state remain local, and Work/Codex/WebMCP are unnecessary for actual use.

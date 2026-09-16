@@ -72,6 +72,8 @@ Profile editing, bank details, contact preferences, self-definition and other hi
 
 The reusable-session verifier also passed on 16 September 2026. All eight allowed sections were reachable through the saved Union-only browser state, returned bounded text, and reported only redacted paths/length metadata. The verifier printed no private section content.
 
+The end-to-end local MCP verifier also passed on 16 September 2026. `union_status` confirmed the saved session and `union_account_section` successfully read all eight allowed sections through the actual local stdio MCP server. The verifier again printed only redacted paths and content lengths, not private account text.
+
 ## Smallest architecture
 
 Reuse the successful Moodle pattern without coupling the two sessions:
@@ -90,7 +92,7 @@ The connector never asks for or stores the UCL password. Identity-provider DOM/s
 
 ## Local tools
 
-The local MCP server now exposes:
+The local MCP server exposes:
 
 ```text
 union_status
@@ -98,7 +100,7 @@ union_account_overview
 union_account_section
 ```
 
-`union_account_overview` follows the authenticated site's own **My account** link and returns bounded text from that private page plus redacted account navigation.
+`union_account_overview` follows the authenticated site's own **My account** link and returns bounded text from that private page plus redacted account navigation. It remains local-only because it is broader than needed for ChatGPT.
 
 `union_account_section` accepts one of the allowed section names above. It resolves the section from the live authenticated account navigation rather than constructing a user-specific URL, then returns bounded private page text. For the student's own memberships, bookings, tickets, orders, course/training history, submissions, elections and saved items, this authenticated account data should take precedence over public listings.
 
@@ -108,13 +110,19 @@ The authentication command is:
 npm run auth:union-browser
 ```
 
-The private-section reachability verifier is:
+The reusable-session reachability verifier is:
 
 ```powershell
 npm run verify:union-account
 ```
 
-That verifier checks all allowed private tabs and reports only redacted paths, text lengths and truncation state; it does not print the private account contents.
+The end-to-end local MCP verifier is:
+
+```powershell
+npm run verify:union-mcp
+```
+
+Both verifiers deliberately print only redacted paths, content lengths and truncation state; they do not print the private account contents.
 
 The authentication probe writes a sanitized shape report to:
 
@@ -126,12 +134,22 @@ The report contains no names, usernames, UPI values, ticket/order data, membersh
 
 ## Production boundary
 
-The Union tools are still **not** added to the public ChatGPT production allowlist yet. The existing reviewed 15-tool relay surface remains unchanged until:
+The public ChatGPT surface is deliberately narrower than the local provider. The planned 17-tool relay adds only:
+
+```text
+union_status
+union_account_section
+```
+
+The broader `union_account_overview` tool is blocked by the production tool policy.
+
+Current gates:
 
 1. real Union login succeeds — **passed**;
-2. the sanitized surface report confirms the current private account shape — **passed**;
-3. the allowed private sections are reachable through the reusable browser session — **passed**;
-4. local MCP calls return useful private account data;
-5. reviewer fixtures, relay metadata, privacy/submission docs and production-tool policy are updated deliberately before exposing Union tools to ChatGPT.
+2. sanitized private-account surface discovery — **passed**;
+3. all eight allowed sections are reachable through the reusable Union-only session — **passed**;
+4. local MCP tool path — **passed**;
+5. production allowlist + relay schema + reviewer fixtures + privacy/submission docs — **implemented in the public-relay PR**;
+6. updated Worker reviewer acceptance and real-user production OAuth acceptance — pending deployment after merge.
 
-This preserves the existing plugin-submission work while validating the account source first.
+Do not call the Union public surface production-accepted until gate 6 passes.

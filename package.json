@@ -26,6 +26,7 @@
     "auth:moodle-browser": "tsx src/auth/moodle-browser.ts",
     "auth:union-browser": "tsx src/auth/union-browser.ts",
     "verify:union-account": "tsx src/auth/union-account-verify.ts",
+    "verify:union-mcp": "tsx src/auth/union-mcp-verify.ts",
     "smoke:moodle-browser": "tsx src/auth/moodle-browser-smoke.ts",
     "verify:moodle-mcp": "tsx src/auth/moodle-mcp-verify.ts",
     "diagnose:moodle-browser": "tsx src/auth/moodle-browser-diagnose.ts",

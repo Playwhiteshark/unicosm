@@ -7,6 +7,8 @@ export const PRODUCTION_TOOL_NAMES = [
   "moodle_course_outline",
   "moodle_resources",
   "moodle_read_resource",
+  "union_status",
+  "union_account_section",
   "reading_list_for_module",
   "reading_list_items",
   "library_search",

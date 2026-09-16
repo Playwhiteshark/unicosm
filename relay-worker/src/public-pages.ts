@@ -24,21 +24,21 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
         `
 <h1>Study Connector for UCL</h1>
 <p>An independent, read-only connector that lets a signed-in user work with UCL study resources from ChatGPT.</p>
-<p>The connector supports Moodle course information, ReadingLists@UCL, UCL Library discovery, UCL Discovery, and a local cache of documents the user has explicitly read.</p>
-<p>Private Moodle browser state and the local document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or Moodle browser sessions.</p>
+<p>The connector supports Moodle course information, selected private Students' Union UCL account sections, ReadingLists@UCL, UCL Library discovery, UCL Discovery, and a local cache of documents the user has explicitly read.</p>
+<p>Private Moodle and Students' Union browser state and the local document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or provider browser sessions.</p>
 <nav>
   <a href="/privacy">Privacy</a> ·
   <a href="/terms">Terms</a> ·
   <a href="/support">Support</a>
 </nav>
-<p><small>Independent project. Not an official University College London product and not affiliated with or endorsed by UCL or OpenAI.</small></p>`,
+<p><small>Independent project. Not an official University College London or Students' Union UCL product and not affiliated with or endorsed by UCL, Students' Union UCL, or OpenAI.</small></p>`,
       );
     case "/privacy":
       return htmlPage(
         "Privacy — Study Connector for UCL",
         `
 <h1>Privacy Policy</h1>
-<p><strong>Effective date:</strong> 15 September 2026</p>
+<p><strong>Effective date:</strong> 16 September 2026</p>
 <p>Study Connector for UCL is an independent read-only connector. This policy describes the data handled by the public relay and paired local companion.</p>
 
 <h2>Data handled by the public relay</h2>
@@ -50,22 +50,23 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
 </ul>
 
 <h2>Data that remains local</h2>
-<p>Moodle credentials, Moodle cookies, browser profiles, authenticated browser-session state, and the extracted-document cache remain on the user's paired computer. They are not intentionally uploaded to or stored by the public relay.</p>
+<p>UCL credentials, Moodle cookies, Students' Union UCL cookies, browser profiles, authenticated provider-session state, and the extracted-document cache remain on the user's paired computer. They are not intentionally uploaded to or stored by the public relay.</p>
 
-<h2>Study data</h2>
-<p>When the user asks ChatGPT to read or search study resources, relevant course, document, reading-list, library, or Discovery content may transit the relay as necessary to return the requested result. The relay does not intentionally persist tool arguments or study-content results after request handling.</p>
+<h2>Study and account data</h2>
+<p>When the user asks ChatGPT to read or search study resources or their own selected Students' Union UCL account sections, relevant course, document, membership, booking, ticket, order, course/training, submission, election, saved-item, reading-list, library, or Discovery content may transit the relay as necessary to return the requested result. The relay does not intentionally persist tool arguments or returned provider content after request handling.</p>
+<p>The published Union tools do not expose profile editing, bank details, contact preferences, self-definition, or other account-management sections.</p>
 
 <h2>Reviewer demo</h2>
-<p>The plugin-review account uses deterministic synthetic fixtures. It does not contact UCL systems and does not contain real student data.</p>
+<p>The plugin-review account uses deterministic synthetic fixtures. It does not contact UCL or Students' Union UCL systems and does not contain real student data.</p>
 
 <h2>Third-party services</h2>
-<p>The relay is hosted on Cloudflare infrastructure and is accessed by OpenAI products when the user invokes the plugin. UCL provider services remain subject to their own policies. The connector is not operated by UCL or OpenAI.</p>
+<p>The relay is hosted on Cloudflare infrastructure and is accessed by OpenAI products when the user invokes the plugin. UCL and Students' Union UCL provider services remain subject to their own policies. The connector is not operated by UCL, Students' Union UCL, or OpenAI.</p>
 
 <h2>Security and access</h2>
-<p>The public MCP surface is read-only and exposes no generic filesystem, shell, or browser-control capability. Device authentication is separate from plugin OAuth authentication.</p>
+<p>The public MCP surface is read-only and exposes no generic filesystem, shell, browser-control, profile-editing, payment, or bank-detail capability. Device authentication is separate from plugin OAuth authentication.</p>
 
 <h2>Retention</h2>
-<p>OAuth provider state is retained as needed to keep authorized connections working. The relay does not intentionally store returned study content or tool arguments. Local extracted documents remain under the user's control on the paired computer and may be cleared locally.</p>
+<p>OAuth provider state is retained as needed to keep authorized connections working. The relay does not intentionally store returned study/account content or tool arguments. Local extracted documents and provider browser sessions remain under the user's control on the paired computer.</p>
 
 <h2>Contact and policy updates</h2>
 <p>For privacy or support questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a> or use the <a href="/support">support page</a>. This policy may be updated if the implementation or data handling changes.</p>`,
@@ -75,23 +76,23 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
         "Terms — Study Connector for UCL",
         `
 <h1>Terms of Use</h1>
-<p><strong>Effective date:</strong> 15 September 2026</p>
-<p>Study Connector for UCL is an independent software project that provides read-only access to study resources through supported provider interfaces and a paired local companion.</p>
+<p><strong>Effective date:</strong> 16 September 2026</p>
+<p>Study Connector for UCL is an independent software project that provides read-only access to study resources and selected authenticated Students' Union UCL account sections through supported provider interfaces and a paired local companion.</p>
 
 <h2>Independent service</h2>
-<p>This project is not an official University College London product and is not affiliated with, sponsored by, or endorsed by UCL or OpenAI. UCL, Moodle, ReadingLists@UCL, UCL Library, UCL Discovery, ChatGPT, and OpenAI remain the property and services of their respective owners.</p>
+<p>This project is not an official University College London or Students' Union UCL product and is not affiliated with, sponsored by, or endorsed by UCL, Students' Union UCL, or OpenAI. UCL, Moodle, ReadingLists@UCL, UCL Library, UCL Discovery, Students' Union UCL, ChatGPT, and OpenAI remain the property and services of their respective owners.</p>
 
 <h2>Permitted use</h2>
-<p>Users must access only accounts and resources they are authorized to use and must comply with applicable university, provider, platform, copyright, and academic-integrity rules.</p>
+<p>Users must access only accounts and resources they are authorized to use and must comply with applicable university, union, provider, platform, copyright, and academic-integrity rules.</p>
 
 <h2>Read-only scope</h2>
-<p>The published plugin exposes read-only tools. It does not submit coursework, modify Moodle data, send messages, alter library records, or perform other write actions on UCL systems.</p>
+<p>The published plugin exposes read-only tools. It does not submit coursework, modify Moodle data, buy tickets or memberships, alter Students' Union account data, submit forms, vote in elections, send messages, alter library records, or perform other write actions on provider systems.</p>
 
 <h2>Accuracy</h2>
-<p>Tool results, extracted text, search results, and generated citations may be incomplete or contain errors. Users should verify important academic information and citations against authoritative sources before relying on or submitting them.</p>
+<p>Tool results, extracted text, search results, account-page text, and generated citations may be incomplete or contain errors. Users should verify important academic, booking, membership, election, or citation information against the authoritative provider before relying on it.</p>
 
 <h2>Availability</h2>
-<p>The service depends on third-party systems, network access, the user's paired computer for private UCL access, and valid provider sessions. Availability is not guaranteed.</p>
+<p>The service depends on third-party systems, network access, the user's paired computer for private provider access, and valid provider sessions. Availability is not guaranteed.</p>
 
 <h2>Changes</h2>
 <p>These terms may be updated as the plugin, provider integrations, or publication requirements change. Continued use after an update constitutes acceptance of the revised terms.</p>`,
@@ -102,7 +103,7 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
         `
 <h1>Support</h1>
 <p>Study Connector for UCL is an independent project.</p>
-<p>For connection problems, first check that the local companion is running and that the Moodle browser session is still authenticated. If the plugin reports that the paired device is offline, restart the companion before retrying.</p>
+<p>For connection problems, first check that the local companion is running and that the relevant Moodle or Students' Union UCL browser session is still authenticated. If the plugin reports that the paired device is offline, restart the companion before retrying.</p>
 <p>For support, plugin-review, privacy, or publication questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a>.</p>
 <p>This page is intentionally public so the submission listing has a stable support URL. It does not expose private repository access or UCL credentials.</p>`,
       );

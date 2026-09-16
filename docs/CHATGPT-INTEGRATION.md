@@ -4,7 +4,7 @@
 
 Expose the complete UCL Study Connector to **ordinary ChatGPT Chat** on the user's existing Plus account. The finished experience must not require Work, Codex, the desktop built-in browser, or a special development surface.
 
-The assistant should route naturally across Moodle, ReadingLists@UCL, UCL Explore/Primo, UCL Discovery and the local document cache without requiring the user to know which provider owns the answer.
+The assistant should route naturally across Moodle, the student's authenticated Students' Union UCL account, ReadingLists@UCL, UCL Explore/Primo, UCL Discovery and the local document cache without requiring the user to know which provider owns the answer.
 
 ## Production decision
 
@@ -16,7 +16,7 @@ ordinary ChatGPT Chat (web / desktop / supported mobile surface)
   -> public HTTPS MCP relay
   -> authenticated paired-device channel
   -> local UCL Study Connector on Windows
-  -> Moodle / ReadingLists / Primo / Discovery / local cache
+  -> Moodle / Students' Union UCL / ReadingLists / Primo / Discovery / local cache
 ```
 
 OpenAI currently allows installed plugins/apps to be invoked from normal Chat using `@mention` or the `+` menu when the plugin is available on that surface. The Plugin Directory is visible across ChatGPT plans, while installation/invocation of a particular plugin can still depend on plan, surface, region and account capability.
@@ -51,21 +51,27 @@ Likewise, Secure MCP Tunnel remains useful for direct testing on supported devel
 After initial pairing/setup, normal use should look like:
 
 - "What courses can you see on my Moodle?"
+- "What societies am I actually a member of?"
+- "What Students' Union events have I booked or got tickets for?"
 - "What's on the reading list for this module?"
 - "Find UCL Library material on visual SLAM."
 - "Read the newest document in this Moodle section and explain it."
 - "Search the documents you've already read for inverse kinematics."
 
+For personal Union state, the assistant should prefer authenticated `union_account_section` results over public Students' Union listings. The published Union surface is deliberately narrow: memberships, bookings, tickets, orders, courses/training, submissions, elections and saved items. Profile editing, bank details, contact preferences and self-definition are not exposed.
+
 No per-query terminal commands, no Work-mode requirement, and no need to keep a localhost page open.
 
-The local companion may need to be running for fresh private/local data, and UCL may occasionally require re-authentication when its browser session expires.
+The local companion may need to be running for fresh private/local data, and UCL or Students' Union UCL may occasionally require re-authentication when a local browser session expires.
 
 ## Provider readiness
 
 Moodle authentication, real course/resource access, document extraction and local document retrieval are proven against the real account.
 
+Students' Union UCL interactive authentication, private account-surface discovery, and reusable-session reads for all eight allowed sections are proven against the real account. See [`STUDENT-UNION-INTEGRATION.md`](./STUDENT-UNION-INTEGRATION.md).
+
 ReadingLists@UCL, Primo/Explore and UCL Discovery are implemented but their real-provider acceptance is tracked separately in Issue #26. Transport work must not duplicate or mask provider-layer deficiencies.
 
 ## Definition of done
 
-From an ordinary ChatGPT Chat conversation on the user's Plus account, the user can select/mention UCL Study Connector and ask a natural study question. ChatGPT itself invokes the appropriate connector tools and returns the requested UCL information. Brave remains the user's normal browser, UCL auth/session state remains local, and Work/Codex/WebMCP are not required for actual use.
+From an ordinary ChatGPT Chat conversation on the user's Plus account, the user can select/mention UCL Study Connector and ask a natural study question. ChatGPT itself invokes the appropriate connector tools and returns the requested private/public UCL information. Browser authentication state remains local, and Work/Codex/WebMCP are not required for actual use.

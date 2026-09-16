@@ -50,8 +50,8 @@ async function main(): Promise<void> {
       wrongCredentials: "rejected",
       syntheticData: "verified",
       pairedDeviceRequired: false,
-      all15Tools: "verified",
-      positiveFixtures: 15,
+      all17Tools: "verified",
+      positiveFixtures: 17,
       negativeFixtures: 3,
       refreshToken: "verified",
     },
@@ -97,6 +97,13 @@ async function verifyReviewerTools(
     const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
     if (typeof resource.content !== "string" || !resource.content.includes("PID")) {
       throw new Error("Reviewer Moodle resource fixture did not return expected synthetic content.");
+    }
+
+    const unionStatus = await callJson(client, "union_status", {});
+    if (unionStatus.authenticated !== true) throw new Error("Reviewer Union status fixture was not authenticated.");
+    const unionMemberships = await callJson(client, "union_account_section", { section: "memberships" });
+    if (typeof unionMemberships.text !== "string" || !unionMemberships.text.includes("synthetic")) {
+      throw new Error("Reviewer Union membership fixture did not return expected synthetic content.");
     }
 
     const list = await callJson(client, "reading_list_for_module", { moduleCode: "DEMO1001" });
