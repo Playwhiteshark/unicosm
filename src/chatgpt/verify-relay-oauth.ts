@@ -17,6 +17,16 @@ import {
 } from "./relay-oauth-client.js";
 
 const DEFAULT_MCP_URL = "https://your-relay.your-account.workers.dev/mcp";
+const UNION_SECTIONS = [
+  "memberships",
+  "bookings",
+  "tickets",
+  "orders",
+  "courses",
+  "submissions",
+  "elections",
+  "saved",
+] as const;
 
 async function main(): Promise<void> {
   const mcpUrl = new URL(process.env.UCL_RELAY_MCP_URL?.trim() || DEFAULT_MCP_URL);
@@ -42,13 +52,13 @@ async function main(): Promise<void> {
     const initialTokens = await exchangeAuthorizationCode(discovery, oauthClient, pending, callback);
     if (!initialTokens.refreshToken) throw new Error("OAuth authorization did not issue a refresh token.");
 
-    const firstMcp = await verifyMcpAccess(mcpUrl, initialTokens);
+    const firstMcp = await verifyMcpAccess(mcpUrl, initialTokens, true);
     const refreshedTokens = await refreshRelayOAuthToken(
       discovery,
       oauthClient,
       initialTokens.refreshToken,
     );
-    const secondMcp = await verifyMcpAccess(mcpUrl, refreshedTokens);
+    const secondMcp = await verifyMcpAccess(mcpUrl, refreshedTokens, false);
 
     console.log(JSON.stringify({
       ok: true,
@@ -67,18 +77,32 @@ async function main(): Promise<void> {
       },
       remoteTools: firstMcp.toolNames,
       connectorStatus: firstMcp.connectorStatus,
+      unionStatus: firstMcp.unionStatus,
+      unionSections: firstMcp.unionSections,
       refreshedConnectorStatus: secondMcp.connectorStatus,
-      path: "OAuth MCP client -> public Worker -> Durable Object -> companion WebSocket -> local stdio MCP",
-      providerRequestsPerformed: false,
+      refreshedUnionStatus: secondMcp.unionStatus,
+      path: "OAuth MCP client -> public Worker -> Durable Object -> companion WebSocket -> local stdio MCP -> Students' Union UCL",
+      providerReadsPerformed: {
+        union: true,
+        unionSections: UNION_SECTIONS.length,
+        moodle: false,
+      },
+      privateUnionContentPrinted: false,
     }, null, 2));
   } finally {
     await companion.stop();
   }
 }
 
-async function verifyMcpAccess(mcpUrl: URL, tokens: RelayOAuthTokens): Promise<{
+async function verifyMcpAccess(
+  mcpUrl: URL,
+  tokens: RelayOAuthTokens,
+  verifyUnionSections: boolean,
+): Promise<{
   toolNames: string[];
   connectorStatus: unknown;
+  unionStatus: unknown;
+  unionSections: Array<Record<string, unknown>>;
 }> {
   const client = new Client(
     { name: "ucl-study-oauth-verifier", version: "0.1.0" },
@@ -114,12 +138,45 @@ async function verifyMcpAccess(mcpUrl: URL, tokens: RelayOAuthTokens): Promise<{
       assertReadOnlyToolAnnotations(tool.name, tool as unknown as Record<string, unknown>);
     }
 
-    const statusResult = await client.callTool({ name: "connector_status", arguments: {} });
-    const statusText = normalizeProductionToolResult("connector_status", statusResult);
-    return { toolNames, connectorStatus: JSON.parse(statusText) as unknown };
+    const connectorStatus = await callJson(client, "connector_status", {});
+    const unionStatus = await callJson(client, "union_status", {});
+    if (unionStatus.authenticated !== true) {
+      throw new Error("union_status did not confirm the real authenticated Students' Union session through the public relay.");
+    }
+
+    const unionSections: Array<Record<string, unknown>> = [];
+    if (verifyUnionSections) {
+      for (const section of UNION_SECTIONS) {
+        const value = await callJson(client, "union_account_section", { section });
+        if (value.section !== section || typeof value.text !== "string") {
+          throw new Error(`union_account_section returned an invalid ${section} payload through the public relay.`);
+        }
+        unionSections.push({
+          section,
+          ok: true,
+          accountPath: typeof value.accountPath === "string" ? value.accountPath : null,
+          textChars: value.text.length,
+          truncated: value.truncated === true,
+        });
+      }
+    }
+
+    return { toolNames, connectorStatus, unionStatus, unionSections };
   } finally {
     await client.close();
   }
+}
+
+async function callJson(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const result = await client.callTool({ name, arguments: args });
+  const text = normalizeProductionToolResult(name, result);
+  const value: unknown = JSON.parse(text);
+  if (!isRecord(value)) throw new Error(`${name} did not return a JSON object.`);
+  return value;
 }
 
 type ToolsListWireCapture = {
