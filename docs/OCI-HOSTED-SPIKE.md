@@ -13,15 +13,38 @@ The spike does **not** redesign the relay, add remote desktop, or upload the ord
 ## What is implemented in the repository
 
 - `Dockerfile.hosted` pins the official Playwright `v1.63.0-noble` image used by the project's `playwright-core 1.63.0` dependency.
-- Linux defaults to Playwright's bundled `chromium` channel; Windows still defaults to `msedge`.
+- Linux defaults to Playwright's `chromium` channel; Windows still defaults to `msedge`.
 - Moodle remains headed and runs under Xvfb inside the container.
+- Hosted browser containers use an init process and the host IPC namespace, matching Playwright's recommended Docker configuration for Chromium.
 - `/data` holds only the hosted provider storage states plus the derived document cache.
 - `deploy/oci/docker-compose.yml` exposes **no inbound application port** and reconnects the existing `DeviceCompanion` outbound to the Cloudflare relay.
 - `deploy/oci/bootstrap.sh` prepares an Ubuntu ARM64 VM with Ubuntu's `docker.io` and `docker-compose-v2` packages.
-- `deploy/oci/verify-private-providers.sh` builds the exact hosted image, runs a secret-safe preflight, then exercises the compiled Moodle and Students' Union MCP verifiers.
+- `deploy/oci/verify-private-providers.sh` builds the exact hosted image, runs a secret-safe preflight, then exercises the compiled Moodle and Students' Union MCP verifiers using the same init/IPC container settings as production.
 - Primo is intentionally disabled in this first compose profile. The spike is about private browser state portability; `uvx` packaging is a separate acceptance item.
 
 The Docker build context explicitly excludes `.local`, `.env*`, credential directories and browser/session directories. Provider cookies must never enter an image layer or CI artifact.
+
+## Container process and IPC requirement
+
+The first CI version built the image successfully but the headed Chromium smoke hung when the container was started without an init process and with an isolated shared-memory setup.
+
+The smoke was then aligned with Playwright's documented Docker recommendations:
+
+```text
+--init
+--ipc=host
+```
+
+With those settings, CI successfully launched the project's configured Linux `chromium` channel in headed mode under Xvfb, created a page, completed a DOM/title round-trip, and shut the browser down cleanly. Re-running the same test with the configured channel also passed, so there is no evidence that `channel: "chromium"` itself is the problem.
+
+The OCI verifier therefore uses `docker run --init --ipc=host`, and the long-running Compose service uses:
+
+```yaml
+init: true
+ipc: host
+```
+
+Do not remove these settings merely because Chromium sometimes starts without them; they are part of the tested hosted runtime configuration.
 
 ## OCI instance
 
@@ -148,6 +171,8 @@ This performs, in order:
 3. a Moodle MCP verifier under headed Chromium + Xvfb;
 4. a Students' Union MCP verifier under Chromium.
 
+All verification containers run with the same init/host-IPC behavior used by the long-running service.
+
 Success means the two locally-issued provider states are still accepted when requests originate from the OCI host. That is the important IP/session-portability result.
 
 If Moodle or Union redirects to login, stop. Do **not** add cookie workarounds or automated credential replay. Record which provider failed and move to a proper hosted re-auth design only for that provider.
@@ -225,11 +250,15 @@ During the spike:
 
 ## Current proof status
 
-Repository portability: **implemented, pending CI**.
+Repository build/typecheck/tests: **proven in CI**.
+
+Hosted Playwright image build on Linux x64: **proven in CI**.
+
+Configured headed `chromium` launch under Xvfb with init + host IPC: **proven in CI**.
 
 Playwright official Linux ARM64 support: **documented upstream**.
 
-Native OCI A1 image build: **not yet run**.
+Native OCI A1 ARM64 image build: **not yet run**.
 
 Moodle state accepted from OCI IP: **not yet proven**.
 
@@ -243,6 +272,7 @@ Do not collapse those last three into "works in the cloud" until the live spike 
 
 - Oracle Always Free resources: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
 - OCI Arm-based compute: https://docs.oracle.com/en-us/iaas/Content/Compute/References/arm.htm
-- Playwright Docker images: https://playwright.dev/docs/docker
+- Playwright Docker images and recommended `--init` / `--ipc=host` configuration: https://playwright.dev/docs/docker
 - Playwright browser/channel behavior: https://playwright.dev/docs/browsers
+- Docker Compose service `init`/`ipc` configuration: https://docs.docker.com/reference/compose-file/services/
 - Ubuntu 24.04 `docker-compose-v2` ARM64 package: https://packages.ubuntu.com/noble/arm64/docker-compose-v2
