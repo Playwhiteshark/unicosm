@@ -7,6 +7,7 @@ import { browserStorageStatePath } from "../moodle/browser-state.js";
 import { unionStorageStatePath } from "../union/browser-state.js";
 
 const REQUIRE_PRIVATE_STATE = "--require-private-state";
+const LAUNCH_BROWSER = "--launch-browser";
 
 function exists(pathValue: string): boolean {
   try {
@@ -31,12 +32,30 @@ function relayConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
     .every((name) => Boolean(env[name]?.trim()));
 }
 
-function main(): void {
+async function headedBrowserLaunch(channel: string): Promise<boolean> {
+  let browser;
+  try {
+    browser = await chromium.launch({ channel, headless: false });
+    const page = await browser.newPage();
+    await page.setContent("<!doctype html><title>hosted-preflight</title><p>ok</p>");
+    return await page.title() === "hosted-preflight";
+  } catch {
+    return false;
+  } finally {
+    await browser?.close();
+  }
+}
+
+async function main(): Promise<void> {
   const requirePrivateState = process.argv.includes(REQUIRE_PRIVATE_STATE);
+  const launchBrowser = process.argv.includes(LAUNCH_BROWSER);
   const config = loadConfig();
   const browserExecutable = chromium.executablePath();
   const moodleState = browserStorageStatePath(config.moodle.browserProfile);
   const unionState = unionStorageStatePath(config.union.profileDirectory);
+  const headedLaunchSucceeded = launchBrowser
+    ? await headedBrowserLaunch(config.moodle.browserChannel)
+    : null;
 
   const checks = {
     runtime: {
@@ -50,6 +69,7 @@ function main(): void {
       moodleHeadless: config.moodle.browserHeadless,
       unionChannel: config.union.channel,
       unionHeadless: config.union.headless,
+      headedLaunchSucceeded,
     },
     privateState: {
       moodleStorageStatePresent: exists(moodleState),
@@ -67,6 +87,9 @@ function main(): void {
 
   const failures: string[] = [];
   if (!checks.browser.executablePresent) failures.push("Playwright Chromium executable is missing.");
+  if (launchBrowser && !checks.browser.headedLaunchSucceeded) {
+    failures.push("Headed Playwright Chromium did not launch successfully.");
+  }
   if (!checks.storage.documentCacheWritable) failures.push("Document cache directory is not writable.");
   if (requirePrivateState && !checks.privateState.moodleStorageStatePresent) {
     failures.push("Moodle provider-scoped storage state is missing.");
@@ -84,4 +107,8 @@ function main(): void {
   }
 }
 
-main();
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`Hosted preflight failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
+  process.exitCode = 1;
+});
