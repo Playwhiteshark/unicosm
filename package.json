@@ -16,6 +16,7 @@
     "check": "npm run typecheck && npm test",
     "probe:webmcp": "tsx src/chatgpt/webmcp-probe.ts",
     "chatgpt:companion": "tsx src/chatgpt/device-companion.ts",
+    "verify:hosted-preflight": "tsx src/chatgpt/hosted-preflight.ts",
     "verify:production-tools": "tsx src/chatgpt/verify-production-tools.ts",
     "verify:relay-simulator": "tsx src/chatgpt/verify-relay-simulator.ts",
     "verify:relay-worker": "tsx src/chatgpt/verify-relay-worker.ts",
