@@ -53,11 +53,12 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   }
 }
 
-async function headedBrowserLaunch(): Promise<boolean> {
+async function headedBrowserLaunch(channel: string): Promise<boolean> {
   let browser: Browser | undefined;
   try {
-    console.error("Hosted preflight: launching Playwright bundled browser in headed mode.");
+    console.error(`Hosted preflight: launching Playwright browser channel '${channel}' in headed mode.`);
     browser = await chromium.launch({
+      channel,
       headless: false,
       timeout: BROWSER_LAUNCH_TIMEOUT_MS,
     });
@@ -94,7 +95,7 @@ async function main(): Promise<number> {
   const moodleState = browserStorageStatePath(config.moodle.browserProfile);
   const unionState = unionStorageStatePath(config.union.profileDirectory);
   const headedLaunchSucceeded = launchBrowser
-    ? await headedBrowserLaunch()
+    ? await headedBrowserLaunch(config.moodle.browserChannel)
     : null;
 
   const checks = {
@@ -110,7 +111,7 @@ async function main(): Promise<number> {
       moodleHeadless: config.moodle.browserHeadless,
       configuredUnionChannel: config.union.channel,
       unionHeadless: config.union.headless,
-      headedBundledLaunchSucceeded: headedLaunchSucceeded,
+      headedConfiguredLaunchSucceeded: headedLaunchSucceeded,
     },
     privateState: {
       moodleStorageStatePresent: exists(moodleState),
@@ -128,8 +129,8 @@ async function main(): Promise<number> {
 
   const failures: string[] = [];
   if (!checks.browser.executablePresent) failures.push("Playwright bundled browser executable is missing.");
-  if (launchBrowser && !checks.browser.headedBundledLaunchSucceeded) {
-    failures.push("Headed Playwright bundled browser did not launch successfully.");
+  if (launchBrowser && !checks.browser.headedConfiguredLaunchSucceeded) {
+    failures.push("Configured headed Playwright browser did not launch successfully.");
   }
   if (!checks.storage.documentCacheWritable) failures.push("Document cache directory is not writable.");
   if (requirePrivateState && !checks.privateState.moodleStorageStatePresent) {
