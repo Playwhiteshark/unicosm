@@ -24,3 +24,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  hosted-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build hosted Playwright image
+        run: docker build -f Dockerfile.hosted -t ucl-study-connector:hosted-ci .
+      - name: Launch headed bundled Chromium under Xvfb
+        run: >-
+          docker run --rm --shm-size=1g
+          ucl-study-connector:hosted-ci
+          xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
