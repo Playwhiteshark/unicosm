@@ -36,7 +36,7 @@ jobs:
         env:
           DEBUG: pw:browser
         run: >-
-          timeout 60s docker run --rm --shm-size=1g
+          timeout --kill-after=5s 60s docker run --rm --init --ipc=host
           -e DEBUG=pw:browser
           ucl-study-connector:hosted-ci
           xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
