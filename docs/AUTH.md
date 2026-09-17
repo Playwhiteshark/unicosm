@@ -2,9 +2,13 @@
 
 ## Decision
 
-For UCL Moodle, the preferred working path is **normal UCL/Microsoft SSO in a dedicated local Edge profile**, followed by reuse of a saved local Moodle-only Playwright storage state.
+For UCL Moodle, the preferred working path is **normal UCL/Microsoft SSO in a dedicated interactive browser profile**, followed by reuse of a saved Moodle-only Playwright storage state.
 
 A token-backed path remains available for future compatibility, but UCL currently does not support the normal Moodle mobile-app route and the observed Moodle Security Keys page exposes an **RSS token**, not a Moodle Web Services/API token. Do not use the RSS token as `UCL_MOODLE_TOKEN`.
+
+The current proven authentication flow is Windows/Edge. The production hosting target is laptop-independent; therefore the reusable provider-scoped storage state is now treated as a **portable credential artifact** that may be transferred only through an explicit secure deployment/auth-state channel to the user's own hosted connector runtime. It must never be committed to Git, pasted into chat/issues, exposed as an MCP resource, or printed in logs.
+
+See [`HOSTING.md`](./HOSTING.md) for the hosting decision and deployment threat model.
 
 ## Proven real-account behavior
 
@@ -23,11 +27,19 @@ Real UCL-account testing has established all of the following:
 - one real Moodle `resource` activity has been explicitly selected, fetched as a valid PDF, and extracted to Markdown through `moodle_fetch_resource` and `moodle_read_resource`;
 - UCL may redirect a selected same-host Moodle resource activity to a different HTTPS document-serving host; that redirect is valid only after the user-selected Moodle activity is revalidated and opened through the authenticated headed browser.
 
-Therefore the supported browser transport defaults to **headed Edge**. Headless mode is retained only as an explicit compatibility/debug override.
+Therefore the supported local browser transport defaults to **headed Edge**. Headless mode is retained only as an explicit compatibility/debug override.
+
+The following remain **unproven** until the hosted deployment spike is run:
+
+- restoring the same provider-scoped storage state in Linux/ARM64 Chromium;
+- whether UCL accepts a session issued during local interactive auth when subsequent requests originate from the hosted connector's IP;
+- the secure local-auth -> hosted-state replacement flow.
+
+Do not describe those behaviors as production-proven yet.
 
 ## Interactive authentication
 
-Run:
+Run locally:
 
 ```powershell
 npm run auth:moodle-browser
@@ -41,19 +53,58 @@ This uses `playwright-core` with an installed browser (Microsoft Edge by default
 
 The user completes UCL/Microsoft SSO manually. The connector never asks for, stores, or replays the UCL password and never copies the user's ordinary browser profile.
 
-After successful Moodle authentication, the command also saves a Moodle-scoped reusable Playwright storage state:
+After successful Moodle authentication, the command saves a Moodle-scoped reusable Playwright storage state:
 
 ```text
 .local/moodle-browser-storage-state.json
 ```
 
-Only cookies/storage applicable to the configured Moodle site are copied into that file; Microsoft identity-provider state is not copied. Both the profile and the storage-state file are credential-equivalent local authentication material and must never be committed, uploaded, pasted into chat, or used as fixtures.
+Only cookies/storage applicable to the configured Moodle site are copied into that file; Microsoft identity-provider state is not copied.
+
+Both the dedicated browser profile and storage-state file are credential-equivalent authentication material. The **profile stays local**. The minimal provider-scoped storage-state file may later be securely transferred to the user's own hosted runtime as part of the explicit deployment/auth refresh flow, but it must never travel through Git, ChatGPT conversation content, issue attachments, ordinary application logs, public object URLs, or CI artifacts.
 
 The auth command also writes a sanitized report at `.local/moodle-browser-report.json`. That report omits cookie values, storage values, sesskey values, user identity, course names/IDs and document contents and is safe to share for debugging.
 
+## Hosted authentication-state lifecycle
+
+The desired production lifecycle is:
+
+```text
+initial auth / expiry recovery
+  -> run interactive auth locally
+  -> normal UCL/Microsoft SSO + MFA in local browser
+  -> export Moodle-scoped Playwright storage state
+  -> authenticated deployment command uploads/replaces only that secret state
+  -> hosted connector restores it for provider calls
+```
+
+The hosted runtime must not receive the ordinary Edge profile or Microsoft identity-provider profile state.
+
+A future command may wrap the secure transfer, for example conceptually:
+
+```text
+npm run auth:moodle-cloud
+```
+
+but that command does not exist merely because it is documented here; implementation and acceptance are separate work.
+
+Before adding remote desktop/noVNC authentication, first test whether local-auth state remains valid from the hosted runtime. If it does, local interactive auth plus secure state replacement is the smaller and safer design.
+
+### Hosted-state security requirements
+
+Any implementation that stores the reusable state outside the laptop must:
+
+- encrypt it at rest;
+- restrict read/write access to the connector runtime and explicit deployment/auth tooling;
+- avoid returning it through MCP/HTTP diagnostics;
+- avoid cookie/session values in logs;
+- support explicit deletion/revocation;
+- keep production state out of GitHub Actions artifacts and repository secrets unless a later threat-model decision explicitly justifies that storage;
+- never expose a generic public file-upload or file-download endpoint for auth state.
+
 ## Runtime behavior
 
-Normal browser-backed Moodle operations restore the saved Moodle state into **headed Edge** and keep one browser/context alive for the lifetime of the connector process. The connector does not open a new browser for every tool call.
+Normal browser-backed Moodle operations restore the saved Moodle state into the configured headed browser and keep one browser/context alive for the lifetime of the current connector process where the deployment model permits it. The connector does not intentionally open a fresh interactive SSO browser for every tool call.
 
 The working browser transport uses Moodle's authenticated AJAX service only for functions proven against UCL:
 
@@ -84,7 +135,7 @@ When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the con
 7. only after that browser-authorized navigation, replays the final HTTPS file endpoint internally to obtain the raw bytes needed by MCP/document extraction;
 8. rejects login responses, HTTP destinations, HTML/interstitial final responses, failed final-file fetches and oversized files;
 9. never returns or logs the authenticated Moodle activity URL, final document URL, cookies, sesskey or token values;
-10. returns raw bytes or passes them to the local document extractor only for that explicitly selected resource.
+10. returns raw bytes or passes them to the document extractor only for that explicitly selected resource.
 
 The real-account acceptance test produced a valid PDF byte stream and successful Markdown extraction through the public stdio MCP surface.
 
@@ -92,26 +143,26 @@ Browser file IDs intentionally do not survive a connector restart. Call `moodle_
 
 ## Session expiry and revocation
 
-The Moodle login cookie is session-scoped and UCL/Moodle may separately impose inactivity/session timeouts. The connector therefore treats the saved browser state as a renewable local credential, not a permanent login.
+The Moodle login cookie is session-scoped and UCL/Moodle may separately impose inactivity/session timeouts. The connector therefore treats the saved browser state as a renewable credential, not a permanent login.
 
-If UCL invalidates the stored session, Moodle tools fail with an authentication-required error instructing the user to rerun:
+If UCL invalidates the stored session, Moodle tools fail with an authentication-required error. In local development the recovery command remains:
 
 ```powershell
 npm run auth:moodle-browser
 ```
 
+In hosted production, successful re-authentication must also replace the hosted provider-scoped state through the approved secure transfer path.
+
 No password/MFA replay or timeout bypass is implemented.
 
-To revoke the connector's local Moodle access, remove **both**:
+To revoke local connector access, remove both:
 
 ```text
 .local/moodle-browser-profile/
 .local/moodle-browser-storage-state.json
 ```
 
-Deleting only the profile is not sufficient while a reusable storage-state file still exists. Local deletion does not change the user's UCL password or account.
-
-Session reuse after normal connector restarts is proven. A deliberate local auth-state reset or natural UCL expiry followed by a fresh successful re-authentication remains the one lifecycle behavior not yet explicitly exercised in Issue #1; do not describe natural expiry recovery as tested until it is observed.
+Once cloud hosting exists, revocation must additionally delete the hosted copy. Deleting only the local profile is not sufficient while any reusable storage-state copy still exists.
 
 ## Verification commands
 
@@ -120,8 +171,6 @@ Sanitized transport smoke test:
 ```powershell
 npm run smoke:moodle-browser
 ```
-
-This inspects enrolled-course structure without downloading course files and prints only bounded structural/status information.
 
 Public MCP verifier:
 
@@ -132,15 +181,11 @@ npm run verify:moodle-mcp -- --course <index>
 npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
 ```
 
-The final command is explicitly gated because it performs the selected fetch/read. It prints fetch metadata and only a bounded extraction preview. For PDFs it also reports simple raw-byte integrity checks so a browser viewer response cannot be mistaken for the actual document bytes.
-
 Session-reuse diagnostic:
 
 ```powershell
 npm run diagnose:moodle-browser
 ```
-
-This reports cookie names/domain/flags and boolean/count authentication signals, never cookie values.
 
 Page-surface diagnostic:
 
@@ -148,15 +193,13 @@ Page-surface diagnostic:
 npm run diagnose:moodle-surface
 ```
 
-This reports sanitized structural/AJAX metadata and was used to identify UCL's actual course-page surface before selecting the course-format state transport.
-
-Optional runtime override for explicit testing only:
+Optional local runtime override for explicit testing only:
 
 ```text
 UCL_MOODLE_BROWSER_HEADLESS=1
 ```
 
-The working UCL default is headed mode.
+The currently proven UCL default is headed mode.
 
 ## Optional token transport
 
@@ -188,25 +231,12 @@ Do not:
 - attach to/copy the user's ordinary browser profile;
 - silently download all enrolled-course content during authentication or indexing;
 - expose Playwright as a generic browser tool through this MCP;
-- trust arbitrary off-host URLs supplied directly by Moodle metadata as selected files.
-
-## Issue #1 completion criteria
-
-The public MCP surface is now proven on the real account for:
-
-1. `moodle_status`;
-2. `moodle_courses`;
-3. one `moodle_course_outline`;
-4. one `moodle_resources` result;
-5. one explicitly selected `moodle_fetch_resource`;
-6. one real PDF through `moodle_read_resource`;
-7. session reuse after normal connector restarts;
-8. no credential/session leakage observed in normal diagnostic/verifier output.
-
-Keep Issue #1 open only for the remaining lifecycle check: deliberately clear/expire the dedicated local auth state, re-authenticate normally with `npm run auth:moodle-browser`, and confirm the MCP path recovers without credential leakage.
+- trust arbitrary off-host URLs supplied directly by Moodle metadata as selected files;
+- expose a public remote-desktop/auth-state upload surface merely for convenience.
 
 ## Other providers
 
+- Students' Union UCL: authenticated browser state is also credential-equivalent and must follow the same hosted-state principles; see `STUDENT-UNION-INTEGRATION.md`.
 - ReadingLists@UCL: public Talis endpoints; no user credential.
 - UCL Explore / Primo: public discovery endpoint; no UCL account credential.
 - UCL Discovery: public repository record/OA-file access.
