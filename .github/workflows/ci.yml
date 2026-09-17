@@ -32,7 +32,11 @@ jobs:
       - name: Build hosted Playwright image
         run: docker build -f Dockerfile.hosted -t ucl-study-connector:hosted-ci .
       - name: Launch headed bundled Chromium under Xvfb
+        timeout-minutes: 2
+        env:
+          DEBUG: pw:browser
         run: >-
-          docker run --rm --shm-size=1g
+          timeout 60s docker run --rm --shm-size=1g
+          -e DEBUG=pw:browser
           ucl-study-connector:hosted-ci
           xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
