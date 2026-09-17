@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build hosted Playwright image
         run: docker build -f Dockerfile.hosted -t ucl-study-connector:hosted-ci .
-      - name: Launch headed bundled Chromium under Xvfb
+      - name: Launch configured headed Chromium under Xvfb
         timeout-minutes: 2
         env:
           DEBUG: pw:browser
