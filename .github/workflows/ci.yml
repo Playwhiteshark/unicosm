@@ -24,3 +24,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  hosted-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build hosted Playwright image
+        run: docker build -f Dockerfile.hosted -t ucl-study-connector:hosted-ci .
+      - name: Launch configured headed Chromium under Xvfb
+        timeout-minutes: 2
+        env:
+          DEBUG: pw:browser
+        run: >-
+          timeout --kill-after=5s 60s docker run --rm --init --ipc=host
+          -e DEBUG=pw:browser
+          ucl-study-connector:hosted-ci
+          xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser

@@ -1,0 +1,21 @@
+services:
+  companion:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.hosted
+    image: ucl-study-connector:oci-spike
+    restart: unless-stopped
+    init: true
+    ipc: host
+    env_file:
+      - /srv/ucl-study/secrets/relay.env
+    environment:
+      # This spike deliberately isolates the private browser-backed providers.
+      # Primo remains a separate acceptance item until uvx is packaged here.
+      UCL_STUDY_DISABLE_PRIMO: "1"
+      UCL_MOODLE_BROWSER_PROFILE: /data/moodle-browser-profile
+      UCL_UNION_BROWSER_PROFILE: /data/union-browser-profile
+      UCL_DOCUMENT_CACHE_DIR: /data/document-cache
+    volumes:
+      - /srv/ucl-study/data:/data
+    stop_grace_period: 30s
