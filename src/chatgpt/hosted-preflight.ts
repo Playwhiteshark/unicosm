@@ -8,6 +8,9 @@ import { unionStorageStatePath } from "../union/browser-state.js";
 
 const REQUIRE_PRIVATE_STATE = "--require-private-state";
 const LAUNCH_BROWSER = "--launch-browser";
+const BROWSER_LAUNCH_TIMEOUT_MS = 20_000;
+const BROWSER_ACTION_TIMEOUT_MS = 10_000;
+const BROWSER_CLOSE_TIMEOUT_MS = 3_000;
 
 function exists(pathValue: string): boolean {
   try {
@@ -32,21 +35,53 @@ function relayConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
     .every((name) => Boolean(env[name]?.trim()));
 }
 
-async function headedBrowserLaunch(channel: string): Promise<boolean> {
-  let browser: Browser | undefined;
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    browser = await chromium.launch({ channel, headless: false });
-    const page = await browser.newPage();
-    await page.setContent("<!doctype html><title>hosted-preflight</title><p>ok</p>");
-    return await page.title() === "hosted-preflight";
-  } catch {
-    return false;
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs} ms.`)), timeoutMs);
+      }),
+    ]);
   } finally {
-    await browser?.close();
+    if (timer) clearTimeout(timer);
   }
 }
 
-async function main(): Promise<void> {
+async function headedBrowserLaunch(channel: string): Promise<boolean> {
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch({
+      channel,
+      headless: false,
+      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+    });
+    const page = await withTimeout(browser.newPage(), BROWSER_ACTION_TIMEOUT_MS, "Browser page creation");
+    await withTimeout(
+      page.setContent("<!doctype html><title>hosted-preflight</title><p>ok</p>"),
+      BROWSER_ACTION_TIMEOUT_MS,
+      "Browser page load",
+    );
+    const title = await withTimeout(page.title(), BROWSER_ACTION_TIMEOUT_MS, "Browser title read");
+    return title === "hosted-preflight";
+  } catch {
+    return false;
+  } finally {
+    if (browser) {
+      await Promise.race([
+        browser.close().catch(() => undefined),
+        delay(BROWSER_CLOSE_TIMEOUT_MS),
+      ]);
+    }
+  }
+}
+
+async function main(): Promise<number> {
   const requirePrivateState = process.argv.includes(REQUIRE_PRIVATE_STATE);
   const launchBrowser = process.argv.includes(LAUNCH_BROWSER);
   const config = loadConfig();
@@ -101,14 +136,21 @@ async function main(): Promise<void> {
     failures.push("Relay configuration is incomplete.");
   }
 
-  if (failures.length > 0) {
-    for (const failure of failures) console.error(`Hosted preflight: ${failure}`);
-    process.exitCode = 1;
-  }
+  for (const failure of failures) console.error(`Hosted preflight: ${failure}`);
+  return failures.length > 0 ? 1 : 0;
 }
 
-main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`Hosted preflight failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
-  process.exitCode = 1;
-});
+main()
+  .then((code) => {
+    process.exitCode = code;
+    // A failed browser shutdown must not leave CI or a deployment diagnostic hung.
+    const forceExit = setTimeout(() => process.exit(code), 100);
+    forceExit.unref();
+  })
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Hosted preflight failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
+    process.exitCode = 1;
+    const forceExit = setTimeout(() => process.exit(1), 100);
+    forceExit.unref();
+  });
