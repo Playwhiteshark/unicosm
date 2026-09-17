@@ -42,7 +42,7 @@ COMMON=(
 )
 
 "${DOCKER[@]}" run "${COMMON[@]}" "$IMAGE" \
-  node dist/chatgpt/hosted-preflight.js --require-private-state
+  xvfb-run -a node dist/chatgpt/hosted-preflight.js --require-private-state --launch-browser
 
 "${DOCKER[@]}" run "${COMMON[@]}" "$IMAGE" \
   xvfb-run -a node dist/auth/moodle-mcp-verify.js
