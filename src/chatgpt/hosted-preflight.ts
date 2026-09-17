@@ -53,14 +53,15 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   }
 }
 
-async function headedBrowserLaunch(channel: string): Promise<boolean> {
+async function headedBrowserLaunch(): Promise<boolean> {
   let browser: Browser | undefined;
   try {
+    console.error("Hosted preflight: launching Playwright bundled browser in headed mode.");
     browser = await chromium.launch({
-      channel,
       headless: false,
       timeout: BROWSER_LAUNCH_TIMEOUT_MS,
     });
+    console.error("Hosted preflight: browser launched; creating page.");
     const page = await withTimeout(browser.newPage(), BROWSER_ACTION_TIMEOUT_MS, "Browser page creation");
     await withTimeout(
       page.setContent("<!doctype html><title>hosted-preflight</title><p>ok</p>"),
@@ -68,11 +69,15 @@ async function headedBrowserLaunch(channel: string): Promise<boolean> {
       "Browser page load",
     );
     const title = await withTimeout(page.title(), BROWSER_ACTION_TIMEOUT_MS, "Browser title read");
+    console.error("Hosted preflight: browser page round-trip completed.");
     return title === "hosted-preflight";
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Hosted preflight browser launch failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
     return false;
   } finally {
     if (browser) {
+      console.error("Hosted preflight: closing browser.");
       await Promise.race([
         browser.close().catch(() => undefined),
         delay(BROWSER_CLOSE_TIMEOUT_MS),
@@ -89,7 +94,7 @@ async function main(): Promise<number> {
   const moodleState = browserStorageStatePath(config.moodle.browserProfile);
   const unionState = unionStorageStatePath(config.union.profileDirectory);
   const headedLaunchSucceeded = launchBrowser
-    ? await headedBrowserLaunch(config.moodle.browserChannel)
+    ? await headedBrowserLaunch()
     : null;
 
   const checks = {
@@ -100,11 +105,12 @@ async function main(): Promise<number> {
     },
     browser: {
       executablePresent: exists(browserExecutable),
-      moodleChannel: config.moodle.browserChannel,
+      bundledExecutable: browserExecutable,
+      configuredMoodleChannel: config.moodle.browserChannel,
       moodleHeadless: config.moodle.browserHeadless,
-      unionChannel: config.union.channel,
+      configuredUnionChannel: config.union.channel,
       unionHeadless: config.union.headless,
-      headedLaunchSucceeded,
+      headedBundledLaunchSucceeded: headedLaunchSucceeded,
     },
     privateState: {
       moodleStorageStatePresent: exists(moodleState),
@@ -121,9 +127,9 @@ async function main(): Promise<number> {
   console.log(JSON.stringify(checks, null, 2));
 
   const failures: string[] = [];
-  if (!checks.browser.executablePresent) failures.push("Playwright Chromium executable is missing.");
-  if (launchBrowser && !checks.browser.headedLaunchSucceeded) {
-    failures.push("Headed Playwright Chromium did not launch successfully.");
+  if (!checks.browser.executablePresent) failures.push("Playwright bundled browser executable is missing.");
+  if (launchBrowser && !checks.browser.headedBundledLaunchSucceeded) {
+    failures.push("Headed Playwright bundled browser did not launch successfully.");
   }
   if (!checks.storage.documentCacheWritable) failures.push("Document cache directory is not writable.");
   if (requirePrivateState && !checks.privateState.moodleStorageStatePresent) {
