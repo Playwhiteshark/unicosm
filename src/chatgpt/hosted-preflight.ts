@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { chromium } from "playwright-core";
+import { chromium, type Browser } from "playwright-core";
 
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
@@ -33,7 +33,7 @@ function relayConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 async function headedBrowserLaunch(channel: string): Promise<boolean> {
-  let browser;
+  let browser: Browser | undefined;
   try {
     browser = await chromium.launch({ channel, headless: false });
     const page = await browser.newPage();
