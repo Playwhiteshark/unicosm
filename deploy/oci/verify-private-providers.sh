@@ -32,13 +32,14 @@ cd "$REPO_ROOT"
 
 COMMON=(
   --rm
+  --init
+  --ipc=host
   --env-file "$RELAY_ENV"
   -e UCL_STUDY_DISABLE_PRIMO=1
   -e UCL_MOODLE_BROWSER_PROFILE=/data/moodle-browser-profile
   -e UCL_UNION_BROWSER_PROFILE=/data/union-browser-profile
   -e UCL_DOCUMENT_CACHE_DIR=/data/document-cache
   -v "$DATA_ROOT:/data"
-  --shm-size 1g
 )
 
 "${DOCKER[@]}" run "${COMMON[@]}" "$IMAGE" \
