@@ -53,13 +53,13 @@ export function loadConfig(): AppConfig {
     trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile",
   );
   const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL")
-    ?? (process.platform === "win32" ? "msedge" : "chrome");
+    ?? (process.platform === "win32" ? "msedge" : "chromium");
   const unionSite = trimmed("UCL_UNION_URL") ?? "https://studentsunionucl.org";
   const unionProfile = path.resolve(
     trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile",
   );
   const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL")
-    ?? (process.platform === "win32" ? "msedge" : "chrome");
+    ?? (process.platform === "win32" ? "msedge" : "chromium");
 
   return {
     moodle: {
@@ -70,6 +70,7 @@ export function loadConfig(): AppConfig {
       browserChannel,
       // Real UCL verification showed that a restored MoodleSession works in
       // headed Edge but not headless Edge. Headed is therefore the default.
+      // Hosted Linux runs headed bundled Chromium under Xvfb for the same reason.
       // Set UCL_MOODLE_BROWSER_HEADLESS=1 only for explicit compatibility tests.
       browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") === "1",
     },
