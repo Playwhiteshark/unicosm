@@ -6,6 +6,7 @@ services:
     image: ucl-study-connector:oci-spike
     restart: unless-stopped
     init: true
+    ipc: host
     env_file:
       - /srv/ucl-study/secrets/relay.env
     environment:
@@ -17,5 +18,4 @@ services:
       UCL_DOCUMENT_CACHE_DIR: /data/document-cache
     volumes:
       - /srv/ucl-study/data:/data
-    shm_size: "1gb"
     stop_grace_period: 30s
