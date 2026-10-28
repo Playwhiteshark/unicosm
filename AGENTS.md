@@ -2,6 +2,8 @@
 
 UCL Study Connector is an independent standalone project. This repository owns its implementation, architecture, documentation, issues and lifecycle.
 
+**Calendar / Todoist capture:** If an agent using study materials is asked to track an assessment, task or event, refer to the [universal personal-ops capture runbook](https://github.com/Playwhiteshark/personal-ops/blob/main/runbooks/calendar-todoist-capture/README.md) and UCL planning rules. This connector itself stays read-only; do not add Moodle or calendar write operations on the strength of this pointer.
+
 Before changing the project, read in this order:
 
 1. `README.md` — project purpose, source-of-truth and current state;
