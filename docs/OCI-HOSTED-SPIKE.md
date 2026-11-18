@@ -272,6 +272,14 @@ The live acceptance remains blocked on identifying/administering the intended OC
 
 Do not collapse those last three into "works in the cloud" until the live spike has actually passed.
 
+### Continuation handoff — 18 November 2026
+
+- Implementation is on short-lived branch `feature/unattended-runtime`, commit `62cdc57`, in PR #58. Both GitHub checks (`build-test` and `hosted-image`) passed. The PR is intentionally unmerged until the live target-host review and acceptance are complete.
+- Windows verification passed: clean install, typecheck, 50 deterministic tests, build, headless expired-auth behavior, idle-memory sampling, clean companion shutdown and the single-device cutover guard. The Students' Union integration remained authenticated through the non-Windows companion observation.
+- Oracle verification has **not** passed: no OCI instance was provisioned or identified, no native A1 ARM64 build was run, no provider state was deployed to an OCI source IP, and no powered-off-laptop private read was performed.
+- The official Codex browser extension was installed and enabled in the user's existing Brave profile, and the OCI console sign-in page was opened there. Authentication/MFA and all account-specific console work were deliberately left to the user; no cloud-account identifier, password, MFA value, cookie, private key or provider state was captured.
+- The next operator should resume at OCI console authentication, then follow this runbook from section 1. Provision only resources explicitly marked Always Free eligible, preserve the existing relay pairing and Students' Union state, and record Windows and OCI results separately in Issue #56 before merging PR #58.
+
 ## References checked 17 September 2026
 
 - Oracle Always Free resources: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
