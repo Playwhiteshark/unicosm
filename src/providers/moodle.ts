@@ -57,6 +57,7 @@ export class MoodleProvider {
       profileDirectory: config.browserProfile,
       channel: config.browserChannel,
       headless: config.browserHeadless,
+      idleTimeoutMs: config.browserIdleTimeoutMs,
     });
   }
 
@@ -127,7 +128,8 @@ export class MoodleProvider {
       "moodle_resources",
       {
         title: "List Moodle resources",
-        description: "List files and activity links for a course, grouped by section. Downloadable files are represented by opaque, short-lived file IDs rather than authenticated Moodle URLs.",
+        description:
+          "List files and activity links for a course, grouped by section. Downloadable files are represented by opaque, short-lived file IDs rather than authenticated Moodle URLs.",
         inputSchema: z.object({ courseId: z.number().int().positive() }),
         annotations: READ_ONLY,
       },
@@ -145,7 +147,8 @@ export class MoodleProvider {
       "moodle_fetch_resource",
       {
         title: "Fetch selected Moodle resource",
-        description: "Fetch one explicitly selected Moodle file using the opaque fileId returned by moodle_resources. The browser-session transport re-checks that the file is still visible before downloading it.",
+        description:
+          "Fetch one explicitly selected Moodle file using the opaque fileId returned by moodle_resources. The browser-session transport re-checks that the file is still visible before downloading it.",
         inputSchema: z.object({ fileId: z.string().min(1) }),
         annotations: READ_ONLY,
       },
@@ -153,7 +156,7 @@ export class MoodleProvider {
         if (this.child) return this.forwardChild("moodle_download_file", { fileId });
         if (!this.browser.profileExists) return this.notConfigured();
         try {
-          return await this.browser.fetchResource(fileId) as any;
+          return (await this.browser.fetchResource(fileId)) as any;
         } catch (error) {
           return childFailure("Moodle browser-session", error);
         }
@@ -164,7 +167,8 @@ export class MoodleProvider {
       "moodle_read_resource",
       {
         title: "Read selected Moodle document",
-        description: "Fetch one explicitly selected Moodle resource and extract model-friendly text/Markdown. Successful browser-session reads are stored in the disposable local document cache for later lexical search; no bulk course ingestion occurs.",
+        description:
+          "Fetch one explicitly selected Moodle resource and extract model-friendly text/Markdown. Successful browser-session reads are stored in the disposable local document cache for later lexical search; no bulk course ingestion occurs.",
         inputSchema: z.object({
           fileId: z.string().min(1),
           format: z.enum(["markdown", "text"]).default("markdown"),
@@ -220,10 +224,12 @@ export class MoodleProvider {
           ].join("\n");
 
           return {
-            content: [{
-              type: "text" as const,
-              text: `${metadata}\n\n${document.text}`,
-            }],
+            content: [
+              {
+                type: "text" as const,
+                text: `${metadata}\n\n${document.text}`,
+              },
+            ],
           };
         } catch (error) {
           return childFailure("Moodle document extraction", error);
@@ -233,10 +239,7 @@ export class MoodleProvider {
   }
 
   async close(): Promise<void> {
-    await Promise.all([
-      this.child?.close(),
-      this.browser.close(),
-    ]);
+    await Promise.all([this.child?.close(), this.browser.close()]);
   }
 
   private rememberCacheRefs(courseId: number, value: unknown): void {
@@ -256,9 +259,8 @@ export class MoodleProvider {
         const fileId = typeof resource.fileId === "string" ? resource.fileId : undefined;
         const moduleId = numberValue(resource.moduleId);
         if (!fileId || moduleId === undefined) continue;
-        const moduleName = typeof resource.moduleName === "string" && resource.moduleName
-          ? resource.moduleName
-          : "Moodle resource";
+        const moduleName =
+          typeof resource.moduleName === "string" && resource.moduleName ? resource.moduleName : "Moodle resource";
 
         this.cacheRefs.set(fileId, {
           courseId,
@@ -276,15 +278,17 @@ export class MoodleProvider {
   private notConfigured() {
     return {
       isError: true,
-      content: [{
-        type: "text" as const,
-        text: [
-          "Moodle is not authenticated locally.",
-          "Preferred UCL path: run `npm run auth:moodle-browser`, complete normal UCL/Microsoft SSO, then restart/retry the connector.",
-          "Alternative: set UCL_MOODLE_TOKEN only if UCL later provides a genuine Moodle Web Services/mobile token.",
-          "Do not use the RSS token shown on Moodle's token page.",
-        ].join("\n"),
-      }],
+      content: [
+        {
+          type: "text" as const,
+          text: [
+            "Moodle is not authenticated locally.",
+            "Preferred UCL path: run `npm run auth:moodle-browser`, complete normal UCL/Microsoft SSO, then restart/retry the connector.",
+            "Alternative: set UCL_MOODLE_TOKEN only if UCL later provides a genuine Moodle Web Services/mobile token.",
+            "Do not use the RSS token shown on Moodle's token page.",
+          ].join("\n"),
+        },
+      ],
     };
   }
 
@@ -302,7 +306,7 @@ export class MoodleProvider {
     if (!this.child) return this.notConfigured();
 
     try {
-      return await this.child.callTool(name, args) as any;
+      return (await this.child.callTool(name, args)) as any;
     } catch (error) {
       return childFailure("Moodle", error);
     }
@@ -311,10 +315,12 @@ export class MoodleProvider {
 
 function textResult(value: unknown) {
   return {
-    content: [{
-      type: "text" as const,
-      text: JSON.stringify(value, null, 2),
-    }],
+    content: [
+      {
+        type: "text" as const,
+        text: JSON.stringify(value, null, 2),
+      },
+    ],
   };
 }
 

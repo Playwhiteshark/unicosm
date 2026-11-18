@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm install
+      - run: npm ci
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=critical
       - run: npm run typecheck

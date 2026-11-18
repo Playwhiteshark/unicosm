@@ -76,6 +76,8 @@ The decisive production spike is therefore not only "does Chromium run?" but:
 5. document recovery if Oracle reclaims the VM
 ```
 
+As of 18 November 2026, repository/CI browser-image proof is complete and the production relay retains one non-Windows companion when the measured Windows process tree is stopped. That runtime authenticated Students' Union state but reported expired Moodle state. Its host identity and native OCI A1 provenance were not safely available from the relay, so this observation is not counted as OCI or laptop-off acceptance. Follow `OCI-HOSTED-SPIKE.md` and Issue #56 for the remaining live evidence.
+
 Oracle also warns that Always Free capacity can be unavailable in a home region (`out of host capacity`). That is another reason to keep the serverless fallback documented.
 
 ### Account/cost caveat

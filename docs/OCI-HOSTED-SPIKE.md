@@ -78,7 +78,7 @@ SSH into the Ubuntu VM, clone the private repository using the user's normal Git
 
 ```bash
 cd ~/UCL-Study-Connector
-git switch feat/oci-hosted-companion-spike
+git switch main
 git pull
 bash deploy/oci/bootstrap.sh
 ```
@@ -265,6 +265,10 @@ Moodle state accepted from OCI IP: **not yet proven**.
 Students' Union state accepted from OCI IP: **not yet proven**.
 
 ChatGPT private reads with Windows laptop off: **not yet proven**.
+
+Production-relay observation on 18 November 2026: after the measured Windows companion was fully stopped, one other companion continued serving `connector_status`. That remaining runtime returned authenticated `union_status` and a clean reauthentication-required Moodle failure. This preserves the Students' Union path but does **not** identify the runtime as OCI or satisfy the native A1/source-IP/laptop-off acceptance. Starting the Windows companion concurrently produced the expected invalid-session-count refusal, confirming the single-device cutover guard.
+
+The live acceptance remains blocked on identifying/administering the intended OCI host, refreshing Moodle state through explicit user-driven SSO, securely transferring only the provider-scoped state, and performing the powered-off-laptop checks. No provider credential or relay secret was copied into Git, CI, issue output, or measurement logs.
 
 Do not collapse those last three into "works in the cloud" until the live spike has actually passed.
 

@@ -25,9 +25,9 @@ Real UCL-account testing has established all of the following:
 - direct connector calls to `core_course_get_contents` fail on the tested UCL surface, so the connector uses `core_courseformat_get_state` for course structure;
 - real enrolled courses can be listed and structurally inspected through the public MCP surface;
 - one real Moodle `resource` activity has been explicitly selected, fetched as a valid PDF, and extracted to Markdown through `moodle_fetch_resource` and `moodle_read_resource`;
-- UCL may redirect a selected same-host Moodle resource activity to a different HTTPS document-serving host; that redirect is valid only after the user-selected Moodle activity is revalidated and opened through the authenticated headed browser.
+- UCL may redirect a selected same-host Moodle resource activity to a different HTTPS document-serving host; that redirect is valid only after the user-selected Moodle activity is revalidated and opened through the authenticated browser.
 
-Therefore the supported local browser transport defaults to **headed Edge**. Headless mode is retained only as an explicit compatibility/debug override.
+Those observations remain important compatibility evidence, but routine Windows assistant calls now default to **headless Edge** so they cannot create visible browser windows. Hosted Linux defaults to headed Chromium under Xvfb. The explicit authentication command remains visible and user-initiated.
 
 The following remain **unproven** until the hosted deployment spike is run:
 
@@ -104,7 +104,9 @@ Any implementation that stores the reusable state outside the laptop must:
 
 ## Runtime behavior
 
-Normal browser-backed Moodle operations restore the saved Moodle state into the configured headed browser and keep one browser/context alive for the lifetime of the current connector process where the deployment model permits it. The connector does not intentionally open a fresh interactive SSO browser for every tool call.
+Normal browser-backed Moodle operations restore the saved Moodle state lazily. They reuse one browser/context across nearby calls, then close browser resources after the configurable idle interval (120 seconds by default). Closing the browser does not remove the provider-scoped saved state, short-lived Moodle file IDs, or derived document cache.
+
+On Windows, routine calls are headless and never open interactive authentication UI. If the state is expired or is not accepted in that browser mode, the tool reports reauthentication required. Only an explicit `npm run auth:moodle-browser` action opens the visible UCL/Microsoft flow. On hosted Linux, headed Chromium runs inside Xvfb and has no visible laptop window.
 
 The working browser transport uses Moodle's authenticated AJAX service only for functions proven against UCL:
 
@@ -129,7 +131,7 @@ When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the con
 1. re-calls `core_courseformat_get_state` for the original course;
 2. verifies the selected module is still visible and still a `resource` activity;
 3. requires the current activity URL itself to be HTTPS on the configured Moodle host;
-4. opens that selected activity with the authenticated headed browser;
+4. opens that selected activity with the authenticated browser;
 5. if Moodle returns HTML, resolves only safe same-host `pluginfile.php` candidates from that selected page;
 6. allows the real browser navigation to follow Moodle's normal HTTPS redirect chain to the final non-HTML document response, including an off-host document-serving endpoint;
 7. only after that browser-authorized navigation, replays the final HTTPS file endpoint internally to obtain the raw bytes needed by MCP/document extraction;
@@ -193,13 +195,13 @@ Page-surface diagnostic:
 npm run diagnose:moodle-surface
 ```
 
-Optional local runtime override for explicit testing only:
+Optional local runtime override for deliberate compatibility testing:
 
 ```text
-UCL_MOODLE_BROWSER_HEADLESS=1
+UCL_MOODLE_BROWSER_HEADLESS=0
 ```
 
-The currently proven UCL default is headed mode.
+Windows defaults to headless; Linux defaults to headed under the host's display/Xvfb. Do not use a headed Windows override for routine assistant traffic.
 
 ## Optional token transport
 

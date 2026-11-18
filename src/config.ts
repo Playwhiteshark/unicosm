@@ -10,6 +10,7 @@ export interface MoodleConfig {
   browserProfile: string;
   browserChannel: string;
   browserHeadless: boolean;
+  browserIdleTimeoutMs: number;
 }
 
 export interface UnionConfig {
@@ -17,6 +18,7 @@ export interface UnionConfig {
   profileDirectory: string;
   channel: string;
   headless: boolean;
+  idleTimeoutMs: number;
 }
 
 export interface PrimoConfig {
@@ -40,6 +42,26 @@ function trimmed(name: string): string | undefined {
   return value ? value : undefined;
 }
 
+function browserIdleTimeoutMs(name: string): number {
+  const raw = trimmed(name) ?? trimmed("UCL_BROWSER_IDLE_TIMEOUT_MS") ?? "120000";
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`${name} and UCL_BROWSER_IDLE_TIMEOUT_MS must be non-negative integer milliseconds.`);
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`${name} and UCL_BROWSER_IDLE_TIMEOUT_MS must be safe integer milliseconds.`);
+  }
+  return value;
+}
+
+function optionalBoolean(name: string): boolean | undefined {
+  const raw = trimmed(name);
+  if (raw === undefined) return undefined;
+  if (raw === "1") return true;
+  if (raw === "0") return false;
+  throw new Error(`${name} must be 1 or 0 when set.`);
+}
+
 export function resolveMoodleEntrypoint(): string {
   const require = createRequire(import.meta.url);
   const packageJson = require.resolve("moodle-mcp/package.json");
@@ -49,17 +71,12 @@ export function resolveMoodleEntrypoint(): string {
 export function loadConfig(): AppConfig {
   const moodleSite = trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk";
   const moodleToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
-  const browserProfile = path.resolve(
-    trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile",
-  );
-  const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL")
-    ?? (process.platform === "win32" ? "msedge" : "chromium");
+  const browserProfile = path.resolve(trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile");
+  const browserChannel =
+    trimmed("UCL_MOODLE_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
   const unionSite = trimmed("UCL_UNION_URL") ?? "https://studentsunionucl.org";
-  const unionProfile = path.resolve(
-    trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile",
-  );
-  const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL")
-    ?? (process.platform === "win32" ? "msedge" : "chromium");
+  const unionProfile = path.resolve(trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile");
+  const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
 
   return {
     moodle: {
@@ -68,11 +85,11 @@ export function loadConfig(): AppConfig {
       entrypoint: resolveMoodleEntrypoint(),
       browserProfile,
       browserChannel,
-      // Real UCL verification showed that a restored MoodleSession works in
-      // headed Edge but not headless Edge. Headed is therefore the default.
-      // Hosted Linux runs headed bundled Chromium under Xvfb for the same reason.
-      // Set UCL_MOODLE_BROWSER_HEADLESS=1 only for explicit compatibility tests.
-      browserHeadless: trimmed("UCL_MOODLE_BROWSER_HEADLESS") === "1",
+      // Windows assistant calls must not create visible browser windows. The
+      // explicit auth command remains headed. Hosted Linux defaults to headed
+      // Chromium under Xvfb because that is the proven portable session path.
+      browserHeadless: optionalBoolean("UCL_MOODLE_BROWSER_HEADLESS") ?? process.platform === "win32",
+      browserIdleTimeoutMs: browserIdleTimeoutMs("UCL_MOODLE_BROWSER_IDLE_TIMEOUT_MS"),
     },
     union: {
       siteUrl: unionSite.replace(/\/+$/, ""),
@@ -81,7 +98,8 @@ export function loadConfig(): AppConfig {
       // The Union site is ordinary server-rendered Drupal. Use a headless
       // browser for authenticated read-only calls after the one-time headed
       // login probe. Override only if a compatibility issue is discovered.
-      headless: trimmed("UCL_UNION_BROWSER_HEADLESS") !== "0",
+      headless: optionalBoolean("UCL_UNION_BROWSER_HEADLESS") ?? true,
+      idleTimeoutMs: browserIdleTimeoutMs("UCL_UNION_BROWSER_IDLE_TIMEOUT_MS"),
     },
     primo: {
       enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",
@@ -99,7 +117,10 @@ export function loadConfig(): AppConfig {
         PRIMO_SCOPE_COMBINED: "MyInst_and_CI",
       },
     },
-    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://readinglists.ucl.ac.uk").replace(/\/+$/, ""),
+    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://readinglists.ucl.ac.uk").replace(
+      /\/+$/,
+      "",
+    ),
     discoveryBaseUrl: (trimmed("UCL_DISCOVERY_BASE_URL") ?? "https://discovery.ucl.ac.uk").replace(/\/+$/, ""),
     documentCacheDirectory: path.resolve(trimmed("UCL_DOCUMENT_CACHE_DIR") ?? ".local/document-cache"),
   };

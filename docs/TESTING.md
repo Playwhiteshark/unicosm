@@ -7,7 +7,7 @@ Testing must prove connector behavior without turning real credentials or copyri
 Every pull request runs:
 
 ```text
-npm install
+npm ci
 npm audit --omit=dev --audit-level=critical
 npm run typecheck
 npm test
@@ -25,6 +25,7 @@ Current synthetic/public tests cover:
 - document MIME/extension classification and provider-error propagation;
 - UCL Moodle course-format state normalization, including UCL's observed numeric-string IDs;
 - browser resource-response trust classification;
+- browser idle-close timing, active-call exclusion and close/reopen serialization;
 - Moodle-only browser cookie applicability helpers;
 - disposable document-cache persistence;
 - stable-source overwrite/invalidation behavior;
@@ -106,14 +107,25 @@ core_course_get_enrolled_courses_by_timeline_classification
  -> local section/module/resource mapping
 ```
 
-The working saved-session default is headed Edge. Headless mode is retained only as an explicit compatibility/debug override because the real restored UCL session did not authenticate headlessly.
+Routine Windows calls default to headless Edge to guarantee no visible browser. Earlier real testing remains evidence that one saved state was accepted only in headed Edge; hosted acceptance therefore uses headed Chromium under Xvfb.
+
+### Windows unattended-runtime verification (18 November 2026)
+
+- `npm ci`, typecheck, the 46-test baseline and build passed before the change.
+- After the change, typecheck and 50 deterministic tests passed.
+- `npm run verify:moodle-mcp` returned the expected authentication-expired failure through headless runtime without opening a new visible browser.
+- The project-owned launcher started a connected idle companion with three processes. Two samples measured 231.9/190.7 MiB and 194.1/150.6 MiB aggregate working-set/private memory respectively.
+- Launcher Stop left zero processes from the measured companion tree.
+- Starting a second Windows companion while another device was connected produced the relay's expected invalid-session-count refusal; after Windows Stop, the remaining companion served `connector_status` and authenticated `union_status`, while Moodle correctly reported reauthentication required.
+
+Do not label the remaining companion as OCI-proven from relay behavior alone. OCI host identity, native ARM64 build, provider state source-IP acceptance and laptop-off reads require the explicit #56 host acceptance.
 
 For selected files:
 
 ```text
 same-host Moodle resource activity
  -> fresh visibility revalidation
- -> normal authenticated headed-browser navigation
+ -> normal authenticated browser navigation
  -> browser-authorized HTTPS final document response
  -> internal final-file byte retrieval
  -> extraction

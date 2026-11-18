@@ -102,7 +102,7 @@ ReadingLists@UCL, Primo/Explore and UCL Discovery are implemented but their real
 
 The following are **not yet production-proven** and must remain described as deployment spikes until tested:
 
-- Linux/ARM64 Chromium parity with the current Windows headed-Edge Moodle path;
+- Linux/ARM64 headed Chromium under Xvfb with provider-state acceptance from the hosted IP;
 - reuse of locally-issued Moodle/Union storage-state cookies from a cloud IP;
 - long-term OCI Always Free availability without artificial keep-alive traffic;
 - secure hosted-state upload/revocation lifecycle.

@@ -82,7 +82,7 @@ The exact commit is intentional: do not replace it with an unpinned branch or `l
 
 - Upstream: Model Context Protocol TypeScript SDK
 - Packages: `@modelcontextprotocol/server`, `@modelcontextprotocol/client`
-- Major version: 2
+- Direct packages: `@modelcontextprotocol/server@^2.4.0`, `@modelcontextprotocol/client@^2.4.0`
 - Runtime use: parent server plus child-MCP stdio client.
 
 The v2 split packages are used for the parent even though some child MCPs still speak a 2025-era protocol revision; the current client/server SDK supports that compatibility path.

@@ -10,7 +10,7 @@ The connector remains read-only against authoritative academic/library systems. 
 
 Current components:
 
-- **UCL Moodle browser session — preferred/current path.** Normal UCL/Microsoft SSO in a dedicated headed Edge profile; no password replay. The connector restores Moodle-scoped auth state and uses UCL's proven browser-visible Moodle APIs.
+- **UCL Moodle browser session — preferred/current path.** Normal UCL/Microsoft SSO in a dedicated visible auth flow; no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb.
 - **Moodle Web Services token — optional compatibility path.** `moodle-mcp@0.2.0` remains available if UCL later exposes a genuine Web Services/mobile token. The RSS token visible in Moodle is not such a token.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
@@ -58,7 +58,7 @@ Requirements:
 
 ```powershell
 cd "$env:USERPROFILE\CODING STUFF\UCL-Study-Connector"
-npm install
+npm ci
 Copy-Item .env.example .env
 npm run check
 npm run build
@@ -93,7 +93,9 @@ Real-account recovery testing has also proven the inverse path: if the dedicated
 
 ## Moodle browser transport
 
-The working UCL default is **headed Edge**. Real testing showed the restored Moodle session works there but not in headless Edge, so `UCL_MOODLE_BROWSER_HEADLESS=1` is only an explicit compatibility/debug override.
+Routine Windows calls default to **headless Edge** so assistant queries never create a visible window. Earlier real-account testing showed that one saved state worked in headed Edge but not headless Edge; an expired/incompatible state therefore produces a clear reauthentication-required error without opening login UI. Hosted Linux defaults to headed Chromium inside Xvfb, which has no visible Windows desktop window.
+
+Moodle and Students' Union browsers launch lazily and close after 120 seconds without an active provider call. `UCL_BROWSER_IDLE_TIMEOUT_MS` changes the shared interval; provider-specific overrides are also available. Idle close does not delete saved authentication, Moodle file IDs, or document-cache state.
 
 Proven structure calls:
 
@@ -118,7 +120,7 @@ moodle_resources
 moodle_fetch_resource / moodle_read_resource
   -> fresh course-state revalidation
   -> selected same-host Moodle activity
-  -> normal authenticated headed-browser navigation
+  -> normal authenticated browser navigation
   -> browser-authorized HTTPS final document response
   -> internal selected final-file byte retrieval
   -> raw MCP resource or local extraction
@@ -241,6 +243,20 @@ npx @modelcontextprotocol/inspector npm run dev
 
 The process is an MCP stdio server. Operational messages use stderr; stdout is reserved for protocol traffic.
 
+## Windows companion controls
+
+Projects Index reads `.local-windows-tools.json` and launches `tools/windows-companion.ps1`. Its menu provides explicit Start, Stop and Status actions; there is no startup-scheduled companion. The launcher runs the compiled companion hidden, records only its PID/start time, and validates ownership before stopping the full child tree.
+
+Direct commands are also available:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Status
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Stop
+```
+
+Local mode is on-demand. For zero laptop usage, keep it stopped and use the single hosted companion after that host has passed the private-provider and laptop-off acceptance.
+
 ## Architecture
 
 ```text
@@ -249,7 +265,7 @@ MCP client / assistant
         v
 UCL Study Connector (MCP v2 policy/composition layer)
         |
-        +-- Moodle --+-- headed browser session -> proven Moodle AJAX/state calls
+        +-- Moodle --+-- saved browser session -> proven Moodle AJAX/state calls
         |            +-- token -> moodle-mcp@0.2.0 (optional)
         |            +-- explicit document -> officeparser -> disposable local cache
         |
