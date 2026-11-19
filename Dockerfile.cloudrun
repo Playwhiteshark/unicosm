@@ -44,7 +44,10 @@ RUN apt-get update \
     && npx playwright-core install --with-deps --no-shell chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     # Pre-resolve the pinned Primo MCP so cold starts do not download Python.
-    && (echo | timeout 120 xargs -a primo-args -d '\n' uvx >/dev/null 2>&1 || true) \
+    && mkdir -p /opt/uv \
+    && uv --version \
+    && (echo | timeout 180 xargs -a primo-args -d '\n' uvx; echo "primo pre-resolve exit $?") \
+    && test -d /opt/uv/cache \
     && chmod -R a+rX /opt/uv \
     && install -d -m 0700 /data /data/moodle-browser-profile /data/union-browser-profile /data/document-cache
 
