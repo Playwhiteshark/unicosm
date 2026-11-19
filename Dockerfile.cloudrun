@@ -11,7 +11,7 @@ RUN npm ci
 COPY src ./src
 RUN npm run build \
     && npm prune --omit=dev \
-    && sed -n 's/.*PRIMO_UPSTREAM_COMMIT = "\([0-9a-f]\{40\}\)".*/\1/p' src/config.ts > /app/primo-commit
+    && node -e 'import("./dist/config.js").then((m) => console.log(m.loadConfig().primo.args.join("\n")))' > /app/primo-args
 
 FROM node:20-bookworm-slim
 ENV NODE_ENV=production \
@@ -29,17 +29,22 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /usr/local/bin/
+# uv settings live in its system config file, not environment variables: the
+# MCP stdio child receives only a minimal default environment.
+RUN mkdir -p /etc/uv \
+    && echo 'cache-dir = "/opt/uv/cache"' > /etc/uv/uv.toml \
+    && echo 'python-install-dir = "/opt/uv/python"' >> /etc/uv/uv.toml
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/primo-commit ./primo-commit
+COPY --from=build /app/primo-args ./primo-args
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends xvfb xauth tini git ca-certificates fonts-liberation fonts-noto-color-emoji \
     && npx playwright-core install --with-deps --no-shell chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     # Pre-resolve the pinned Primo MCP so cold starts do not download Python.
-    && (echo | timeout 120 uvx --from "git+https://github.com/geheharidas/primo-mcp-server@$(cat primo-commit)" primo-mcp-server >/dev/null 2>&1 || true) \
+    && (echo | timeout 120 xargs -a primo-args -d '\n' uvx >/dev/null 2>&1 || true) \
     && chmod -R a+rX /opt/uv \
     && install -d -m 0700 /data /data/moodle-browser-profile /data/union-browser-profile /data/document-cache
 

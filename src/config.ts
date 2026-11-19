@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
+export const PRIMO_MCP_CONSTRAINT = "mcp>=1.2,<2";
 export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
 
 export interface MoodleConfig {
@@ -105,6 +106,10 @@ export function loadConfig(): AppConfig {
       enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",
       command: "uvx",
       args: [
+        // Upstream does not bound its `mcp` dependency; mcp 2.x removed
+        // FastMCP and breaks the pinned commit on any fresh resolve.
+        "--with",
+        PRIMO_MCP_CONSTRAINT,
         "--from",
         `git+https://github.com/geheharidas/primo-mcp-server@${PRIMO_UPSTREAM_COMMIT}`,
         "primo-mcp-server",
