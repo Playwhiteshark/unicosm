@@ -10,6 +10,17 @@ The current proven authentication flow is Windows/Edge. The production hosting t
 
 See [`HOSTING.md`](./HOSTING.md) for the hosting decision and deployment threat model.
 
+## Hosted sign-in (Cloud Run)
+
+For the always-on runtime, the user chose on 19 November 2026 to hold the **full sign-in profile in the cloud**, including Microsoft identity-provider cookies, so that expired UCL sessions can be renewed while the laptop is off. Renewal happens in two ways:
+
+- silent SSO in a real headed browser;
+- a short-lived private sign-in link where the user types their own password and MFA into the real pages.
+
+No password or MFA value is ever stored or replayed. See [`CLOUD-RUN.md`](./CLOUD-RUN.md).
+
+Evidence from 19 November 2026: re-running `npm run auth:moodle-browser` on the dedicated profile completed SSO with no interaction, using its retained Microsoft session. Plain HTTPS requests that carry the resulting `MoodleSession` cookie are blocked by UCL's Cloudflare managed challenge, so hosted Moodle access requires a real headed browser.
+
 ## Proven real-account behavior
 
 Real UCL-account testing has established all of the following:

@@ -40,3 +40,19 @@ jobs:
           -e DEBUG=pw:browser
           ucl-study-connector:hosted-ci
           xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
+
+  cloud-run-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Cloud Run runtime image
+        run: docker build -f Dockerfile.cloudrun -t ucl-study-connector:cloudrun-ci .
+      - name: Report compressed image size (Artifact Registry free tier is 0.5 GB)
+        run: echo "compressed bytes $(docker save ucl-study-connector:cloudrun-ci | gzip -1 | wc -c)"
+      - name: Runtime smoke under Xvfb without host IPC, as on Cloud Run
+        timeout-minutes: 5
+        run: >-
+          timeout --kill-after=5s 240s docker run --rm --shm-size=64m
+          -e UCL_SMOKE_LIBRARY=1
+          ucl-study-connector:cloudrun-ci
+          xvfb-run -a -s "-screen 0 1280x900x24" node dist/hosted/runtime-smoke.js

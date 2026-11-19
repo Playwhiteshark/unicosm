@@ -18,6 +18,10 @@ ChatGPT
 
 The deployment question is where the paired connector runtime lives and how its credential-equivalent browser state and document cache persist.
 
+## Current decision (19 November 2026)
+
+Oracle Cloud account creation proved impractical, so the production target is now **Google Cloud Run (scale-to-zero) with headed Chromium**. The design is in [`CLOUD-RUN.md`](./CLOUD-RUN.md). A browser-free Cloudflare-only runtime was tested and rejected: UCL Moodle returns a Cloudflare managed challenge (`403`, `cf-mitigated: challenge`) to non-browser clients even with a valid session cookie. Hugging Face Spaces now requires a paid plan for Docker Spaces. The OCI sections below are kept as background.
+
 ## Research conclusion
 
 There is **no managed free container host we found that simultaneously gives us all three of these without qualification**:

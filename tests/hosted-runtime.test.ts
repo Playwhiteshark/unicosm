@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { forwardToCloudRuntime, cloudRuntimeConfigured } from "../relay-worker/src/cloud-runtime.js";
+import { providerCookieHosts, signinHostAllowed } from "../src/hosted/browser-auth.js";
+import { parseSigninInput } from "../src/hosted/remote-signin.js";
+import { authProviderForError, bearerMatches, hostedErrorText } from "../src/hosted/runtime-server.js";
+import { mintSigninToken, signinKey, signinLink, verifySigninToken } from "../src/hosted/signin-token.js";
+import { mergeHostedState, parseHostedState, replaceHostCookies, type StoredCookie } from "../src/hosted/state-store.js";
+
+const cookie = (name: string, domain: string, value = "v", expires = -1): StoredCookie => ({
+  name, value, domain, path: "/", expires, httpOnly: true, secure: true, sameSite: "Lax",
+});
+
+test("sign-in tokens verify, expire and reject tampering or other keys", () => {
+  const key = signinKey("x".repeat(40));
+  const token = mintSigninToken(key, "moodle", 1_000, 60_000);
+  assert.equal(verifySigninToken(key, token, 2_000)?.provider, "moodle");
+  assert.equal(verifySigninToken(key, token, 61_001), null);
+  assert.equal(verifySigninToken(signinKey("y".repeat(40)), token, 2_000), null);
+  const [payload, signature] = token.split(".");
+  const forged = Buffer.from(JSON.stringify({ p: "union", e: 99_999_999, n: "a" })).toString("base64url");
+  assert.equal(verifySigninToken(key, `${forged}.${signature}`, 2_000), null);
+  assert.equal(verifySigninToken(key, `${payload}`, 2_000), null);
+});
+
+test("sign-in link keeps the token in the fragment, never the query", () => {
+  const link = new URL(signinLink("https://relay.example", "abc.def"));
+  assert.equal(link.pathname, "/signin");
+  assert.equal(link.search, "");
+  assert.equal(link.hash, "#t=abc.def");
+});
+
+test("hosted state merge drops expired cookies and keeps the newest value", () => {
+  const merged = mergeHostedState(
+    { cookies: [cookie("A", ".ucl.ac.uk", "old"), cookie("Gone", "x.org", "v", 10)], origins: [] },
+    { cookies: [cookie("A", "ucl.ac.uk", "new")], origins: [] },
+    100,
+  );
+  assert.deepEqual(merged.cookies.map((c) => `${c.name}=${c.value}`), ["A=new"]);
+});
+
+test("provider refresh replaces only that provider's cookies and keeps shared SSO cookies", () => {
+  const sites = { moodle: "https://moodle.ucl.ac.uk", union: "https://studentsunionucl.org" };
+  const base = {
+    cookies: [
+      cookie("MoodleSessionmipmdl", "moodle.ucl.ac.uk", "stale"),
+      cookie("MoodleOld", "moodle.ucl.ac.uk"),
+      cookie("SSESS1", ".studentsunionucl.org", "union"),
+      cookie("ESTSAUTHPERSISTENT", ".login.microsoftonline.com", "old-sso"),
+    ],
+    origins: [],
+  };
+  const fresh = {
+    cookies: [
+      cookie("MoodleSessionmipmdl", "moodle.ucl.ac.uk", "fresh"),
+      cookie("ESTSAUTHPERSISTENT", ".login.microsoftonline.com", "new-sso"),
+    ],
+    origins: [],
+  };
+  const next = replaceHostCookies(base, fresh, providerCookieHosts("moodle", sites));
+  const values = Object.fromEntries(next.cookies.map((c) => [c.name, c.value]));
+  assert.equal(values.MoodleSessionmipmdl, "fresh");
+  assert.equal(values.MoodleOld, undefined);
+  assert.equal(values.SSESS1, "union");
+  assert.equal(values.ESTSAUTHPERSISTENT, "new-sso");
+});
+
+test("hosted state parser rejects malformed input", () => {
+  assert.throws(() => parseHostedState("{}"));
+  assert.throws(() => parseHostedState(JSON.stringify({ cookies: [{ name: 1 }], origins: [] })));
+  assert.equal(parseHostedState(JSON.stringify({ cookies: [], origins: [] })).cookies.length, 0);
+});
+
+test("auth-required errors map to the right provider and drop laptop-only advice", () => {
+  const moodle = "UCL Moodle browser session is not authenticated. Run `npm run auth:moodle-browser` locally, complete UCL SSO, then retry.";
+  assert.equal(authProviderForError("moodle_courses", moodle), "moodle");
+  assert.equal(authProviderForError("union_status", moodle), null);
+  assert.equal(
+    authProviderForError("union_status", "Students' Union browser session is no longer authenticated. Run `npm run auth:union-browser` locally and sign in again."),
+    "union",
+  );
+  assert.equal(authProviderForError("moodle_courses", "Unknown or expired fileId."), null);
+  assert.equal(hostedErrorText(moodle), "UCL Moodle browser session is not authenticated.");
+});
+
+test("bearer comparison is exact", () => {
+  assert.equal(bearerMatches("Bearer secret-value", "secret-value"), true);
+  assert.equal(bearerMatches("Bearer secret-valuE", "secret-value"), false);
+  assert.equal(bearerMatches("secret-value", "secret-value"), false);
+  assert.equal(bearerMatches(undefined, "secret-value"), false);
+});
+
+test("sign-in browser only loads UCL, Union and Microsoft sign-in hosts", () => {
+  assert.equal(signinHostAllowed("https://moodle.ucl.ac.uk/my/"), true);
+  assert.equal(signinHostAllowed("https://login.microsoftonline.com/common/oauth2"), true);
+  assert.equal(signinHostAllowed("https://aadcdn.msftauth.net/x.js"), true);
+  assert.equal(signinHostAllowed("https://studentsunionucl.org/user/login"), true);
+  assert.equal(signinHostAllowed("https://evil.example/ucl.ac.uk"), false);
+  assert.equal(signinHostAllowed("https://ucl.ac.uk.evil.example/"), false);
+  assert.equal(signinHostAllowed("http://moodle.ucl.ac.uk/"), false);
+});
+
+test("sign-in input parser accepts only bounded, known actions", () => {
+  assert.deepEqual(parseSigninInput({ type: "click", x: 10, y: 20 }), { type: "click", x: 10, y: 20 });
+  assert.equal(parseSigninInput({ type: "click", x: -1, y: 20 }), null);
+  assert.equal(parseSigninInput({ type: "click", x: 5000, y: 20 }), null);
+  assert.equal(parseSigninInput({ type: "key", key: "Enter" })?.type, "key");
+  assert.equal(parseSigninInput({ type: "key", key: "Control+A" }), null);
+  assert.equal(parseSigninInput({ type: "text", text: "x".repeat(513) }), null);
+  assert.equal(parseSigninInput({ type: "navigate", url: "https://evil.example" }), null);
+});
+
+test("relay forwards to the cloud runtime and maps failures", async () => {
+  const env = { RUNTIME_URL: "https://runtime.example", RUNTIME_TOKEN: "t".repeat(40) };
+  assert.equal(cloudRuntimeConfigured(env), true);
+  assert.equal(cloudRuntimeConfigured({ RUNTIME_URL: "http://runtime.example", RUNTIME_TOKEN: "t".repeat(40) }), false);
+  assert.equal(cloudRuntimeConfigured({}), false);
+
+  const call = { type: "tool_call" as const, requestId: "r".repeat(20), tool: "moodle_courses", arguments: {}, deadlineMs: 1_000 };
+  let seen: { url: string; auth: string | null; body: string } | undefined;
+  const ok = await forwardToCloudRuntime(env, call, (async (url: string, init: RequestInit) => {
+    seen = { url, auth: new Headers(init.headers).get("Authorization"), body: String(init.body) };
+    return Response.json({ ok: true, content: "courses" });
+  }) as typeof fetch);
+  assert.deepEqual(ok, { type: "tool_result", requestId: call.requestId, ok: true, content: "courses" });
+  assert.equal(seen?.url, "https://runtime.example/call");
+  assert.equal(seen?.auth, `Bearer ${env.RUNTIME_TOKEN}`);
+  assert.deepEqual(JSON.parse(seen?.body ?? "{}"), { tool: "moodle_courses", arguments: {} });
+
+  const failed = await forwardToCloudRuntime(env, call, (async () => Response.json({ ok: false, error: "sign in" })) as typeof fetch);
+  assert.equal(failed.ok, false);
+  const unreachable = await forwardToCloudRuntime(env, call, (async () => { throw new TypeError("network"); }) as typeof fetch);
+  assert.equal(unreachable.ok, false);
+});

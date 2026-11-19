@@ -18,6 +18,10 @@ Current components:
 - **ReadingLists@UCL.** Thin adapter over public Talis list-linking/export interfaces.
 - **UCL Discovery.** Public known-record/open-file adapter.
 
+## Always-on hosting
+
+The laptop-independent runtime targets **Google Cloud Run** (scale-to-zero, $0 within the free tier). It includes cloud-held sign-in state with silent SSO refresh, plus a private phone-friendly sign-in link for when UCL asks for a password or MFA again. See [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md).
+
 ## MCP tools
 
 ```text
@@ -311,6 +315,7 @@ Preferred local checkout:
 - [`docs/SPEC.md`](docs/SPEC.md) — product scope and acceptance criteria.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — boundaries and data flow.
 - [`docs/AUTH.md`](docs/AUTH.md) — Moodle authentication decision record.
+- [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md) — always-on Cloud Run runtime, hosted sign-in and cutover.
 - [`docs/CACHE.md`](docs/CACHE.md) — local extracted-document cache/retrieval lifecycle.
 - [`SECURITY.md`](SECURITY.md) — security/privacy/content handling.
 - [`docs/TESTING.md`](docs/TESTING.md) — verification strategy.

@@ -4,6 +4,7 @@ import {
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 
+import { proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
 import { publicPageResponse } from "./public-pages.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
@@ -12,7 +13,7 @@ export type RelayAuthProps = {
   accountId: string;
 };
 
-type OAuthEnv = Env & {
+type OAuthEnv = Env & CloudRuntimeEnv & {
   OAUTH_PROVIDER: OAuthHelpers;
   OPENAI_APPS_CHALLENGE?: string;
 };
@@ -32,6 +33,14 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
 
     if (url.pathname === "/device") {
       return handleDevice(request, env);
+    }
+
+    if (url.pathname === "/signin" && request.method === "GET") {
+      return signinPage();
+    }
+
+    if (url.pathname === "/signin/ws") {
+      return proxySigninSocket(request, env);
     }
 
     if (url.pathname !== "/authorize") {

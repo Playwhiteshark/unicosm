@@ -1,0 +1,7 @@
+# Cloud Build recipe for the Cloud Run runtime image (see docs/CLOUD-RUN.md).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.cloudrun", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"
+timeout: 1800s
