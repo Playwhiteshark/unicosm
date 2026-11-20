@@ -2,6 +2,7 @@ import type { DeviceToolCall, DeviceToolResult } from "./device-session.js";
 
 export const REVIEWER_ACCOUNT_ID = "reviewer_demo";
 export const DEMO_COURSE_ID = 900001;
+export const DEMO_RECORDING_ID = "00000000-0000-4000-8000-000000900001";
 export const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
 export const DEMO_READING_LIST_URL = "https://demo.invalid/reading-lists/DEMO1001";
 export const DEMO_LIBRARY_RECORD_ID = "demo-primo-001";
@@ -145,6 +146,26 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       const eprintId = text(args, "eprintId");
       if (eprintId !== DEMO_DISCOVERY_ID) return fail(call, `Synthetic demo Discovery record ${eprintId} was not found.`);
       return ok(call, { eprintId, title: "Learning Safe Manipulation from Vision (synthetic demo record)", creators: ["D. Demonstrator", "E. Example"], year: "2026", type: "article", abstract: "A synthetic reviewer fixture about vision-based manipulation with uncertainty estimates and conservative fallback behavior.", source: "synthetic reviewer fixture" });
+    }
+    case "moodle_recordings": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, { courseId, recordingCount: 1, recordings: [
+        { recordingId: DEMO_RECORDING_ID, title: "Week 1 lecture — Feedback control (synthetic demo)", recordedAt: "2026-10-05T09:00:00.000Z", durationMinutes: 50, hasCaptions: true },
+      ] });
+    }
+    case "moodle_recording_transcript": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID || text(args, "recordingId") !== DEMO_RECORDING_ID) {
+        return fail(call, "Synthetic demo recording was not found.");
+      }
+      return ok(call, {
+        courseId,
+        recording: { recordingId: DEMO_RECORDING_ID, title: "Week 1 lecture — Feedback control (synthetic demo)", hasCaptions: true },
+        truncated: false,
+        transcript: "[00:00:05] Speaker 1: Today we look at feedback control: measure the output, compare it with the target, and correct the input.",
+        note: "Synthetic reviewer fixture.",
+      });
     }
     default:
       return fail(call, "Tool is not available in reviewer demo mode.");

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 
@@ -138,6 +140,62 @@ export class MoodleProvider {
         return this.runBrowser("Moodle resources", async () => {
           const value = await this.browser.resources(courseId);
           this.rememberCacheRefs(courseId, value);
+          return value;
+        });
+      },
+    );
+
+    server.registerTool(
+      "moodle_recordings",
+      {
+        title: "List Moodle lecture recordings",
+        description:
+          "List the Panopto lecture recordings for one enrolled course (title, date, duration). Use moodle_recording_transcript to read what was said in one.",
+        inputSchema: z.object({ courseId: z.number().int().positive() }),
+        annotations: READ_ONLY,
+      },
+      async ({ courseId }) => {
+        if (this.child) return this.notConfigured();
+        return this.runBrowser("Moodle recordings", () => this.browser.recordings(courseId));
+      },
+    );
+
+    server.registerTool(
+      "moodle_recording_transcript",
+      {
+        title: "Read a lecture recording transcript",
+        description:
+          "Read the timestamped captions (automatic transcript) of one Panopto lecture recording returned by moodle_recordings. Successful reads are stored in the disposable local document cache so document_search can find them later.",
+        inputSchema: z.object({
+          courseId: z.number().int().positive(),
+          recordingId: z.string().min(36).max(36),
+          maxChars: z.number().int().min(1_000).max(400_000).default(150_000),
+        }),
+        annotations: CACHE_WRITING_READ,
+      },
+      async ({ courseId, recordingId, maxChars }) => {
+        if (this.child) return this.notConfigured();
+        return this.runBrowser("Moodle recording transcript", async () => {
+          const value = await this.browser.recordingTranscript(courseId, recordingId, maxChars);
+          if (this.documentCache && typeof value.transcript === "string" && value.transcript) {
+            try {
+              await this.documentCache.put({
+                provenance: {
+                  provider: "moodle",
+                  sourceKey: `moodle:course:${courseId}:recording:${value.recording.recordingId}`,
+                  title: `Transcript: ${value.recording.title}`,
+                  mimeType: "text/plain",
+                  courseId,
+                },
+                format: "text",
+                text: value.transcript,
+                truncated: value.truncated,
+                contentHash: createHash("sha256").update(value.transcript).digest("hex"),
+              });
+            } catch {
+              // The cache is disposable; a failed write must not fail the read.
+            }
+          }
           return value;
         });
       },

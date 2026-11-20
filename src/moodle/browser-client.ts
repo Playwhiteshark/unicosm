@@ -5,6 +5,14 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 import { browserStorageStatePath } from "./browser-state.js";
+import {
+  isPanoptoHost,
+  isPanoptoId,
+  srtToTranscript,
+  summarizeSessions,
+  type PanoptoSessionRow,
+  type RecordingSummary,
+} from "./panopto.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 
 export interface BrowserMoodleConfig {
@@ -312,6 +320,52 @@ export class BrowserMoodleClient {
         }),
         fileIdTtlMinutes: FILE_ID_TTL_MS / 60_000,
         note: "Resource file IDs represent visible Moodle resource activities and resolve to the current underlying file only when explicitly fetched.",
+      };
+    });
+  }
+
+  /** List the Panopto lecture recordings embedded in a course's Moodle page. */
+  async recordings(courseId: number) {
+    return this.lifecycle.run(async () => {
+      const listing = await this.panoptoListing(courseId);
+      return {
+        courseId,
+        recordingCount: listing.recordings.length,
+        recordings: listing.recordings,
+        note: "Use moodle_recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
+      };
+    });
+  }
+
+  /** Fetch one recording's captions as timestamped text. The recording must belong to this course's Panopto folder. */
+  async recordingTranscript(courseId: number, recordingId: string, maxChars: number) {
+    return this.lifecycle.run(async () => {
+      if (!isPanoptoId(recordingId)) throw new Error("recordingId must be a recording ID returned by moodle_recordings.");
+      const listing = await this.panoptoListing(courseId);
+      const recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
+      if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call moodle_recordings again.");
+      // Panopto's HasCaptions flag is false for recordings that do have
+      // automatic transcripts, so always ask for the captions.
+      const srt = await listing.frame.evaluate(async (deliveryId) => {
+        const response = await fetch(`/Panopto/Pages/Transcription/GenerateSRT.ashx?id=${encodeURIComponent(deliveryId)}`, {
+          credentials: "same-origin",
+        });
+        if (!response.ok) throw new Error(`Panopto captions request failed with HTTP ${response.status}.`);
+        return response.text();
+      }, recording.recordingId);
+
+      const { text, cueCount } = srtToTranscript(srt);
+      if (!text) {
+        return { courseId, recording, transcript: "", truncated: false, note: "Panopto returned no caption text for this recording." };
+      }
+      const truncated = text.length > maxChars;
+      return {
+        courseId,
+        recording,
+        cueCount,
+        truncated,
+        transcript: truncated ? `${text.slice(0, maxChars)}\n[truncated]` : text,
+        note: "Automatic Panopto captions; speaker labels and wording may be inaccurate.",
       };
     });
   }
@@ -629,6 +683,66 @@ export class BrowserMoodleClient {
       throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
     }
     return module;
+  }
+
+  /**
+   * Open the course section holding the Panopto embed. Its LTI launch signs the
+   * browser in to Panopto with the Moodle session; the session list then comes
+   * from the embed frame's own Panopto origin.
+   */
+  private async panoptoListing(courseId: number): Promise<{
+    recordings: RecordingSummary[];
+    frame: import("playwright-core").Frame;
+  }> {
+    const state = await this.courseState(courseId);
+    const embed = state.cm.find((module) =>
+      (module.module ?? module.modname) === "panoptocourseembed" && module.uservisible !== false);
+    if (!embed || typeof embed.sectionid !== "number") {
+      throw new Error("This Moodle course has no visible Panopto lecture recordings.");
+    }
+
+    const { page } = await this.ensureAuthenticated();
+    const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
+    sectionUrl.searchParams.set("id", String(embed.sectionid));
+    await page.goto(sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitForBrowserCheck(page);
+
+    const frame = await waitForFrame(page, (candidate) => {
+      try {
+        const url = new URL(candidate.url());
+        return url.protocol === "https:" && isPanoptoHost(url.hostname) && /\/Panopto\/Pages\/Sessions\/List\.aspx$/i.test(url.pathname);
+      } catch {
+        return false;
+      }
+    }, 45_000);
+    if (!frame) throw new Error("The Panopto recordings list did not load from Moodle. Try again shortly.");
+
+    const rows = await frame.evaluate(async () => {
+      const match = decodeURIComponent(location.hash + location.search).match(/folderID="?([0-9a-f-]{36})/i);
+      if (!match) throw new Error("Panopto embed did not identify the course folder.");
+      const collected: unknown[] = [];
+      for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+        const response = await fetch("/Panopto/Services/Data.svc/GetSessions", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ queryParameters: {
+            query: null, sortColumn: 1, sortAscending: false, maxResults: 100, page: pageIndex,
+            startDate: null, endDate: null, folderID: match[1], bookmarked: false, getFolderData: true,
+            isSharedWithMe: false, isSubscriptionsPage: false, includeArchived: true,
+            includeArchivedStateCount: true, sessionListOnlyArchived: false, includePlaylists: true,
+          } }),
+        });
+        if (!response.ok) throw new Error(`Panopto session list failed with HTTP ${response.status}.`);
+        const body = await response.json() as { d?: { Results?: unknown[]; TotalNumber?: number } };
+        const results = body.d?.Results ?? [];
+        collected.push(...results);
+        if (results.length < 100 || collected.length >= (body.d?.TotalNumber ?? 0)) break;
+      }
+      return collected;
+    });
+
+    return { recordings: summarizeSessions(rows as PanoptoSessionRow[]), frame };
   }
 
   /** List the files a folder activity page links to (same-host mod_folder pluginfile URLs only). */
@@ -974,6 +1088,23 @@ async function downloadedFileResponse(download: import("playwright-core").Downlo
     // Do not leave a copy of the user's course file in Playwright's temp area.
     await download.delete().catch(() => undefined);
   }
+}
+
+async function waitForFrame(
+  page: Page,
+  predicate: (frame: import("playwright-core").Frame) => boolean,
+  timeoutMs: number,
+): Promise<import("playwright-core").Frame | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = page.frames().find(predicate);
+    if (found) {
+      await found.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined);
+      return found;
+    }
+    await page.waitForTimeout(500);
+  }
+  return undefined;
 }
 
 /** True for Cloudflare's interstitial browser-check page ("Just a moment..."). */
