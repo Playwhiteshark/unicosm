@@ -392,6 +392,19 @@ export class BrowserMoodleClient {
   }
 
   private async ajax<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
+    try {
+      return await this.ajaxOnce<T>(methodname, args);
+    } catch (error) {
+      // UCL Moodle sits behind Cloudflare; an AJAX call can occasionally get an
+      // HTML interstitial instead of JSON. ensureAuthenticated() reloads the
+      // dashboard (clearing the check) before the single retry.
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/MOODLE_AJAX_NOT_JSON/.test(message)) throw error;
+      return await this.ajaxOnce<T>(methodname, args);
+    }
+  }
+
+  private async ajaxOnce<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
     const { page } = await this.ensureAuthenticated();
     const expectedHost = new URL(this.config.siteUrl).hostname;
 
@@ -416,7 +429,14 @@ export class BrowserMoodleClient {
           body: JSON.stringify([{ index: 0, methodname, args }]),
         });
 
-        const payload = (await response.json()) as Array<{
+        const rawText = await response.text();
+        let parsedPayload: unknown;
+        try {
+          parsedPayload = JSON.parse(rawText);
+        } catch {
+          throw new Error(`MOODLE_AJAX_NOT_JSON: Moodle AJAX returned a non-JSON page (HTTP ${response.status}).`);
+        }
+        const payload = parsedPayload as Array<{
           error?: boolean;
           data?: unknown;
           exception?: { message?: string; errorcode?: string };
