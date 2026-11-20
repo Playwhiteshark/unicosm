@@ -94,3 +94,11 @@ function findHeaderEnd(raw: Uint8Array): number {
   }
   return -1;
 }
+
+test("the Pi shutdown token header is forwarded to the Pi", async () => {
+  const { buildPiHttpRequest } = await import("../src/hosted/pi-shortcut-http.js");
+  const text = new TextDecoder().decode(buildPiHttpRequest({ method: "POST", pathAndQuery: "/shutdown", shutdownToken: "abc" }));
+  assert.match(text, /
+X-Shutdown-Token: abc
+/);
+});

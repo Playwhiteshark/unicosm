@@ -7,6 +7,8 @@ export type PiHttpRequestInput = {
   method: "GET" | "POST";
   pathAndQuery: string;
   authorization?: string;
+  /** The Pi shutdown server reads its token from this header. */
+  shutdownToken?: string;
   contentType?: string;
   body?: Uint8Array;
 };
@@ -26,6 +28,7 @@ export function buildPiHttpRequest(input: PiHttpRequestInput): Uint8Array {
     throw new Error("Pi shortcut path is not allowed.");
   }
   assertHeaderValue(input.authorization, "Authorization");
+  assertHeaderValue(input.shutdownToken, "X-Shutdown-Token");
   assertHeaderValue(input.contentType, "Content-Type");
 
   const body = input.body ?? new Uint8Array();
@@ -37,6 +40,7 @@ export function buildPiHttpRequest(input: PiHttpRequestInput): Uint8Array {
     "Connection: close",
   ];
   if (input.authorization) lines.push(`Authorization: ${input.authorization}`);
+  if (input.shutdownToken) lines.push(`X-Shutdown-Token: ${input.shutdownToken}`);
   if (input.contentType) lines.push(`Content-Type: ${input.contentType}`);
   if (body.byteLength > 0 || input.method === "POST") lines.push(`Content-Length: ${body.byteLength}`);
   const head = UTF8_ENCODER.encode(`${lines.join("\r\n")}\r\n\r\n`);
