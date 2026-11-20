@@ -36,7 +36,7 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_ERROR_CHARS = 900;
 const REFRESH_COOLDOWN_MS = 2 * 60_000;
 
-const MOODLE_AUTH_ERROR = /moodle browser session is not (authenticated|usable)|no ucl moodle browser authentication state|session may have expired/i;
+const MOODLE_AUTH_ERROR = /moodle is not authenticated locally|moodle browser session is not (authenticated|usable)|no ucl moodle browser authentication state|session may have expired/i;
 const UNION_AUTH_ERROR = /students' union ucl is not authenticated|students' union browser session (is no longer authenticated|left the union host|could not confirm)/i;
 
 export function authProviderForError(tool: string, message: string): SigninProvider | null {
