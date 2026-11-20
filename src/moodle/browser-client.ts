@@ -901,6 +901,10 @@ export class BrowserMoodleClient {
         });
         return { id: Number(node.getAttribute("data-id") ?? node.getAttribute("data-sectionid") ?? ""), title, items };
       }, number);
+      if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+        // A check page is not "the end of the course": never cache a partial read.
+        throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
+      }
       let parsed = await readSection();
       if (parsed && parsed.items.length === 0 && number > 0) {
         // A section can read empty while the page is still rendering; look once more.
