@@ -262,11 +262,15 @@ export class MoodleProvider {
         const moduleName =
           typeof resource.moduleName === "string" && resource.moduleName ? resource.moduleName : "Moodle resource";
 
+        const folderFilePath = typeof resource.folderFilePath === "string" ? resource.folderFilePath : undefined;
         this.cacheRefs.set(fileId, {
           courseId,
           moduleId,
           moduleName,
-          sourceKey: `moodle:course:${courseId}:module:${moduleId}`,
+          // Files in one folder share a module ID; the in-folder path keeps them distinct.
+          sourceKey: folderFilePath
+            ? `moodle:course:${courseId}:module:${moduleId}:file:${folderFilePath}`
+            : `moodle:course:${courseId}:module:${moduleId}`,
           ...(sectionId !== undefined ? { sectionId } : {}),
           ...(sectionNumber !== undefined ? { sectionNumber } : {}),
           ...(sectionName ? { sectionName } : {}),

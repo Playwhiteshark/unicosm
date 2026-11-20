@@ -157,3 +157,16 @@ test("forced-download Moodle files get a MIME type from their filename", async (
   assert.equal(mimeForDownloadName("notes.pdf"), "application/pdf");
   assert.equal(mimeForDownloadName("mystery.bin"), "application/octet-stream");
 });
+
+test("Moodle folder pages yield only same-host mod_folder files, de-duplicated", async () => {
+  const { folderFilesFromLinks } = await import("../src/moodle/browser-client.js");
+  const files = folderFilesFromLinks([
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/Test%202%20Problems.pdf?forcedownload=1", text: "Test 2 Problems.pdf" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/Test%202%20Problems.pdf", text: "" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/sol/Solutions.pdf?token=abc", text: "Solutions.pdf" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/1/theme_boost/logo/x/logo.png", text: "" },
+    { href: "https://evil.example/pluginfile.php/9/mod_folder/content/0/x.pdf", text: "x.pdf" },
+  ], "moodle.ucl.ac.uk");
+  assert.deepEqual(files.map((file) => file.path), ["Test 2 Problems.pdf", "sol/Solutions.pdf"]);
+  assert.equal(files[1]?.url.includes("token="), false);
+});

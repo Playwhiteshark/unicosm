@@ -21,7 +21,12 @@ interface FileRef {
   moduleName: string;
   moduleUrl: string;
   expiresAt: number;
+  /** Set for a file inside a Moodle folder activity: its same-host pluginfile URL. */
+  folderFileUrl?: string;
 }
+
+const MAX_FOLDERS_PER_COURSE = 20;
+const MAX_FILES_PER_FOLDER = 100;
 
 interface CourseModule {
   id?: number | undefined;
@@ -211,6 +216,22 @@ export class BrowserMoodleClient {
         if (typeof module.id === "number") modulesById.set(module.id, module);
       }
 
+      // Folder activities (e.g. "Past Tests") hold files that the course state
+      // does not list; open each visible folder page and list its files.
+      const folderFiles = new Map<number, Array<{ name: string; path: string; url: string }>>();
+      let folderCount = 0;
+      for (const module of state.cm) {
+        const type = module.module ?? module.modname;
+        const url = safeSameSiteUrl(module.url, this.config.siteUrl);
+        if (type !== "folder" || typeof module.id !== "number" || !url || module.uservisible === false) continue;
+        if (++folderCount > MAX_FOLDERS_PER_COURSE) break;
+        try {
+          folderFiles.set(module.id, await this.folderFileLinks(url));
+        } catch {
+          folderFiles.set(module.id, []);
+        }
+      }
+
       return {
         courseId,
         sections: state.section.map((section) => {
@@ -230,6 +251,33 @@ export class BrowserMoodleClient {
                 type: moduleType,
                 url: moduleUrl,
               });
+            }
+
+            if (moduleType === "folder" && moduleUrl) {
+              const folderName = module.name ?? "Moodle folder";
+              for (const file of folderFiles.get(module.id) ?? []) {
+                const fileId = randomUUID();
+                const label = `${folderName} / ${file.name}`;
+                this.fileRefs.set(fileId, {
+                  courseId,
+                  moduleId: module.id,
+                  moduleName: label,
+                  moduleUrl,
+                  expiresAt: Date.now() + FILE_ID_TTL_MS,
+                  folderFileUrl: file.url,
+                });
+                resources.push({
+                  fileId,
+                  moduleId: module.id,
+                  moduleName: label,
+                  moduleType: "folder-file",
+                  displayName: label,
+                  folderName,
+                  folderFilePath: file.path,
+                  resolvesOnFetch: true,
+                });
+              }
+              continue;
             }
 
             if (moduleType !== "resource" || !moduleUrl) continue;
@@ -280,7 +328,9 @@ export class BrowserMoodleClient {
       const moduleUrl = safeSameSiteUrl(current.url, this.config.siteUrl);
       if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
 
-      const response = await this.resolveResourceResponse(moduleUrl);
+      const response = ref.folderFileUrl
+        ? await this.fetchFolderFile(moduleUrl, ref.folderFileUrl)
+        : await this.resolveResourceResponse(moduleUrl);
       const contentLength = Number(response.headers["content-length"] ?? "0");
       if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
         throw new Error(
@@ -573,10 +623,62 @@ export class BrowserMoodleClient {
   private async findCurrentResource(ref: FileRef): Promise<CourseStateModule> {
     const state = await this.courseState(ref.courseId);
     const module = state.cm.find((candidate) => candidate.id === ref.moduleId);
-    if (!module || (module.module ?? module.modname) !== "resource") {
+    const expectedType = ref.folderFileUrl ? "folder" : "resource";
+    if (!module || (module.module ?? module.modname) !== expectedType) {
       throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
     }
     return module;
+  }
+
+  /** List the files a folder activity page links to (same-host mod_folder pluginfile URLs only). */
+  private async folderFileLinks(folderUrl: string): Promise<Array<{ name: string; path: string; url: string }>> {
+    const { page } = await this.ensureAuthenticated();
+    await page.goto(folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    const expectedHost = new URL(this.config.siteUrl).hostname;
+    const links = await page.locator("a[href*='/pluginfile.php/']").evaluateAll((anchors) =>
+      anchors.map((anchor) => ({
+        href: (anchor as HTMLAnchorElement).href,
+        text: (anchor.textContent ?? "").replace(/\s+/g, " ").trim(),
+      })),
+    );
+    return folderFilesFromLinks(links, expectedHost).slice(0, MAX_FILES_PER_FOLDER);
+  }
+
+  /**
+   * Fetch one file listed inside a folder. The folder page is reopened first so
+   * the file must still be linked from the user's current view of it.
+   */
+  private async fetchFolderFile(folderUrl: string, fileUrl: string): Promise<BrowserFetchedResponse> {
+    const normalize = (value: string) => {
+      const url = new URL(value);
+      url.searchParams.delete("forcedownload");
+      return url.toString();
+    };
+    const current = await this.folderFileLinks(folderUrl);
+    if (!current.some((file) => normalize(file.url) === normalize(fileUrl))) {
+      throw new Error("Selected folder file is no longer listed in that Moodle folder. Call moodle_resources again.");
+    }
+
+    const { page } = await this.ensureAuthenticated();
+    const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
+    let response;
+    try {
+      response = await page.goto(fileUrl, { waitUntil: "commit", timeout: 60_000 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/download is starting/i.test(message)) throw error;
+      const started = await download;
+      if (!started) throw new Error("Moodle folder file started a download that could not be captured.");
+      return downloadedFileResponse(started);
+    }
+    if (!response || response.status() < 200 || response.status() >= 300) {
+      throw new Error(`Moodle folder file download failed${response ? ` with HTTP ${response.status()}` : ""}.`);
+    }
+    const mimeType = normalizeMime(response.headers()["content-type"] ?? "");
+    if (classifyBrowserResourceResponse(response.url(), mimeType, this.config.siteUrl) !== "file") {
+      throw new Error("Moodle folder file did not resolve to a document.");
+    }
+    return this.fetchFinalFileResponse(response.url(), response.request().headers());
   }
 
   private async resolveResourceResponse(moduleUrl: string): Promise<BrowserFetchedResponse> {
@@ -869,6 +971,39 @@ async function downloadedFileResponse(download: import("playwright-core").Downlo
     // Do not leave a copy of the user's course file in Playwright's temp area.
     await download.delete().catch(() => undefined);
   }
+}
+
+export function folderFilesFromLinks(
+  links: Array<{ href: string; text: string }>,
+  expectedHost: string,
+): Array<{ name: string; path: string; url: string }> {
+  const seen = new Set<string>();
+  const files: Array<{ name: string; path: string; url: string }> = [];
+  const marker = "/mod_folder/content/";
+  for (const link of links) {
+    let url: URL;
+    try {
+      url = new URL(link.href);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:" || url.hostname !== expectedHost) continue;
+    const index = url.pathname.indexOf(marker);
+    if (!url.pathname.includes("/pluginfile.php/") || index < 0) continue;
+    url.searchParams.delete("token");
+    // Path after the revision segment: /mod_folder/content/<rev>/<sub/dirs/file>
+    const encodedPath = url.pathname.slice(index + marker.length).split("/").slice(1).join("/");
+    let path = encodedPath;
+    try {
+      path = decodeURIComponent(encodedPath);
+    } catch {
+      // keep the encoded form
+    }
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    files.push({ name: link.text || path.split("/").pop() || path, path, url: url.toString() });
+  }
+  return files;
 }
 
 export function pluginfileCandidates(html: string, baseUrl: URL): string[] {
