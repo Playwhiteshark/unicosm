@@ -14,6 +14,7 @@ import {
   type RecordingSummary,
 } from "./panopto.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
+import { browserProxyOptions } from "../browser/proxy.js";
 
 export interface BrowserMoodleConfig {
   siteUrl: string;
@@ -34,6 +35,12 @@ interface FileRef {
 }
 
 const MAX_FOLDERS_PER_COURSE = 20;
+const PAGE_STATE_TTL_MS = 10 * 60_000;
+const MAX_SECTIONS_PER_COURSE = 60;
+/** Reuse a verified signed-in page for this long instead of reloading the dashboard. */
+const SESSION_REUSE_MS = 10 * 60_000;
+/** Minimum spacing between Moodle page loads, so calls look like ordinary browsing. */
+const MIN_NAVIGATION_GAP_MS = 1_500;
 const FOLDER_LISTING_TTL_MS = 10 * 60_000;
 const MAX_FILES_PER_FOLDER = 100;
 
@@ -104,6 +111,11 @@ export class BrowserMoodleClient {
   private page: Page | undefined;
   private opening: Promise<{ context: BrowserContext; page: Page }> | undefined;
   private readonly fileRefs = new Map<string, FileRef>();
+  /** When the dashboard last confirmed a signed-in session in the open page. */
+  private lastVerifiedAt = 0;
+  private lastNavigationAt = 0;
+  /** Course structure read from pages while the data endpoint is blocked. */
+  private readonly pageStates = new Map<number, { state: CourseState; expiresAt: number }>();
   /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
   private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
@@ -134,7 +146,9 @@ export class BrowserMoodleClient {
 
   async courses() {
     return this.lifecycle.run(async () => {
-      const data = await this.ajax<Record<string, unknown>>(
+      let data: Record<string, unknown>;
+      try {
+        data = await this.ajax<Record<string, unknown>>(
         "core_course_get_enrolled_courses_by_timeline_classification",
         {
           classification: "all",
@@ -146,6 +160,10 @@ export class BrowserMoodleClient {
           searchvalue: "",
         },
       );
+      } catch (error) {
+        if (!isDataEndpointBlocked(error)) throw error;
+        return this.coursesFromProfilePage();
+      }
 
       const courses = Array.isArray(data.courses) ? data.courses : [];
       return courses
@@ -487,9 +505,19 @@ export class BrowserMoodleClient {
   }
 
   private async courseState(courseId: number): Promise<CourseState> {
-    const raw = await this.ajax<unknown>("core_courseformat_get_state", {
-      courseid: courseId,
-    });
+    let raw: unknown;
+    try {
+      raw = await this.ajax<unknown>("core_courseformat_get_state", {
+        courseid: courseId,
+      });
+    } catch (error) {
+      if (!isDataEndpointBlocked(error)) throw error;
+      const cached = this.pageStates.get(courseId);
+      if (cached && cached.expiresAt > Date.now()) return cached.state;
+      const state = await this.courseStateFromPages(courseId);
+      this.pageStates.set(courseId, { state, expiresAt: Date.now() + PAGE_STATE_TTL_MS });
+      return state;
+    }
     let parsed: unknown = raw;
     if (typeof raw === "string") {
       try {
@@ -529,7 +557,24 @@ export class BrowserMoodleClient {
     };
   }
 
+  private dataEndpointBlockedUntil = 0;
+
   private async ajax<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
+    // While Cloudflare guards the data endpoint, go straight to the page-based
+    // fallback instead of paying for a doomed request and retry every call.
+    // UCL_MOODLE_FORCE_PAGE_FALLBACK=1 forces that path for local testing.
+    if (Date.now() < this.dataEndpointBlockedUntil || process.env.UCL_MOODLE_FORCE_PAGE_FALLBACK === "1") {
+      throw new Error("MOODLE_AJAX_NOT_JSON: Moodle's data endpoint is currently behind Cloudflare's check.");
+    }
+    try {
+      return await this.ajaxWithRetry<T>(methodname, args);
+    } catch (error) {
+      if (isDataEndpointBlocked(error)) this.dataEndpointBlockedUntil = Date.now() + PAGE_STATE_TTL_MS;
+      throw error;
+    }
+  }
+
+  private async ajaxWithRetry<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
     try {
       return await this.ajaxOnce<T>(methodname, args);
     } catch (error) {
@@ -538,12 +583,12 @@ export class BrowserMoodleClient {
       // dashboard (clearing the check) before the single retry.
       const message = error instanceof Error ? error.message : String(error);
       if (!/MOODLE_AJAX_NOT_JSON/.test(message)) throw error;
-      return await this.ajaxOnce<T>(methodname, args);
+      return await this.ajaxOnce<T>(methodname, args, true);
     }
   }
 
-  private async ajaxOnce<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
-    const { page } = await this.ensureAuthenticated();
+  private async ajaxOnce<T>(methodname: string, args: Record<string, unknown>, forceReload = false): Promise<T> {
+    const { page } = await this.ensureAuthenticated(forceReload);
     const expectedHost = new URL(this.config.siteUrl).hostname;
 
     return page.evaluate(
@@ -594,14 +639,17 @@ export class BrowserMoodleClient {
     );
   }
 
-  private async ensureAuthenticated(): Promise<{
+  private async ensureAuthenticated(forceReload = false): Promise<{
     context: BrowserContext;
     page: Page;
   }> {
     const opened = await this.ensureOpen();
+    if (!forceReload && Date.now() - this.lastVerifiedAt < SESSION_REUSE_MS && (await this.pageHasMoodleSession(opened.page))) {
+      return opened;
+    }
     const dashboardUrl = new URL("/my/courses.php", `${this.config.siteUrl}/`).toString();
 
-    await opened.page.goto(dashboardUrl, {
+    await this.pacedGoto(opened.page, dashboardUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
@@ -660,6 +708,7 @@ export class BrowserMoodleClient {
       );
     }
 
+    this.lastVerifiedAt = Date.now();
     return opened;
   }
 
@@ -680,11 +729,13 @@ export class BrowserMoodleClient {
         const browser = await chromium.launch({
           channel: this.config.channel,
           headless: this.config.headless,
+          ...browserProxyOptions(),
         });
         try {
           const context = await browser.newContext({
             storageState,
             viewport: null,
+            ...browserProxyOptions(),
           });
           const page = await context.newPage();
           this.browser = browser;
@@ -701,6 +752,7 @@ export class BrowserMoodleClient {
         channel: this.config.channel,
         headless: this.config.headless,
         viewport: null,
+        ...browserProxyOptions(),
       });
       const page = context.pages()[0] ?? (await context.newPage());
       this.context = context;
@@ -744,7 +796,7 @@ export class BrowserMoodleClient {
     const { page } = await this.ensureAuthenticated();
     const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
     sectionUrl.searchParams.set("id", String(embed.sectionid));
-    await page.goto(sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await this.pacedGoto(page, sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForBrowserCheck(page);
 
     const frame = await waitForFrame(page, (candidate) => {
@@ -785,10 +837,129 @@ export class BrowserMoodleClient {
     return { recordings: summarizeSessions(rows as PanoptoSessionRow[]), frame };
   }
 
+  private async pacedGoto(page: Page, url: string, options: Parameters<Page["goto"]>[1]) {
+    const wait = this.lastNavigationAt + MIN_NAVIGATION_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    this.lastNavigationAt = Date.now();
+    return page.goto(url, options);
+  }
+
+  /** Enrolled courses from the profile page (used when the data endpoint is blocked). */
+  private async coursesFromProfilePage() {
+    const { page } = await this.ensureAuthenticated();
+    await this.pacedGoto(page, new URL("/user/profile.php", `${this.config.siteUrl}/`).toString(), {
+      waitUntil: "domcontentloaded",
+      timeout: 60_000,
+    });
+    await waitForBrowserCheck(page);
+    const links = await page.locator("a[href*='course=']").evaluateAll((anchors) =>
+      anchors.map((anchor) => ({
+        href: (anchor as HTMLAnchorElement).href,
+        text: (anchor.textContent ?? "").replace(/\s+/g, " ").trim(),
+      })),
+    );
+    return coursesFromProfileLinks(links, this.config.siteUrl);
+  }
+
+  /**
+   * Rebuild the course structure from its section pages. Moodle renders each
+   * section's activities into the page HTML, so this needs no data endpoint.
+   */
+  private async courseStateFromPages(courseId: number): Promise<CourseState> {
+    const { page } = await this.ensureAuthenticated();
+    const sections: CourseStateSection[] = [];
+    const modules: CourseStateModule[] = [];
+    for (let number = 0; number < MAX_SECTIONS_PER_COURSE; number += 1) {
+      const url = new URL("/course/view.php", `${this.config.siteUrl}/`);
+      url.searchParams.set("id", String(courseId));
+      url.searchParams.set("section", String(number));
+      await this.pacedGoto(page, url.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await waitForBrowserCheck(page);
+      const readSection = () => page.evaluate((wanted) => {
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-for="section"], li.section'));
+        const node = nodes.find((candidate) => candidate.getAttribute("data-number") === String(wanted))
+          ?? (nodes.length === 1 && wanted === 0 ? nodes[0] : undefined);
+        if (!node) return null;
+        const clean = (element: Element | null) => {
+          if (!element) return "";
+          const copy = element.cloneNode(true) as Element;
+          copy.querySelectorAll(".accesshide, .sr-only, .visually-hidden").forEach((hidden) => hidden.remove());
+          return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+        };
+        // Section pages title themselves "Section: <name> | <course> | UCL Moodle".
+        const fromDocument = document.title.match(/^Section:\s*(.+?)\s*\|/)?.[1]?.trim();
+        const title = fromDocument || clean(node.querySelector('[data-for="section_title"], .sectionname'));
+        const items = Array.from(node.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity')).map((item) => {
+          const type = Array.from(item.classList).find((name) => name.startsWith("modtype_"))?.slice("modtype_".length) ?? "";
+          const anchor = item.querySelector<HTMLAnchorElement>("a[href*='/mod/']");
+          return {
+            id: Number(item.getAttribute("data-id") ?? (item.id.match(/\d+$/)?.[0] ?? "")),
+            type,
+            name: clean(item.querySelector(".instancename, .activityname, [data-activityname]")) || item.getAttribute("data-activityname") || "",
+            href: anchor?.href ?? "",
+          };
+        });
+        return { id: Number(node.getAttribute("data-id") ?? node.getAttribute("data-sectionid") ?? ""), title, items };
+      }, number);
+      if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+        // A check page is not "the end of the course": never cache a partial read.
+        throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
+      }
+      let parsed = await readSection();
+      if (parsed && parsed.items.length === 0 && number > 0) {
+        // A section can read empty while the page is still rendering; look once more.
+        await page.waitForLoadState("load", { timeout: 15_000 }).catch(() => undefined);
+        parsed = await readSection();
+      }
+      if (!parsed || (number > 0 && sections.some((section) => section.id === parsed.id))) break;
+      const cmlist: number[] = [];
+      for (const item of parsed.items) {
+        if (!Number.isSafeInteger(item.id) || item.id <= 0) continue;
+        cmlist.push(item.id);
+        modules.push({
+          id: item.id,
+          name: item.name,
+          visible: true,
+          uservisible: true,
+          sectionid: Number.isSafeInteger(parsed.id) ? parsed.id : undefined,
+          sectionnumber: number,
+          module: item.type,
+          modname: item.type,
+          url: safeSameSiteUrl(item.href, this.config.siteUrl),
+        });
+      }
+      sections.push({
+        id: Number.isSafeInteger(parsed.id) ? parsed.id : undefined,
+        section: number,
+        number,
+        title: parsed.title || (number === 0 ? "General" : ""),
+        cmlist,
+        visible: true,
+      });
+    }
+    if (sections.length === 0) throw new Error("Could not read this Moodle course's pages.");
+    return { course: { id: courseId }, section: sections, cm: modules };
+  }
+
+  /** True when the open page is a signed-in Moodle page with a usable sesskey. */
+  private async pageHasMoodleSession(page: Page): Promise<boolean> {
+    if (page.isClosed()) return false;
+    try {
+      if (new URL(page.url()).hostname !== new URL(this.config.siteUrl).hostname) return false;
+      return await page.evaluate(() => {
+        const cfg = (window as unknown as { M?: { cfg?: { sesskey?: string | null } } }).M?.cfg;
+        const signedOut = (document.body?.className ?? "").split(/\s+/).includes("notloggedin");
+        return !signedOut && typeof cfg?.sesskey === "string" && cfg.sesskey.length > 0;
+      });
+    } catch {
+      return false;
+    }
+  }
+
   /** List the files a folder activity page links to (same-host mod_folder pluginfile URLs only). */
   private async folderFileLinks(folderUrl: string): Promise<Array<{ name: string; path: string; url: string }>> {
     const { page } = await this.ensureAuthenticated();
-    await page.goto(folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await this.pacedGoto(page, folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForBrowserCheck(page);
     const expectedHost = new URL(this.config.siteUrl).hostname;
     const links = await page.locator("a[href*='/pluginfile.php/']").evaluateAll((anchors) =>
@@ -819,7 +990,7 @@ export class BrowserMoodleClient {
     const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
     let response;
     try {
-      response = await page.goto(fileUrl, { waitUntil: "commit", timeout: 60_000 });
+      response = await this.pacedGoto(page, fileUrl, { waitUntil: "commit", timeout: 60_000 });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!/download is starting/i.test(message)) throw error;
@@ -850,7 +1021,7 @@ export class BrowserMoodleClient {
     const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
     let initial;
     try {
-      initial = await page.goto(source.toString(), {
+      initial = await this.pacedGoto(page, source.toString(), {
         waitUntil: "commit",
         timeout: 60_000,
       });
@@ -911,7 +1082,7 @@ export class BrowserMoodleClient {
 
     let lastStatus: number | undefined;
     for (const candidate of candidates) {
-      const response = await page.goto(candidate, {
+      const response = await this.pacedGoto(page, candidate, {
         waitUntil: "commit",
         timeout: 60_000,
       });
@@ -1145,6 +1316,37 @@ async function waitForFrame(
     await page.waitForTimeout(500);
   }
   return undefined;
+}
+
+export function isDataEndpointBlocked(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /MOODLE_AJAX_NOT_JSON/.test(message);
+}
+
+/** Enrolled courses from profile-page links (".../user/view.php?id=U&course=C" or "/course/view.php?id=C"). */
+export function coursesFromProfileLinks(links: Array<{ href: string; text: string }>, siteUrl: string) {
+  const host = new URL(siteUrl).hostname;
+  const seen = new Set<number>();
+  const courses: Array<{ id: number; fullname: string; shortname: string; viewUrl: string }> = [];
+  for (const link of links) {
+    let url: URL;
+    try {
+      url = new URL(link.href);
+    } catch {
+      continue;
+    }
+    if (url.hostname !== host || !/\/user\/view\.php$/.test(url.pathname)) continue;
+    const id = Number(url.searchParams.get("course"));
+    if (!Number.isSafeInteger(id) || id <= 1 || seen.has(id) || !link.text) continue;
+    seen.add(id);
+    courses.push({
+      id,
+      fullname: link.text,
+      shortname: link.text.split(/[: ]/)[0] ?? link.text,
+      viewUrl: new URL(`/course/view.php?id=${id}`, `${siteUrl}/`).toString(),
+    });
+  }
+  return courses;
 }
 
 /** True for Cloudflare's interstitial browser-check page ("Just a moment..."). */

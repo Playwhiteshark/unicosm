@@ -141,7 +141,7 @@ Invoke-Gcloud run deploy $Service `
   --timeout 900 `
   --allow-unauthenticated `
   --set-secrets "UCL_RUNTIME_TOKEN=${secret}:latest" `
-  --set-env-vars "UCL_HOSTED_STATE_BUCKET=$bucket,UCL_PUBLIC_RELAY_ORIGIN=$relayOrigin" `
+  --set-env-vars "UCL_HOSTED_STATE_BUCKET=$bucket,UCL_PUBLIC_RELAY_ORIGIN=$relayOrigin,UCL_EGRESS_URL=$($relayOrigin -replace '^https:','wss:')/egress/client" `
   --quiet
 
 $url = Get-GcloudValue run services describe $Service --region $Region --format "value(status.url)"

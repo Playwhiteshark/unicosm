@@ -3,6 +3,7 @@ import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
 import { cloudRuntimeConfigured, forwardToCloudRuntime } from "./cloud-runtime.js";
 import { DeviceSession, type DeviceToolCall, type DeviceToolResult } from "./device-session.js";
+import { EgressTunnel } from "./egress-tunnel.js";
 import { createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
 import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
@@ -14,7 +15,7 @@ import { registerUnionRelayTools } from "./relay-union-tools.js";
 import { installOAuthToolList } from "./relay-tools.js";
 import { forwardReviewerDemo, REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
-export { DeviceSession };
+export { DeviceSession, EgressTunnel };
 
 function createServer(env: RelayEnv): McpServer {
   const server = new McpServer(

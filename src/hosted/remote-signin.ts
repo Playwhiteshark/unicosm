@@ -191,10 +191,72 @@ export class RemoteSigninSession {
     }
   }
 
+  private checking = false;
+  private lastDataCheckNavigation = 0;
+
   private async checkAuthenticated(): Promise<void> {
+    if (this.finished || !this.context || this.checking) return;
+    this.checking = true;
+    try {
+      await this.checkAuthenticatedOnce();
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  /**
+   * Moodle's pages can load while its data endpoint (/lib/ajax/service.php),
+   * which the connector depends on, is still behind Cloudflare's check. Probe
+   * it; if blocked, show that address in the live view so the user can tick
+   * the check there, then return to Moodle.
+   */
+  private async moodleDataEndpointReady(page: Page): Promise<boolean> {
+    if (this.options.provider !== "moodle") return true;
+    const status = await page.evaluate(async () => {
+      const cfg = (window as unknown as { M?: { cfg?: { sesskey?: string } } }).M?.cfg;
+      if (!cfg?.sesskey) return "no-sesskey";
+      const response = await fetch(`/lib/ajax/service.php?sesskey=${encodeURIComponent(cfg.sesskey)}&info=core_course_get_enrolled_courses_by_timeline_classification`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify([{ index: 0, methodname: "core_course_get_enrolled_courses_by_timeline_classification", args: { classification: "all", limit: 1, offset: 0, sort: "fullname" } }]),
+      });
+      const text = await response.text();
+      try {
+        JSON.parse(text);
+        return "ok";
+      } catch {
+        return "blocked";
+      }
+    }).catch(() => "blocked");
+    if (status === "ok") return true;
+    if (Date.now() - this.lastDataCheckNavigation > 20_000) {
+      this.lastDataCheckNavigation = Date.now();
+      this.send({ type: "status", message: "Moodle needs a quick Cloudflare check for the connector. Tick \"Verify you are human\" if it appears." });
+      await page.goto(new URL("/lib/ajax/service.php", `${this.options.sites.moodle}/`).toString(), {
+        waitUntil: "domcontentloaded",
+        timeout: 45_000,
+      }).catch(() => undefined);
+    }
+    return false;
+  }
+
+  private async checkAuthenticatedOnce(): Promise<void> {
     if (this.finished || !this.context) return;
     for (const page of this.context.pages()) {
+      // After the check clears on the data-endpoint address, go back to Moodle.
+      if (this.options.provider === "moodle" && /\/lib\/ajax\/service\.php$/.test(safePath(page.url()))) {
+        const title = await page.title().catch(() => "");
+        if (!/just a moment|security verification|attention required/i.test(title)) {
+          await page.goto(new URL("/my/courses.php", `${this.options.sites.moodle}/`).toString(), {
+            waitUntil: "domcontentloaded",
+            timeout: 45_000,
+          }).catch(() => undefined);
+        }
+        return;
+      }
       if (!(await providerAuthenticated(this.options.provider, page, this.options.sites))) continue;
+      if (!(await this.moodleDataEndpointReady(page))) return;
       if (this.finished) return;
       this.finished = true;
       this.send({ type: "status", message: "Signed in. Saving the session to your cloud connector..." });
@@ -212,5 +274,13 @@ export class RemoteSigninSession {
 
   private send(message: Record<string, unknown>): void {
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+}
+
+function safePath(value: string): string {
+  try {
+    return new URL(value).pathname;
+  } catch {
+    return "";
   }
 }

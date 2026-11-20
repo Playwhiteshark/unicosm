@@ -13,6 +13,7 @@ import { ProductionMcpSession } from "../chatgpt/production-mcp-session.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
 import { unionStorageStatePath } from "../union/browser-state.js";
 import { providerCookieHosts, silentRefresh, type HostedSites } from "./browser-auth.js";
+import { EgressSocksServer } from "./egress-socks.js";
 import { RemoteSigninSession } from "./remote-signin.js";
 import {
   mintSigninToken,
@@ -126,6 +127,11 @@ export class HostedRuntime {
       return await (await this.ensureSession()).callTool(tool, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (/cloudflare browser check|MOODLE_AJAX_NOT_JSON/i.test(message) && (tool.startsWith("moodle_") || tool === "connector_status")) {
+        // A human-verification checkbox, not a sign-out: no silent refresh can
+        // pass it. Hand the user the sign-in view so they can tick it.
+        throw new Error(this.humanCheckInstruction());
+      }
       const provider = authProviderForError(tool, message);
       if (!provider) throw error;
 
@@ -139,6 +145,11 @@ export class HostedRuntime {
       }
       throw new Error(`${hostedErrorText(message)} ${this.signinInstruction(provider)}`.slice(0, MAX_ERROR_CHARS));
     }
+  }
+
+  humanCheckInstruction(): string {
+    const link = signinLink(this.options.relayOrigin, mintSigninToken(this.key, "moodle"));
+    return `UCL Moodle's Cloudflare protection is asking the cloud connector for a human check ("Verify you are human"). You are still signed in. Open this private link on any device (valid 15 minutes), tick the box in the live view, wait for "Signed in", then retry: ${link}`;
   }
 
   signinInstruction(provider: SigninProvider): string {
@@ -377,6 +388,14 @@ export function createRuntimeServer(runtime: HostedRuntime, runtimeToken: string
 async function main(): Promise<void> {
   const runtimeToken = process.env.UCL_RUNTIME_TOKEN?.trim();
   if (!runtimeToken || runtimeToken.length < 32) throw new Error("UCL_RUNTIME_TOKEN must be set (32+ characters).");
+  const egressUrl = process.env.UCL_EGRESS_URL?.trim();
+  let egress: EgressSocksServer | undefined;
+  if (egressUrl) {
+    egress = new EgressSocksServer({ tunnelUrl: egressUrl, runtimeToken });
+    await egress.start();
+    process.env.UCL_BROWSER_SOCKS = "socks5://127.0.0.1:1080";
+    console.error("UCL Study hosted runtime home-egress SOCKS listener is ready on 127.0.0.1:1080.");
+  }
   const config = loadConfig();
   const runtime = new HostedRuntime({
     runtimeToken,
@@ -392,7 +411,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     console.error(`UCL Study hosted runtime received ${signal}; stopping.`);
     server.close();
-    void runtime.close().finally(() => process.exit(0));
+    void Promise.all([runtime.close(), egress?.close()]).finally(() => process.exit(0));
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
   process.once("SIGTERM", () => shutdown("SIGTERM"));

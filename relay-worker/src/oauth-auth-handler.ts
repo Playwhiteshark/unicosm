@@ -35,6 +35,10 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
       return handleDevice(request, env);
     }
 
+    if (url.pathname === "/egress/agent" || url.pathname === "/egress/client") {
+      return handleEgress(request, env, url.pathname === "/egress/agent" ? "agent" : "client");
+    }
+
     if (url.pathname === "/signin" && request.method === "GET") {
       return signinPage();
     }
@@ -105,6 +109,16 @@ async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> 
     return new Response("Unknown account", { status: 403 });
   }
   const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
+  return await stub.fetch(request);
+}
+
+async function handleEgress(request: Request, env: OAuthEnv, role: "agent" | "client"): Promise<Response> {
+  const expected = (role === "agent" ? env.EGRESS_AGENT_TOKEN : env.RUNTIME_TOKEN)?.trim();
+  if (!expected) return new Response("Egress tunnel is not configured.", { status: 503 });
+  const authorization = request.headers.get("Authorization");
+  const given = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : "";
+  if (!constantTimeEqual(given, expected)) return new Response("Unauthorized", { status: 401 });
+  const stub = env.EGRESS_TUNNEL.get(env.EGRESS_TUNNEL.idFromName("default"));
   return await stub.fetch(request);
 }
 

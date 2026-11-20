@@ -22,6 +22,8 @@ Current components:
 
 The laptop-independent runtime targets **Google Cloud Run** (scale-to-zero, $0 within the free tier). It includes cloud-held sign-in state with silent SSO refresh, plus a private phone-friendly sign-in link for when UCL asks for a password or MFA again. See [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md).
 
+When UCL's Cloudflare rejects the Cloud Run source IP, the optional [home egress tunnel](docs/HOME-EGRESS.md) keeps Chromium in Cloud Run but carries only allowlisted HTTPS TCP connections through the user's outbound-connected Raspberry Pi. Provider TLS remains end-to-end and non-allowlisted traffic stays direct.
+
 ## MCP tools
 
 ```text
@@ -316,6 +318,7 @@ Preferred local checkout:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — boundaries and data flow.
 - [`docs/AUTH.md`](docs/AUTH.md) — Moodle authentication decision record.
 - [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md) — always-on Cloud Run runtime, hosted sign-in and cutover.
+- [`docs/HOME-EGRESS.md`](docs/HOME-EGRESS.md) — allowlisted outbound Pi tunnel for hosted browser traffic.
 - [`docs/CACHE.md`](docs/CACHE.md) — local extracted-document cache/retrieval lifecycle.
 - [`SECURITY.md`](SECURITY.md) — security/privacy/content handling.
 - [`docs/TESTING.md`](docs/TESTING.md) — verification strategy.

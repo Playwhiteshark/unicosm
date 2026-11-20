@@ -99,6 +99,15 @@ No custom secret-file parser is maintained in this project. `.env.example` conta
 
 Used only for MCP input schemas/validation.
 
+## Python `websockets`
+
+- Package: `websockets==17.4`.
+- Licence: BSD-3-Clause.
+- Runtime use: the Raspberry Pi home-egress agent's outbound authenticated WebSocket to the relay Worker.
+- Compatibility: Python 3.11+ and distributed as a pure-Python wheel suitable for the Pi Zero W's armv6 environment.
+
+The agent exposes no listener and uses this dependency only for the framed tunnel transport. Keep the version pinned and review its changelog/API before upgrading.
+
 ## No copied upstream source
 
 This repository does not vendor source from the Moodle or Primo MCPs. They remain independent dependencies/processes with their own licence notices and update history. If upstream source is ever copied or substantially modified here, preserve the applicable copyright/licence notice and document exactly what was imported.
