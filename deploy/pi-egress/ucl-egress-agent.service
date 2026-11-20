@@ -1,0 +1,22 @@
+[Unit]
+Description=UCL Study Connector home-egress agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=egress-user
+Group=egress-user
+WorkingDirectory=/opt/ucl-egress
+EnvironmentFile=/etc/ucl-egress/agent.env
+ExecStart=/opt/ucl-egress/venv/bin/python /opt/ucl-egress/egress_agent.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ucl-egress
+
+[Install]
+WantedBy=multi-user.target

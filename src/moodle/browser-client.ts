@@ -14,6 +14,7 @@ import {
   type RecordingSummary,
 } from "./panopto.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
+import { browserProxyOptions } from "../browser/proxy.js";
 
 export interface BrowserMoodleConfig {
   siteUrl: string;
@@ -728,11 +729,13 @@ export class BrowserMoodleClient {
         const browser = await chromium.launch({
           channel: this.config.channel,
           headless: this.config.headless,
+          ...browserProxyOptions(),
         });
         try {
           const context = await browser.newContext({
             storageState,
             viewport: null,
+            ...browserProxyOptions(),
           });
           const page = await context.newPage();
           this.browser = browser;
@@ -749,6 +752,7 @@ export class BrowserMoodleClient {
         channel: this.config.channel,
         headless: this.config.headless,
         viewport: null,
+        ...browserProxyOptions(),
       });
       const page = context.pages()[0] ?? (await context.newPage());
       this.context = context;

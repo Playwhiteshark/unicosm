@@ -1,5 +1,6 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
+import { browserProxyOptions } from "../browser/proxy.js";
 import type { HostedBrowserState } from "./state-store.js";
 import type { SigninProvider } from "./signin-token.js";
 
@@ -60,6 +61,7 @@ export async function launchHostedBrowser(channel: string): Promise<Browser> {
     // tests on a desktop, where a headed window would pop up.
     headless: process.env.UCL_HOSTED_BROWSER_HEADLESS === "1",
     args: ["--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check"],
+    ...browserProxyOptions(),
   });
 }
 
@@ -88,6 +90,7 @@ export async function newStateContext(
     viewport: options.viewport ?? { width: 1280, height: 900 },
     locale: "en-GB",
     timezoneId: "Europe/London",
+    ...browserProxyOptions(),
   });
   await context.addInitScript(DISABLE_WEBAUTHN_SCRIPT);
   return context;

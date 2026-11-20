@@ -12,6 +12,8 @@ UCL Study Connector is a **thin local MCP composition and policy layer**. Provid
 
 The implementation is intentionally mixed-language where useful: Primo is a Python child through `uvx`; Moodle/browser/document/cache handling is local Node/TypeScript.
 
+The hosted runtime may also start a local SOCKS5 listener backed by the relay's `EgressTunnel` Durable Object and an outbound-connected Raspberry Pi agent. Only reviewed HTTPS host suffixes and port 443 use that path; all other traffic remains direct. The tunnel forwards opaque TCP bytes, so browser-to-provider TLS and the existing provider/session boundaries are unchanged. See `docs/HOME-EGRESS.md`.
+
 ## Process topology
 
 ```text

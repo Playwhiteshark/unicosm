@@ -31,6 +31,7 @@ Current synthetic/public tests cover:
 - stable-source overwrite/invalidation behavior;
 - BM25-style lexical retrieval and Moodle provenance preservation;
 - cache reset producing an empty searchable store.
+- home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path.
 
 Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed UCL document into the repository merely to make a test convenient.
 

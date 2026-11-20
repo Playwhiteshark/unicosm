@@ -15,11 +15,19 @@
       {
         "name": "DEVICE_SESSIONS",
         "class_name": "DeviceSession"
+      },
+      {
+        "name": "EGRESS_TUNNEL",
+        "class_name": "EgressTunnel"
       }
     ]
   },
   "exports": {
     "DeviceSession": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "EgressTunnel": {
       "type": "durable-object",
       "storage": "sqlite"
     }
