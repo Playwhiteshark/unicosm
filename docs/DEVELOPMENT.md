@@ -56,7 +56,7 @@ Do not rewrite providers just to make every component use the same language.
 
 ```powershell
 cd "$env:USERPROFILE\CODING STUFF\UCL-Study-Connector"
-npm install
+npm ci
 Copy-Item .env.example .env
 npm run check
 npm run build
@@ -76,6 +76,16 @@ npm run build     # compile to dist/
 npm run check     # typecheck + tests
 npm start         # run compiled dist/index.js
 ```
+
+The optional Windows relay companion is manual/on-demand:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Status
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Stop
+```
+
+Projects Index exposes the same controls through the repository-owned `.local-windows-tools.json` launcher menu. Do not add startup scheduling by default. Only `.local/companion-windows/logs` and `.local/document-cache` are declared generic-cleanup safe; authentication profiles, `.env`, and launcher state are never automatic-cleanup targets.
 
 For interactive MCP inspection:
 

@@ -25,7 +25,7 @@ UCL Study Connector
         +-- Moodle ----------------------------------------------+
         |                                                       |
         |   preferred UCL transport                             |
-        |      dedicated Playwright/Edge profile                |
+        |      provider-scoped Playwright state                 |
         |      normal UCL/Microsoft SSO                         |
         |      authenticated Moodle browser AJAX/state          |
         |                                                       |
@@ -83,7 +83,7 @@ The token path is retained for future compatibility; the real UCL deployment is 
 
 ## Proven UCL browser-session transport
 
-Runtime restores Moodle-scoped local state into **headed Edge** and keeps one browser/context alive for the connector process. Interactive SSO is performed by `src/auth/moodle-browser.ts`.
+Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed only by the explicit headed `src/auth/moodle-browser.ts` command. Routine Windows assistant calls default to headless Edge; hosted Linux uses headed Chromium under Xvfb.
 
 The real UCL account has proven:
 
@@ -99,7 +99,9 @@ moodle_course_outline / moodle_resources
 
 UCL's own page may call `core_course_get_contents`, but direct connector use failed on the tested surface; it is not the connector's structure dependency.
 
-The working saved-session default is headed Edge. The same restored state did not authenticate in headless Edge during real testing, so headless mode is only an explicit compatibility/debug override.
+Earlier real testing proved one restored state in headed Edge but not headless Edge. The Windows unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible. The intended always-available runtime is headed Linux Chromium under Xvfb on the hosted companion.
+
+Both browser providers share a lazy idle lifecycle. Active operations hold a lease; after 120 seconds idle, only the browser/context/page are closed. A new operation waits for an in-progress close before reopening from saved provider state. Moodle file capabilities and document-cache records remain in the connector process.
 
 ## Browser file IDs and selected-file flow
 
@@ -112,7 +114,7 @@ core_courseformat_get_state
  -> MCP client explicitly selects fileId
  -> fresh course-state revalidation
  -> current same-host Moodle activity URL
- -> normal authenticated headed-browser navigation
+ -> normal authenticated browser navigation
  -> browser-authorized HTTPS final document response
  -> internal final-file byte retrieval
  -> raw MCP resource OR extraction
@@ -232,6 +234,7 @@ The RSS token visible in UCL Moodle is never accepted as a Web Services token su
 - Moodle sesskey: browser page/context only; never returned.
 - opaque Moodle browser fileId: short-lived process-local handle; never cached.
 - `.local/document-cache`: derived extracted text/provenance; disposable and gitignored.
+- `.local/companion-windows`: PID/timestamp plus sanitized companion logs for the optional on-demand Windows launcher; gitignored.
 
 Removing both browser auth artifacts causes a clean auth-required failure. Fresh normal UCL/Microsoft SSO and subsequent MCP recovery have been proven on the real account.
 

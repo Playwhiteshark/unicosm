@@ -33,17 +33,23 @@
     "diagnose:moodle-browser": "tsx src/auth/moodle-browser-diagnose.ts",
     "diagnose:moodle-surface": "tsx src/auth/moodle-page-surface-diagnose.ts",
     "diagnose:moodle-state-shape": "tsx src/auth/moodle-state-shape-diagnose.ts",
-    "diagnose:moodle-resource-navigation": "tsx src/auth/moodle-resource-navigation-diagnose.ts"
+    "diagnose:moodle-resource-navigation": "tsx src/auth/moodle-resource-navigation-diagnose.ts",
+    "hosted:runtime": "tsx src/hosted/runtime-server.ts",
+    "hosted:push-state": "tsx src/hosted/push-state.ts push",
+    "hosted:signin-link": "tsx src/hosted/push-state.ts link",
+    "hosted:status": "tsx src/hosted/push-state.ts status",
+    "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
+    "hosted:call": "tsx src/hosted/push-state.ts call"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.0.0",
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
     "dotenv": "17.4.2",
     "moodle-mcp": "0.2.0",
     "officeparser": "7.8.0",
     "playwright-core": "1.63.0",
-    "ws": "^8.18.3",
-    "zod": "^4.1.0"
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "officeparser": {

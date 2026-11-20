@@ -73,6 +73,7 @@ This library replaces format-specific home-grown parsers. Upgrade deliberately b
 - Licence: MIT
 - Runtime use: launched lazily with `uvx` from an exact Git commit.
 - Pinned commit: `9637a0d31df506db0aecec181d33c3b09d8c88ac`
+- Dependency constraint: launched with `--with "mcp>=1.2,<2"`. The upstream commit leaves `mcp` unbounded, and on 19 November 2026 a fresh resolve pulled mcp 2.x, which removed `mcp.server.fastmcp`, so the server crashed at import (seen in the Cloud Run image CI).
 - Why reused: established Ex Libris Primo search, record-detail, autocomplete and citation behavior.
 - UCL-specific boundary: configured for UCL's verified public `Everything` / `MyInst_and_CI` discovery scope; no UCL account credential is supplied.
 
@@ -82,7 +83,7 @@ The exact commit is intentional: do not replace it with an unpinned branch or `l
 
 - Upstream: Model Context Protocol TypeScript SDK
 - Packages: `@modelcontextprotocol/server`, `@modelcontextprotocol/client`
-- Major version: 2
+- Direct packages: `@modelcontextprotocol/server@^2.4.0`, `@modelcontextprotocol/client@^2.4.0`
 - Runtime use: parent server plus child-MCP stdio client.
 
 The v2 split packages are used for the parent even though some child MCPs still speak a 2025-era protocol revision; the current client/server SDK supports that compatibility path.

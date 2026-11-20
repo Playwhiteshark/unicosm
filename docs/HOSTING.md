@@ -18,6 +18,10 @@ ChatGPT
 
 The deployment question is where the paired connector runtime lives and how its credential-equivalent browser state and document cache persist.
 
+## Current decision (19 November 2026)
+
+Oracle Cloud account creation proved impractical, so the production target is now **Google Cloud Run (scale-to-zero) with headed Chromium**. The design is in [`CLOUD-RUN.md`](./CLOUD-RUN.md). A browser-free Cloudflare-only runtime was tested and rejected: UCL Moodle returns a Cloudflare managed challenge (`403`, `cf-mitigated: challenge`) to non-browser clients even with a valid session cookie. Hugging Face Spaces now requires a paid plan for Docker Spaces. The OCI sections below are kept as background.
+
 ## Research conclusion
 
 There is **no managed free container host we found that simultaneously gives us all three of these without qualification**:
@@ -75,6 +79,8 @@ The decisive production spike is therefore not only "does Chromium run?" but:
 4. observe whether the tenancy/instance remains available without artificial keep-alive load
 5. document recovery if Oracle reclaims the VM
 ```
+
+As of 18 November 2026, repository/CI browser-image proof is complete and the production relay retains one non-Windows companion when the measured Windows process tree is stopped. That runtime authenticated Students' Union state but reported expired Moodle state. Its host identity and native OCI A1 provenance were not safely available from the relay, so this observation is not counted as OCI or laptop-off acceptance. Follow `OCI-HOSTED-SPIKE.md` and Issue #56 for the remaining live evidence.
 
 Oracle also warns that Always Free capacity can be unavailable in a home region (`out of host capacity`). That is another reason to keep the serverless fallback documented.
 

@@ -78,7 +78,7 @@ SSH into the Ubuntu VM, clone the private repository using the user's normal Git
 
 ```bash
 cd ~/UCL-Study-Connector
-git switch feat/oci-hosted-companion-spike
+git switch main
 git pull
 bash deploy/oci/bootstrap.sh
 ```
@@ -266,7 +266,19 @@ Students' Union state accepted from OCI IP: **not yet proven**.
 
 ChatGPT private reads with Windows laptop off: **not yet proven**.
 
+Production-relay observation on 18 November 2026: after the measured Windows companion was fully stopped, one other companion continued serving `connector_status`. That remaining runtime returned authenticated `union_status` and a clean reauthentication-required Moodle failure. This preserves the Students' Union path but does **not** identify the runtime as OCI or satisfy the native A1/source-IP/laptop-off acceptance. Starting the Windows companion concurrently produced the expected invalid-session-count refusal, confirming the single-device cutover guard.
+
+The live acceptance remains blocked on identifying/administering the intended OCI host, refreshing Moodle state through explicit user-driven SSO, securely transferring only the provider-scoped state, and performing the powered-off-laptop checks. No provider credential or relay secret was copied into Git, CI, issue output, or measurement logs.
+
 Do not collapse those last three into "works in the cloud" until the live spike has actually passed.
+
+### Continuation handoff — 18 November 2026
+
+- Implementation is on short-lived branch `feature/unattended-runtime`, commit `62cdc57`, in PR #58. Both GitHub checks (`build-test` and `hosted-image`) passed. The PR is intentionally unmerged until the live target-host review and acceptance are complete.
+- Windows verification passed: clean install, typecheck, 50 deterministic tests, build, headless expired-auth behavior, idle-memory sampling, clean companion shutdown and the single-device cutover guard. The Students' Union integration remained authenticated through the non-Windows companion observation.
+- Oracle verification has **not** passed: no OCI instance was provisioned or identified, no native A1 ARM64 build was run, no provider state was deployed to an OCI source IP, and no powered-off-laptop private read was performed.
+- The official Codex browser extension was installed and enabled in the user's existing Brave profile, and the OCI console sign-in page was opened there. Authentication/MFA and all account-specific console work were deliberately left to the user; no cloud-account identifier, password, MFA value, cookie, private key or provider state was captured.
+- The next operator should resume at OCI console authentication, then follow this runbook from section 1. Provision only resources explicitly marked Always Free eligible, preserve the existing relay pairing and Students' Union state, and record Windows and OCI results separately in Issue #56 before merging PR #58.
 
 ## References checked 17 September 2026
 

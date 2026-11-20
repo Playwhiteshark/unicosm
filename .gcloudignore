@@ -1,0 +1,20 @@
+# Upload only what Dockerfile.cloudrun needs. Never upload local auth state.
+.git
+.github
+.local
+.env
+.env.*
+**/.dev.vars
+node_modules
+dist
+relay-worker
+assets
+docs
+tests
+tools
+deploy/oci
+*.log
+secrets
+credentials
+browser-data
+sessions
