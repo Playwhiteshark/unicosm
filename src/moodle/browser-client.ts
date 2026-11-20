@@ -34,6 +34,7 @@ interface FileRef {
 }
 
 const MAX_FOLDERS_PER_COURSE = 20;
+const FOLDER_LISTING_TTL_MS = 10 * 60_000;
 const MAX_FILES_PER_FOLDER = 100;
 
 interface CourseModule {
@@ -103,6 +104,8 @@ export class BrowserMoodleClient {
   private page: Page | undefined;
   private opening: Promise<{ context: BrowserContext; page: Page }> | undefined;
   private readonly fileRefs = new Map<string, FileRef>();
+  /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
+  private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
 
   constructor(private readonly config: BrowserMoodleConfig) {
@@ -234,7 +237,14 @@ export class BrowserMoodleClient {
         if (type !== "folder" || typeof module.id !== "number" || !url || module.uservisible === false) continue;
         if (++folderCount > MAX_FOLDERS_PER_COURSE) break;
         try {
-          folderFiles.set(module.id, await this.folderFileLinks(url));
+          const cached = this.folderListings.get(url);
+          if (cached && cached.expiresAt > Date.now()) {
+            folderFiles.set(module.id, cached.files);
+          } else {
+            const files = await this.folderFileLinks(url);
+            this.folderListings.set(url, { files, expiresAt: Date.now() + FOLDER_LISTING_TTL_MS });
+            folderFiles.set(module.id, files);
+          }
         } catch {
           folderFiles.set(module.id, []);
         }
@@ -347,11 +357,35 @@ export class BrowserMoodleClient {
       // Panopto's HasCaptions flag is false for recordings that do have
       // automatic transcripts, so always ask for the captions.
       const srt = await listing.frame.evaluate(async (deliveryId) => {
-        const response = await fetch(`/Panopto/Pages/Transcription/GenerateSRT.ashx?id=${encodeURIComponent(deliveryId)}`, {
-          credentials: "same-origin",
-        });
-        if (!response.ok) throw new Error(`Panopto captions request failed with HTTP ${response.status}.`);
-        return response.text();
+        // Recordings store captions under different language tracks (the
+        // default track, or a numbered one such as 1). Ask the viewer which
+        // tracks exist, then use the first that returns text.
+        const languages: Array<number | null> = [null];
+        try {
+          const info = await fetch("/Panopto/Pages/Viewer/DeliveryInfo.aspx", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: `deliveryId=${encodeURIComponent(deliveryId)}&invocationId=&isLiveNotes=false&refreshAuthCookie=true&isActiveBroadcast=false&isEditing=false&isKollectiveAgentInstalled=false&isEmbed=false&responseType=json`,
+          });
+          const body = await info.json() as { Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } };
+          for (const caption of body.Delivery?.AvailableCaptions ?? []) {
+            const language = typeof caption.Language === "number" ? caption.Language : null;
+            if (!languages.includes(language)) languages.push(language);
+          }
+        } catch {
+          // Fall back to the default track only.
+        }
+        for (const language of languages) {
+          const query = language === null ? "" : `&language=${language}`;
+          const response = await fetch(`/Panopto/Pages/Transcription/GenerateSRT.ashx?id=${encodeURIComponent(deliveryId)}${query}`, {
+            credentials: "same-origin",
+          });
+          if (!response.ok) continue;
+          const text = await response.text();
+          if (text.trim()) return text;
+        }
+        return "";
       }, recording.recordingId);
 
       const { text, cueCount } = srtToTranscript(srt);
@@ -611,6 +645,12 @@ export class BrowserMoodleClient {
       authenticated.courseLinkCount > 0;
 
     if (authenticated.notLoggedIn || !authenticated.hasSesskey || !hasIdentitySignal) {
+      const title = await opened.page.title().catch(() => "");
+      if (isBrowserCheckTitle(title)) {
+        // Not a sign-out: UCL's Cloudflare check is still showing. Say so, so
+        // the hosted runtime does not ask the user to sign in again.
+        throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
+      }
       throw new Error(
         "UCL Moodle browser session is not usable or has expired " +
           `(signals: sesskey=${authenticated.hasSesskey}, user=${authenticated.hasUserId}, ` +
