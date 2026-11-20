@@ -63,3 +63,17 @@ sudo systemctl stop ucl-egress-agent
 sudo systemctl status ucl-egress-agent
 journalctl -u ucl-egress-agent
 ```
+
+## Live proof (20 Nov 2026)
+
+- **Agent host:** Raspberry Pi Zero W (armv6, 512 MB) on UCL eduroam (PEAP/MSCHAPv2; password stored only in the Pi's root-only NetworkManager profile). The lyrics services that auto-shut the Pi down are disabled.
+- **Result:** with the Cloud Run runtime routing through the Pi, the full suite passed with no Cloudflare checkbox:
+  - courses (14) in 14.2 s;
+  - COMP0203 outline (11 sections) in 0.5 s;
+  - resources (48 files, including past-test folders) in 6.5 s;
+  - 2025 Test 2 paper read in 4.0 s;
+  - 17 Panopto recordings in 6.5 s;
+  - 28 Oct transcript (35k characters) in 8.8 s.
+- **Without the Pi:** the same Cloud Run instance faced Cloudflare's interactive "Verify you are human" check on Moodle pages and its data endpoint.
+- **Not routed through the Pi:** Panopto's CDN and Moodle's S3 file storage go direct. They are not challenged, and piping them through a Pi Zero made transcripts time out.
+- **Requirement:** the Pi must stay powered and on a network. The switch script `/usr/local/sbin/ucl-eduroam-switch` falls back to the hotspot only when an HTTP 204 connectivity check fails.
