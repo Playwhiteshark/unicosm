@@ -150,3 +150,10 @@ test("Moodle resource page candidates prefer the resource file over embedded ima
   assert.match(ordered[0] ?? "", /mod_resource\/content\/1\/Lecture05\.pdf$/);
   assert.match(ordered[ordered.length - 1] ?? "", /\.(png|jpg)$/);
 });
+
+test("forced-download Moodle files get a MIME type from their filename", async () => {
+  const { mimeForDownloadName } = await import("../src/moodle/browser-client.js");
+  assert.equal(mimeForDownloadName("Lecture 05.PPTX"), "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+  assert.equal(mimeForDownloadName("notes.pdf"), "application/pdf");
+  assert.equal(mimeForDownloadName("mystery.bin"), "application/octet-stream");
+});

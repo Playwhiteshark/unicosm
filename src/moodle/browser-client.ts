@@ -567,10 +567,22 @@ export class BrowserMoodleClient {
       throw new Error("Moodle returned a resource URL outside the configured HTTPS Moodle host.");
     }
 
-    const initial = await page.goto(source.toString(), {
-      waitUntil: "commit",
-      timeout: 60_000,
-    });
+    // Resources set to "force download" never render: Chromium turns the
+    // navigation into a download and page.goto rejects. Capture that download.
+    const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
+    let initial;
+    try {
+      initial = await page.goto(source.toString(), {
+        waitUntil: "commit",
+        timeout: 60_000,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/download is starting/i.test(message)) throw error;
+      const started = await download;
+      if (!started) throw new Error("Moodle resource started a download that could not be captured.");
+      return downloadedFileResponse(started);
+    }
     if (!initial) throw new Error("Moodle resource navigation returned no response.");
     if (initial.status() < 200 || initial.status() >= 300) {
       throw new Error(`Moodle resource navigation failed with HTTP ${initial.status()}.`);
@@ -586,6 +598,10 @@ export class BrowserMoodleClient {
     }
 
     const finalUrl = new URL(initial.url());
+    // Embedded-display resources put the document in an <object>/<iframe>
+    // further down the page; at "commit" only the header (with the user's
+    // avatar) may have arrived. Read the HTML once the document has parsed.
+    await page.waitForLoadState("domcontentloaded", { timeout: 30_000 }).catch(() => undefined);
     const html = await page.content();
     for (const candidate of pluginfileCandidates(html, finalUrl)) {
       try {
@@ -787,6 +803,51 @@ export function classifyBrowserResourceResponse(
     return "file";
   } catch {
     return "reject";
+  }
+}
+
+const DOWNLOAD_MIME_BY_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  doc: "application/msword",
+  xls: "application/vnd.ms-excel",
+  odt: "application/vnd.oasis.opendocument.text",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  txt: "text/plain",
+  csv: "text/csv",
+  zip: "application/zip",
+};
+
+export function mimeForDownloadName(filename: string): string {
+  const extension = filename.toLowerCase().split(".").pop() ?? "";
+  return DOWNLOAD_MIME_BY_EXTENSION[extension] ?? "application/octet-stream";
+}
+
+async function downloadedFileResponse(download: import("playwright-core").Download): Promise<BrowserFetchedResponse> {
+  const filePath = await download.path();
+  try {
+    const size = fs.statSync(filePath).size;
+    if (size > MAX_RAW_DOWNLOAD_BYTES) {
+      throw new Error(`Selected Moodle file exceeds the ${MAX_RAW_DOWNLOAD_BYTES / 1024 / 1024} MB raw download limit.`);
+    }
+    const filename = download.suggestedFilename();
+    const bytes = fs.readFileSync(filePath);
+    return {
+      status: 200,
+      url: download.url(),
+      headers: {
+        "content-type": mimeForDownloadName(filename),
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        "content-length": String(bytes.byteLength),
+      },
+      bytes,
+    };
+  } finally {
+    // Do not leave a copy of the user's course file in Playwright's temp area.
+    await download.delete().catch(() => undefined);
   }
 }
 
