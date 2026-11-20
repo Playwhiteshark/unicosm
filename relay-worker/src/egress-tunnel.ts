@@ -142,11 +142,13 @@ export class EgressTunnel extends DurableObject<Env> {
     let wireRequest: Uint8Array;
     try {
       const authorization = request.headers.get("Authorization") ?? undefined;
+      const shutdownToken = request.headers.get("X-Shutdown-Token") ?? undefined;
       const contentType = request.headers.get("Content-Type") ?? undefined;
       wireRequest = buildPiHttpRequest({
         method: request.method,
         pathAndQuery: `${path}${url.search}`,
         ...(authorization ? { authorization } : {}),
+        ...(shutdownToken ? { shutdownToken } : {}),
         ...(contentType ? { contentType } : {}),
         body,
       });
