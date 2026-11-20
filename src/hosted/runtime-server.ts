@@ -126,6 +126,11 @@ export class HostedRuntime {
       return await (await this.ensureSession()).callTool(tool, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (/cloudflare browser check/i.test(message) && (tool.startsWith("moodle_") || tool === "connector_status")) {
+        // A human-verification checkbox, not a sign-out: no silent refresh can
+        // pass it. Hand the user the sign-in view so they can tick it.
+        throw new Error(this.humanCheckInstruction());
+      }
       const provider = authProviderForError(tool, message);
       if (!provider) throw error;
 
@@ -139,6 +144,11 @@ export class HostedRuntime {
       }
       throw new Error(`${hostedErrorText(message)} ${this.signinInstruction(provider)}`.slice(0, MAX_ERROR_CHARS));
     }
+  }
+
+  humanCheckInstruction(): string {
+    const link = signinLink(this.options.relayOrigin, mintSigninToken(this.key, "moodle"));
+    return `UCL Moodle's Cloudflare protection is asking the cloud connector for a human check ("Verify you are human"). You are still signed in. Open this private link on any device (valid 15 minutes), tick the box in the live view, wait for "Signed in", then retry: ${link}`;
   }
 
   signinInstruction(provider: SigninProvider): string {

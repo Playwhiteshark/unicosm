@@ -8,6 +8,7 @@ import {
   assertProductionToolName,
   auditProductionTools,
   normalizeProductionToolResult,
+  PRODUCTION_TOOL_DEADLINE_MS,
   type ProductionToolAudit,
   type ProductionToolName,
 } from "./production-tool-policy.js";
@@ -57,10 +58,13 @@ export class ProductionMcpSession {
 
     return this.enqueue(async () => {
       const client = this.requireClient();
-      const result = await client.callTool({
-        name: approvedName,
-        arguments: argumentsValue,
-      });
+      // The SDK's default 60 s request timeout is shorter than the relay's
+      // 90 s deadline; a cold hosted call (browser launch, Moodle, Panopto
+      // LTI, captions) can need most of that budget.
+      const result = await client.callTool(
+        { name: approvedName, arguments: argumentsValue },
+        { timeout: PRODUCTION_TOOL_DEADLINE_MS - 5_000 },
+      );
       return normalizeProductionToolResult(approvedName, result);
     });
   }
