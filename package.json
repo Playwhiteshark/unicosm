@@ -38,7 +38,8 @@
     "hosted:push-state": "tsx src/hosted/push-state.ts push",
     "hosted:signin-link": "tsx src/hosted/push-state.ts link",
     "hosted:status": "tsx src/hosted/push-state.ts status",
-    "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts"
+    "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
+    "hosted:call": "tsx src/hosted/push-state.ts call"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",

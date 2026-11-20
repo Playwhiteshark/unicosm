@@ -69,6 +69,22 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ store: body.store, cookieCount: body.cookieCount, domains: body.domains }, null, 2));
     return;
   }
+  if (command === "call") {
+    // Verification helper: run one approved tool on the cloud runtime and print
+    // only whether it succeeded plus a short, size-bounded preview.
+    if (!provider) throw new Error("Usage: npm run hosted:call -- <tool> [json-arguments]");
+    const args = process.argv[4] ? JSON.parse(process.argv[4]) as Record<string, unknown> : {};
+    const base = required("UCL_RUNTIME_URL").replace(/\/+$/, "");
+    const response = await fetch(`${base}/call`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${required("UCL_RUNTIME_TOKEN")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ tool: provider, arguments: args }),
+    });
+    const body = await response.json() as { ok?: boolean; content?: string; error?: string };
+    console.log(JSON.stringify({ ok: body.ok === true, chars: body.content?.length ?? 0, error: body.error }, null, 2));
+    if (body.ok !== true) process.exitCode = 1;
+    return;
+  }
   if (command === "link") {
     if (provider !== "moodle" && provider !== "union") throw new Error("Usage: npm run hosted:signin-link -- moodle|union");
     console.log(String((await call("/signin-link", { method: "POST", body: JSON.stringify({ provider }) })).link));

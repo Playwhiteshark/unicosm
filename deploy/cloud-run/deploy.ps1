@@ -29,6 +29,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# A freshly installed Cloud SDK may not be on PATH in an already-open shell.
+$sdkBin = Join-Path $env:LOCALAPPDATA "Google\Cloud SDK\google-cloud-sdk\bin"
+if (-not (Get-Command gcloud -ErrorAction SilentlyContinue) -and (Test-Path $sdkBin)) { $env:PATH = "$sdkBin;$env:PATH" }
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $repoRoot
 
@@ -138,6 +141,9 @@ if (-not $SkipRelay) {
     if ($LASTEXITCODE -ne 0) { throw "wrangler secret put RUNTIME_URL failed" }
     $token | npx wrangler secret put RUNTIME_TOKEN
     if ($LASTEXITCODE -ne 0) { throw "wrangler secret put RUNTIME_TOKEN failed" }
+    # Deploy the relay code that knows how to forward to Cloud Run and serve /signin.
+    npx wrangler deploy
+    if ($LASTEXITCODE -ne 0) { throw "wrangler deploy failed" }
   } finally {
     Pop-Location
   }
