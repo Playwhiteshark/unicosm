@@ -153,7 +153,7 @@ Write-Host "Runtime health: ok=$($health.ok)"
 # Local helper settings (gitignored .env). Token read from Secret Manager, not echoed.
 $token = Get-GcloudValue secrets versions access latest --secret $secret
 $lines = @()
-if (Test-Path $EnvFile) { $lines = Get-Content $EnvFile | Where-Object { $_ -notmatch '^(UCL_RUNTIME_URL|UCL_RUNTIME_TOKEN)=' } }
+if (Test-Path $EnvFile) { $lines = @(Get-Content $EnvFile | Where-Object { $_ -notmatch '^(UCL_RUNTIME_URL|UCL_RUNTIME_TOKEN)=' }) }
 $lines += "UCL_RUNTIME_URL=$url"
 $lines += "UCL_RUNTIME_TOKEN=$token"
 [System.IO.File]::WriteAllText((Join-Path $repoRoot $EnvFile), (($lines -join "`n") + "`n"), $utf8NoBom)
