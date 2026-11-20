@@ -54,6 +54,8 @@ sudo chmod 600 /etc/ucl-egress/agent.env
 sudo sh deploy/pi-egress/install.sh
 ```
 
+Keep the deployment scripts and related Linux runtime files LF-terminated because the Pi runs them directly.
+
 The installer creates `/opt/ucl-egress/venv`, installs the pinned `websockets` dependency, and enables `ucl-egress-agent.service` as user `egress-user`. The service reconnects with exponential backoff capped at 60 seconds and logs only connection state, destination hostnames and per-stream byte counts.
 
 To stop or inspect it:
