@@ -76,7 +76,7 @@ export class EgressTunnel extends DurableObject<Env> {
 }
 
 function roleFromPath(pathname: string): EgressRole | null {
-  if (pathname === "/egress/agent") return "agent";
-  if (pathname === "/egress/client") return "client";
+  if (pathname === "/egress/agent" || pathname === "/admin/agent") return "agent";
+  if (pathname === "/egress/client" || pathname === "/admin/client") return "client";
   return null;
 }

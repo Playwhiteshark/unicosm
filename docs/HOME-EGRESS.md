@@ -64,6 +64,82 @@ sudo systemctl status ucl-egress-agent
 journalctl -u ucl-egress-agent
 ```
 
+## Outbound SSH admin channel
+
+The same relay and framed TCP protocol provide a separate outbound-only admin
+channel for remote SSH when the Pi is on UCL eduroam. Eduroam client isolation
+and the Pi's private `10.x` address do not need an exception: the Pi agent and
+the laptop client each initiate a WebSocket connection to the public relay.
+
+```text
+OpenSSH -> ProxyCommand -> wss://<relay>/admin/client
+                              -> EgressTunnel instance "admin"
+                              -> wss://<relay>/admin/agent -> 127.0.0.1:22 on Pi
+```
+
+The admin routes reuse the existing `EgressTunnel` Durable Object class but
+rendezvous in the separate `idFromName("admin")` instance. Configure two
+independent optional Worker secrets:
+
+```sh
+cd relay-worker
+npx wrangler secret put ADMIN_AGENT_TOKEN
+npx wrangler secret put ADMIN_CLIENT_TOKEN
+```
+
+Both `/admin/agent` and `/admin/client` return `503` until their corresponding
+secret is configured. `ADMIN_AGENT_TOKEN` authenticates only the Pi side;
+`ADMIN_CLIENT_TOKEN` authenticates only the laptop side.
+
+On the Pi, create `/etc/ucl-egress/admin.env` with the agent route and the
+`ADMIN_AGENT_TOKEN` value:
+
+```text
+UCL_EGRESS_AGENT_URL=wss://<relay>/admin/agent
+UCL_EGRESS_AGENT_TOKEN=<same random ADMIN_AGENT_TOKEN Worker secret>
+```
+
+Protect it before rerunning the installer:
+
+```sh
+sudo chown root:root /etc/ucl-egress/admin.env
+sudo chmod 600 /etc/ucl-egress/admin.env
+sudo sh deploy/pi-egress/install.sh
+```
+
+When that root-owned mode-`600` file exists, the installer also installs and
+starts `ucl-admin-agent.service`. If it is absent, admin-agent installation is
+skipped and the ordinary home-egress service is unchanged. The admin service
+sets `UCL_EGRESS_MODE=admin`; in this mode the agent accepts only the exact
+`127.0.0.1:22` OPEN target and returns `OPEN_FAIL` for every other destination.
+
+On the laptop, put the client route and `ADMIN_CLIENT_TOKEN` value in the
+repository-root gitignored `.env`, or set them in the `ProxyCommand` process
+environment:
+
+```text
+UCL_ADMIN_URL=wss://<relay>/admin/client
+UCL_ADMIN_TOKEN=<same random ADMIN_CLIENT_TOKEN Worker secret>
+```
+
+`tools/pi-ssh-proxy.mjs` is a Node.js 20+ OpenSSH `ProxyCommand`. It uses the
+existing `ws` dependency and a minimal in-file implementation of the canonical
+five-byte frame codec; deterministic tests compare that copy byte-for-byte with
+`src/hosted/egress-protocol.ts`. The helper writes diagnostics only to stderr,
+leaving stdout exclusively for SSH tunnel bytes.
+
+Add this entry to the laptop's SSH config, replacing `<repo>` with the local
+repository path:
+
+```sshconfig
+Host my-server-remote
+  User egress-user
+  ProxyCommand node "<repo>/tools/pi-ssh-proxy.mjs"
+```
+
+Then connect normally with `ssh my-server-remote`. SSH key authentication stays
+end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
+
 ## Live proof (20 Nov 2026)
 
 - **Agent host:** Raspberry Pi Zero W (armv6, 512 MB) on UCL eduroam (PEAP/MSCHAPv2; password stored only in the Pi's root-only NetworkManager profile). The lyrics services that auto-shut the Pi down are disabled.
