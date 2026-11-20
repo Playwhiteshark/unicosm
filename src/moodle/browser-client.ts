@@ -790,7 +790,7 @@ export function classifyBrowserResourceResponse(
   }
 }
 
-function pluginfileCandidates(html: string, baseUrl: URL): string[] {
+export function pluginfileCandidates(html: string, baseUrl: URL): string[] {
   const matches = new Set<string>();
   const pattern = /(?:href|src|data)\s*=\s*["']([^"']*(?:\/webservice\/pluginfile\.php|\/pluginfile\.php)[^"']*)["']/gi;
   for (const match of html.matchAll(pattern)) {
@@ -806,7 +806,16 @@ function pluginfileCandidates(html: string, baseUrl: URL): string[] {
       // Ignore malformed candidate URLs.
     }
   }
-  return [...matches];
+  // A resource page also embeds theme/course images served from pluginfile.php.
+  // Try the resource's own file area first and images last, so a logo or course
+  // image is never mistaken for the selected document.
+  const rank = (candidate: string): number => {
+    const pathname = new URL(candidate).pathname;
+    if (pathname.includes("/mod_resource/content/")) return 0;
+    if (/\.(png|jpe?g|gif|svg|webp|ico)$/i.test(pathname)) return 2;
+    return 1;
+  };
+  return [...matches].sort((a, b) => rank(a) - rank(b));
 }
 
 function filenameFromResponse(response: BrowserFetchedResponse, fallback: string): string {

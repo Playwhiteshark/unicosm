@@ -140,3 +140,13 @@ test("hosted child environment keeps container settings but not the runtime secr
   assert.equal(env.UCL_MOODLE_BROWSER_PROFILE, "/data/p");
   assert.equal(env.UCL_RUNTIME_TOKEN, undefined);
 });
+
+test("Moodle resource page candidates prefer the resource file over embedded images", async () => {
+  const { pluginfileCandidates } = await import("../src/moodle/browser-client.js");
+  const html = `<img src="https://moodle.ucl.ac.uk/pluginfile.php/1/theme_boost/logo/x/logo.png">
+    <img src="https://moodle.ucl.ac.uk/pluginfile.php/2/course/overviewfiles/cover.jpg">
+    <a href="https://moodle.ucl.ac.uk/pluginfile.php/3/mod_resource/content/1/Lecture05.pdf">Lecture</a>`;
+  const ordered = pluginfileCandidates(html, new URL("https://moodle.ucl.ac.uk/mod/resource/view.php?id=1"));
+  assert.match(ordered[0] ?? "", /mod_resource\/content\/1\/Lecture05\.pdf$/);
+  assert.match(ordered[ordered.length - 1] ?? "", /\.(png|jpg)$/);
+});
