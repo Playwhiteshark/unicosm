@@ -1,6 +1,6 @@
 const HTML_HEADERS = {
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; base-uri 'none'; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "Content-Type": "text/html; charset=utf-8",
@@ -33,7 +33,7 @@ body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0
 <body>
 <h1>Connect UCL Study Connector</h1>
 <p><strong>${safeClient}</strong> is requesting read-only access to UCL Study Connector.</p>
-<p>For normal use, enter the pairing code from your local companion. Moodle credentials and browser session data stay on your computer.</p>
+<p>For normal use, enter your private pairing code. Your UCL password is never stored; sign-in sessions stay in your own connector runtime.</p>
 ${errorMarkup}
 <form method="post">
 <label for="pairing_secret">Pairing code</label>
