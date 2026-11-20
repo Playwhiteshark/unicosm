@@ -7,6 +7,7 @@ import {
 import { proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
 import { publicPageResponse } from "./public-pages.js";
+import { PI_HTTP_BODY_LIMIT, piShortcutPathAllowed } from "../../src/hosted/pi-shortcut-http.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
 export type RelayAuthProps = {
@@ -33,6 +34,10 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
 
     if (url.pathname === "/device") {
       return handleDevice(request, env);
+    }
+
+    if (url.pathname.startsWith("/pi/")) {
+      return handlePiShortcut(request, env, url);
     }
 
     if (
@@ -116,6 +121,26 @@ async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> 
     return new Response("Unknown account", { status: 403 });
   }
   const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
+  return await stub.fetch(request);
+}
+
+async function handlePiShortcut(request: Request, env: OAuthEnv, url: URL): Promise<Response> {
+  const path = url.pathname.slice("/pi".length);
+  if (!piShortcutPathAllowed(path)) return Response.json({ error: "not found" }, { status: 404 });
+  if (request.method !== "GET" && request.method !== "POST") {
+    return Response.json(
+      { error: "method not allowed" },
+      { status: 405, headers: { Allow: "GET, POST", "Cache-Control": "no-store" } },
+    );
+  }
+  const contentLength = request.headers.get("Content-Length");
+  if (
+    contentLength !== null
+    && (!/^(0|[1-9][0-9]*)$/.test(contentLength) || Number(contentLength) > PI_HTTP_BODY_LIMIT)
+  ) {
+    return Response.json({ error: "request body too large" }, { status: 413 });
+  }
+  const stub = env.EGRESS_TUNNEL.get(env.EGRESS_TUNNEL.idFromName("admin"));
   return await stub.fetch(request);
 }
 

@@ -53,7 +53,7 @@ def host_allowed(host: str, port: int) -> bool:
 
 def target_allowed(host: str, port: int, mode: str) -> bool:
     if mode == "admin":
-        return host == "127.0.0.1" and port == 22
+        return host == "127.0.0.1" and port in (22, 8765)
     if mode == "egress":
         return host_allowed(host, port)
     return False
@@ -74,7 +74,7 @@ def decode_frame(message: bytes) -> tuple[int, int, bytes]:
 
 def parse_target(payload: bytes, mode: str = "egress") -> tuple[str, int]:
     target = payload.decode("utf-8")
-    if mode == "admin" and target != "127.0.0.1:22":
+    if mode == "admin" and target not in ("127.0.0.1:22", "127.0.0.1:8765"):
         raise ValueError("target not allowed")
     host, separator, port_text = target.rpartition(":")
     if not separator or not port_text.isascii() or not port_text.isdigit():
