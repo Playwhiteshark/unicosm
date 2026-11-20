@@ -175,3 +175,12 @@ function closeWebSocketServer(server: WebSocketServer): Promise<void> {
   for (const client of server.clients) client.terminate();
   return new Promise((resolve) => server.close(() => resolve()));
 }
+
+test("only Cloudflare-fronted and sign-in hosts are routed via the home agent", async () => {
+  const { egressRouteViaHome } = await import("../src/hosted/egress-protocol.js");
+  assert.equal(egressRouteViaHome("moodle.ucl.ac.uk", 443), true);
+  assert.equal(egressRouteViaHome("login.microsoftonline.com", 443), true);
+  assert.equal(egressRouteViaHome("static-assets-cdn.i.cloud.panopto.eu", 443), false);
+  assert.equal(egressRouteViaHome("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), false);
+  assert.equal(egressRouteViaHome("moodle.ucl.ac.uk", 80), false);
+});

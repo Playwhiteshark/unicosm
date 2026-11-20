@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import {
   decodeEgressFrame,
   EGRESS_FRAME_TYPE,
-  egressHostAllowed,
+  egressRouteViaHome,
   encodeEgressFrame,
 } from "./egress-protocol.js";
 
@@ -218,7 +218,7 @@ export class EgressSocksServer {
       const portBytes = await reader.read(2);
       const port = portBytes.readUInt16BE(0);
       let streamId: number | undefined;
-      if (egressHostAllowed(host, port)) streamId = await this.openTunnel(socket, host, port);
+      if (egressRouteViaHome(host, port)) streamId = await this.openTunnel(socket, host, port);
       if (streamId !== undefined) {
         socket.write(successReply(socket));
         this.pipeTunnel(streamId, socket);

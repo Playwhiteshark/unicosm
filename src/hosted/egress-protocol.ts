@@ -66,6 +66,28 @@ export function decodeEgressFrame(data: ArrayBuffer | ArrayBufferView): EgressFr
   };
 }
 
+/**
+ * Hosts the cloud runtime actually sends through the home agent: the ones
+ * behind UCL's Cloudflare or tied to the sign-in location. Panopto's CDN and
+ * Moodle's S3 file storage are not challenged and are bulky, so they go direct
+ * (the agent still permits them, for compatibility).
+ */
+const ROUTE_VIA_HOME_SUFFIXES = [
+  "ucl.ac.uk",
+  "studentsunionucl.org",
+  "login.microsoftonline.com",
+  "login.microsoft.com",
+  "login.live.com",
+  "microsoftazuread-sso.com",
+  "challenges.cloudflare.com",
+] as const;
+
+export function egressRouteViaHome(host: string, port: number): boolean {
+  if (!egressHostAllowed(host, port)) return false;
+  const normalized = host.trim().toLowerCase().replace(/\.$/, "");
+  return ROUTE_VIA_HOME_SUFFIXES.some((suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`));
+}
+
 export function egressHostAllowed(host: string, port: number): boolean {
   if (port !== 443) return false;
   const normalized = host.trim().toLowerCase().replace(/\.+$/, "");
