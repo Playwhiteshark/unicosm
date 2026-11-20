@@ -35,13 +35,37 @@ if (-not (Get-Command gcloud -ErrorAction SilentlyContinue) -and (Test-Path $sdk
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $repoRoot
 
+# Windows PowerShell 5.1 turns native stderr (gcloud's progress and expected
+# "not found" output) into terminating errors under "Stop", so native calls
+# run under "Continue" and are judged by their exit code alone.
 function Invoke-Gcloud {
-  & gcloud @args
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { & gcloud @args 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $previous }
   if ($LASTEXITCODE -ne 0) { throw "gcloud $($args -join ' ') failed with exit code $LASTEXITCODE" }
 }
 function Test-Gcloud {
-  & gcloud @args *> $null
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { & gcloud @args *> $null } finally { $ErrorActionPreference = $previous }
   return $LASTEXITCODE -eq 0
+}
+function Get-GcloudValue {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { $value = & gcloud @args 2>$null } finally { $ErrorActionPreference = $previous }
+  if ($LASTEXITCODE -ne 0) { throw "gcloud $($args[0]) $($args[1]) failed with exit code $LASTEXITCODE" }
+  return ("$value").Trim()
+}
+function Invoke-Wrangler {
+  param([string]$InputText, [string[]]$Arguments)
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    if ($InputText) { $InputText | & npx wrangler @Arguments 2>&1 | ForEach-Object { "$_" } }
+    else { & npx wrangler @Arguments 2>&1 | ForEach-Object { "$_" } }
+  } finally { $ErrorActionPreference = $previous }
+  if ($LASTEXITCODE -ne 0) { throw "wrangler $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
 $repo = "ucl-study"
@@ -65,12 +89,14 @@ if (-not (Test-Gcloud artifacts repositories describe $repo --location $Region))
 }
 # Keep only the newest image so storage stays inside the 0.5 GB free tier.
 $policy = Join-Path ([System.IO.Path]::GetTempPath()) "ucl-ar-cleanup.json"
-@'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)  # gcloud and dotenv reject a BOM
+$policyJson = @'
 [
   {"name": "keep-newest", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 1}},
   {"name": "delete-rest", "action": {"type": "Delete"}, "condition": {"tagState": "any"}}
 ]
-'@ | Set-Content -Encoding utf8 $policy
+'@
+[System.IO.File]::WriteAllText($policy, $policyJson, $utf8NoBom)
 Invoke-Gcloud artifacts repositories set-cleanup-policies $repo --location $Region --policy $policy --no-dry-run --quiet
 Remove-Item $policy -Force
 
@@ -118,32 +144,29 @@ Invoke-Gcloud run deploy $Service `
   --set-env-vars "UCL_HOSTED_STATE_BUCKET=$bucket,UCL_PUBLIC_RELAY_ORIGIN=$relayOrigin" `
   --quiet
 
-$url = (& gcloud run services describe $Service --region $Region --format "value(status.url)").Trim()
+$url = Get-GcloudValue run services describe $Service --region $Region --format "value(status.url)"
 if (-not $url.StartsWith("https://")) { throw "Could not read the Cloud Run URL." }
 Write-Host "Runtime URL: $url"
-$health = Invoke-RestMethod -Uri "$url/healthz" -TimeoutSec 120
+$health = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 120
 Write-Host "Runtime health: ok=$($health.ok)"
 
 # Local helper settings (gitignored .env). Token read from Secret Manager, not echoed.
-$token = (& gcloud secrets versions access latest --secret $secret).Trim()
+$token = Get-GcloudValue secrets versions access latest --secret $secret
 $lines = @()
 if (Test-Path $EnvFile) { $lines = Get-Content $EnvFile | Where-Object { $_ -notmatch '^(UCL_RUNTIME_URL|UCL_RUNTIME_TOKEN)=' } }
 $lines += "UCL_RUNTIME_URL=$url"
 $lines += "UCL_RUNTIME_TOKEN=$token"
-Set-Content -Path $EnvFile -Value $lines -Encoding utf8
+[System.IO.File]::WriteAllText((Join-Path $repoRoot $EnvFile), (($lines -join "`n") + "`n"), $utf8NoBom)
 Write-Host "Wrote UCL_RUNTIME_URL/UCL_RUNTIME_TOKEN to $EnvFile (gitignored)."
 
 if (-not $SkipRelay) {
   Write-Host "Pointing the Cloudflare relay at the runtime..."
   Push-Location relay-worker
   try {
-    $url | npx wrangler secret put RUNTIME_URL
-    if ($LASTEXITCODE -ne 0) { throw "wrangler secret put RUNTIME_URL failed" }
-    $token | npx wrangler secret put RUNTIME_TOKEN
-    if ($LASTEXITCODE -ne 0) { throw "wrangler secret put RUNTIME_TOKEN failed" }
+    Invoke-Wrangler -InputText $url -Arguments @("secret", "put", "RUNTIME_URL")
+    Invoke-Wrangler -InputText $token -Arguments @("secret", "put", "RUNTIME_TOKEN")
     # Deploy the relay code that knows how to forward to Cloud Run and serve /signin.
-    npx wrangler deploy
-    if ($LASTEXITCODE -ne 0) { throw "wrangler deploy failed" }
+    Invoke-Wrangler -Arguments @("deploy")
   } finally {
     Pop-Location
   }

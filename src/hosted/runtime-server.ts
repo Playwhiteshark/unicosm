@@ -299,7 +299,8 @@ export function createRuntimeServer(runtime: HostedRuntime, runtimeToken: string
   const server = http.createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? "/", "http://runtime.local");
-      if (request.method === "GET" && url.pathname === "/healthz") {
+      // Cloud Run reserves paths ending in "z" (e.g. /healthz), so /health is canonical.
+      if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/healthz")) {
         json(response, 200, { ok: true, service: "ucl-study-connector-runtime" });
         return;
       }

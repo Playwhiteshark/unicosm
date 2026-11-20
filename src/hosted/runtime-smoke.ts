@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   const results: Record<string, boolean> = {};
 
   try {
-    results.health = (await fetch(`${base}/healthz`)).ok;
+    results.health = (await fetch(`${base}/health`)).ok;
     results.rejectsMissingBearer = (await fetch(`${base}/call`, { method: "POST", body: "{}" })).status === 401;
 
     const call = await fetch(`${base}/call`, {
