@@ -53,6 +53,21 @@ export function hostedErrorText(message: string): string {
     .trim();
 }
 
+/**
+ * The stdio connector child needs the container's settings (UCL_* paths,
+ * DISPLAY/XAUTHORITY from xvfb-run, Playwright browser path). The MCP SDK's
+ * default child environment drops them, so pass the runtime's environment
+ * through, minus the runtime's own bearer secret.
+ */
+export function hostedChildEnvironment(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const child: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined || name === "UCL_RUNTIME_TOKEN") continue;
+    child[name] = value;
+  }
+  return child;
+}
+
 export function bearerMatches(header: string | undefined, expected: string): boolean {
   if (!header?.startsWith("Bearer ")) return false;
   const given = Buffer.from(header.slice("Bearer ".length));
@@ -260,7 +275,7 @@ export class HostedRuntime {
   private async ensureSession(): Promise<ProductionMcpSession> {
     if (this.session) return this.session;
     this.sessionStarting ??= (async () => {
-      const session = new ProductionMcpSession();
+      const session = new ProductionMcpSession({ env: hostedChildEnvironment() });
       await session.connect();
       this.session = session;
       return session;

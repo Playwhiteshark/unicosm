@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { forwardToCloudRuntime, cloudRuntimeConfigured } from "../relay-worker/src/cloud-runtime.js";
 import { providerCookieHosts, signinHostAllowed } from "../src/hosted/browser-auth.js";
 import { parseSigninInput } from "../src/hosted/remote-signin.js";
-import { authProviderForError, bearerMatches, hostedErrorText } from "../src/hosted/runtime-server.js";
+import { authProviderForError, bearerMatches, hostedChildEnvironment, hostedErrorText } from "../src/hosted/runtime-server.js";
 import { mintSigninToken, signinKey, signinLink, verifySigninToken } from "../src/hosted/signin-token.js";
 import { mergeHostedState, parseHostedState, replaceHostCookies, type StoredCookie } from "../src/hosted/state-store.js";
 
@@ -132,4 +132,11 @@ test("relay forwards to the cloud runtime and maps failures", async () => {
   assert.equal(failed.ok, false);
   const unreachable = await forwardToCloudRuntime(env, call, (async () => { throw new TypeError("network"); }) as typeof fetch);
   assert.equal(unreachable.ok, false);
+});
+
+test("hosted child environment keeps container settings but not the runtime secret", () => {
+  const env = hostedChildEnvironment({ DISPLAY: ":99", UCL_MOODLE_BROWSER_PROFILE: "/data/p", UCL_RUNTIME_TOKEN: "secret", PATH: "/bin" });
+  assert.equal(env.DISPLAY, ":99");
+  assert.equal(env.UCL_MOODLE_BROWSER_PROFILE, "/data/p");
+  assert.equal(env.UCL_RUNTIME_TOKEN, undefined);
 });
