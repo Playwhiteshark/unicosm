@@ -34,6 +34,10 @@ interface FileRef {
 }
 
 const MAX_FOLDERS_PER_COURSE = 20;
+/** Reuse a verified signed-in page for this long instead of reloading the dashboard. */
+const SESSION_REUSE_MS = 10 * 60_000;
+/** Minimum spacing between Moodle page loads, so calls look like ordinary browsing. */
+const MIN_NAVIGATION_GAP_MS = 1_500;
 const FOLDER_LISTING_TTL_MS = 10 * 60_000;
 const MAX_FILES_PER_FOLDER = 100;
 
@@ -104,6 +108,9 @@ export class BrowserMoodleClient {
   private page: Page | undefined;
   private opening: Promise<{ context: BrowserContext; page: Page }> | undefined;
   private readonly fileRefs = new Map<string, FileRef>();
+  /** When the dashboard last confirmed a signed-in session in the open page. */
+  private lastVerifiedAt = 0;
+  private lastNavigationAt = 0;
   /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
   private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
@@ -538,12 +545,12 @@ export class BrowserMoodleClient {
       // dashboard (clearing the check) before the single retry.
       const message = error instanceof Error ? error.message : String(error);
       if (!/MOODLE_AJAX_NOT_JSON/.test(message)) throw error;
-      return await this.ajaxOnce<T>(methodname, args);
+      return await this.ajaxOnce<T>(methodname, args, true);
     }
   }
 
-  private async ajaxOnce<T>(methodname: string, args: Record<string, unknown>): Promise<T> {
-    const { page } = await this.ensureAuthenticated();
+  private async ajaxOnce<T>(methodname: string, args: Record<string, unknown>, forceReload = false): Promise<T> {
+    const { page } = await this.ensureAuthenticated(forceReload);
     const expectedHost = new URL(this.config.siteUrl).hostname;
 
     return page.evaluate(
@@ -594,14 +601,17 @@ export class BrowserMoodleClient {
     );
   }
 
-  private async ensureAuthenticated(): Promise<{
+  private async ensureAuthenticated(forceReload = false): Promise<{
     context: BrowserContext;
     page: Page;
   }> {
     const opened = await this.ensureOpen();
+    if (!forceReload && Date.now() - this.lastVerifiedAt < SESSION_REUSE_MS && (await this.pageHasMoodleSession(opened.page))) {
+      return opened;
+    }
     const dashboardUrl = new URL("/my/courses.php", `${this.config.siteUrl}/`).toString();
 
-    await opened.page.goto(dashboardUrl, {
+    await this.pacedGoto(opened.page, dashboardUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
@@ -660,6 +670,7 @@ export class BrowserMoodleClient {
       );
     }
 
+    this.lastVerifiedAt = Date.now();
     return opened;
   }
 
@@ -744,7 +755,7 @@ export class BrowserMoodleClient {
     const { page } = await this.ensureAuthenticated();
     const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
     sectionUrl.searchParams.set("id", String(embed.sectionid));
-    await page.goto(sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await this.pacedGoto(page, sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForBrowserCheck(page);
 
     const frame = await waitForFrame(page, (candidate) => {
@@ -785,10 +796,32 @@ export class BrowserMoodleClient {
     return { recordings: summarizeSessions(rows as PanoptoSessionRow[]), frame };
   }
 
+  private async pacedGoto(page: Page, url: string, options: Parameters<Page["goto"]>[1]) {
+    const wait = this.lastNavigationAt + MIN_NAVIGATION_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    this.lastNavigationAt = Date.now();
+    return page.goto(url, options);
+  }
+
+  /** True when the open page is a signed-in Moodle page with a usable sesskey. */
+  private async pageHasMoodleSession(page: Page): Promise<boolean> {
+    if (page.isClosed()) return false;
+    try {
+      if (new URL(page.url()).hostname !== new URL(this.config.siteUrl).hostname) return false;
+      return await page.evaluate(() => {
+        const cfg = (window as unknown as { M?: { cfg?: { sesskey?: string | null } } }).M?.cfg;
+        const signedOut = (document.body?.className ?? "").split(/\s+/).includes("notloggedin");
+        return !signedOut && typeof cfg?.sesskey === "string" && cfg.sesskey.length > 0;
+      });
+    } catch {
+      return false;
+    }
+  }
+
   /** List the files a folder activity page links to (same-host mod_folder pluginfile URLs only). */
   private async folderFileLinks(folderUrl: string): Promise<Array<{ name: string; path: string; url: string }>> {
     const { page } = await this.ensureAuthenticated();
-    await page.goto(folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await this.pacedGoto(page, folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitForBrowserCheck(page);
     const expectedHost = new URL(this.config.siteUrl).hostname;
     const links = await page.locator("a[href*='/pluginfile.php/']").evaluateAll((anchors) =>
@@ -819,7 +852,7 @@ export class BrowserMoodleClient {
     const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
     let response;
     try {
-      response = await page.goto(fileUrl, { waitUntil: "commit", timeout: 60_000 });
+      response = await this.pacedGoto(page, fileUrl, { waitUntil: "commit", timeout: 60_000 });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!/download is starting/i.test(message)) throw error;
@@ -850,7 +883,7 @@ export class BrowserMoodleClient {
     const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
     let initial;
     try {
-      initial = await page.goto(source.toString(), {
+      initial = await this.pacedGoto(page, source.toString(), {
         waitUntil: "commit",
         timeout: 60_000,
       });
@@ -911,7 +944,7 @@ export class BrowserMoodleClient {
 
     let lastStatus: number | undefined;
     for (const candidate of candidates) {
-      const response = await page.goto(candidate, {
+      const response = await this.pacedGoto(page, candidate, {
         waitUntil: "commit",
         timeout: 60_000,
       });
