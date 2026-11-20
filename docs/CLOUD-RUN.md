@@ -131,7 +131,20 @@ Then rotate the runtime token: delete the secret and re-run `deploy.ps1`, which 
 
 ## Proof status
 
-- Deterministic unit tests covering tokens, state merge, error mapping, input bounds, host allowlist and relay forwarding: **pass**.
-- Local Windows runtime smoke covering health, bearer rejection, a stdio tool call and a sign-in stream frame: **pass**.
-- CI image build plus container smoke under Xvfb without host IPC: see the `cloud-run-image` job.
-- Live Cloud Run deployment, UCL session acceptance from a Google IP, and a laptop-off ChatGPT read: **not yet run**. They need the user's Google Cloud project; record the results in the tracking issue.
+- **Unit tests:** 64/64 pass, covering tokens, state merge, error mapping, input bounds, the host allowlist, relay forwarding, the child environment and Moodle resource handling.
+- **CI:** the `cloud-run-image` job builds the image and smoke-tests it under Xvfb without host IPC: health, bearer check, stdio tool call, a public Primo search and a sign-in stream frame. It **passes**.
+- **Live deployment, 20 Nov 2026.** Project `<project-id>` in `europe-west1`:
+  - Cloud Run is healthy and the state bucket is in use;
+  - the relay forwards tool calls to Cloud Run;
+  - a $1 budget alert is set;
+  - Claude Code is connected through the relay's OAuth.
+- **First cloud Moodle sign-in.** Microsoft required interactive sign-in from the new location. Its default passkey prompt cannot work in a remote browser, so the hosted browser hides WebAuthn. The user then completed sign-in through the private link, and the runtime saved the state.
+- **Private Moodle reads from the Google IP: proven.** Through the cloud runtime:
+  - `moodle_courses` (14 courses);
+  - `moodle_resources` for COMP0202;
+  - `moodle_read_resource` for the Week 5 Lecture 05 and Lecture 06 PDFs (about 7 s each).
+- **Moodle display modes.** Real Week 5 files exposed two that are now handled: embedded resources, and force-download resources (PPTX).
+- **Not yet observed:**
+  - silent refresh after the cloud Moodle session expires;
+  - a full laptop-powered-off ChatGPT read;
+  - Students' Union sign-in from the cloud (its seeded session had expired).
