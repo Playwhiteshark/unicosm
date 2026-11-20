@@ -7,6 +7,8 @@ export const PRODUCTION_TOOL_NAMES = [
   "moodle_course_outline",
   "moodle_resources",
   "moodle_read_resource",
+  "moodle_recordings",
+  "moodle_recording_transcript",
   "union_status",
   "union_account_section",
   "reading_list_for_module",
@@ -30,7 +32,7 @@ export type ProductionToolAnnotations = {
 export function expectedProductionToolAnnotations(
   name: ProductionToolName,
 ): ProductionToolAnnotations {
-  if (name === "moodle_read_resource") {
+  if (name === "moodle_read_resource" || name === "moodle_recording_transcript") {
     return {
       readOnlyHint: false,
       destructiveHint: false,

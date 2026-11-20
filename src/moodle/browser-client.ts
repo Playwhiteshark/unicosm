@@ -5,6 +5,14 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 import { browserStorageStatePath } from "./browser-state.js";
+import {
+  isPanoptoHost,
+  isPanoptoId,
+  srtToTranscript,
+  summarizeSessions,
+  type PanoptoSessionRow,
+  type RecordingSummary,
+} from "./panopto.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 
 export interface BrowserMoodleConfig {
@@ -21,7 +29,13 @@ interface FileRef {
   moduleName: string;
   moduleUrl: string;
   expiresAt: number;
+  /** Set for a file inside a Moodle folder activity: its same-host pluginfile URL. */
+  folderFileUrl?: string;
 }
+
+const MAX_FOLDERS_PER_COURSE = 20;
+const FOLDER_LISTING_TTL_MS = 10 * 60_000;
+const MAX_FILES_PER_FOLDER = 100;
 
 interface CourseModule {
   id?: number | undefined;
@@ -90,6 +104,8 @@ export class BrowserMoodleClient {
   private page: Page | undefined;
   private opening: Promise<{ context: BrowserContext; page: Page }> | undefined;
   private readonly fileRefs = new Map<string, FileRef>();
+  /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
+  private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
 
   constructor(private readonly config: BrowserMoodleConfig) {
@@ -211,6 +227,29 @@ export class BrowserMoodleClient {
         if (typeof module.id === "number") modulesById.set(module.id, module);
       }
 
+      // Folder activities (e.g. "Past Tests") hold files that the course state
+      // does not list; open each visible folder page and list its files.
+      const folderFiles = new Map<number, Array<{ name: string; path: string; url: string }>>();
+      let folderCount = 0;
+      for (const module of state.cm) {
+        const type = module.module ?? module.modname;
+        const url = safeSameSiteUrl(module.url, this.config.siteUrl);
+        if (type !== "folder" || typeof module.id !== "number" || !url || module.uservisible === false) continue;
+        if (++folderCount > MAX_FOLDERS_PER_COURSE) break;
+        try {
+          const cached = this.folderListings.get(url);
+          if (cached && cached.expiresAt > Date.now()) {
+            folderFiles.set(module.id, cached.files);
+          } else {
+            const files = await this.folderFileLinks(url);
+            this.folderListings.set(url, { files, expiresAt: Date.now() + FOLDER_LISTING_TTL_MS });
+            folderFiles.set(module.id, files);
+          }
+        } catch {
+          folderFiles.set(module.id, []);
+        }
+      }
+
       return {
         courseId,
         sections: state.section.map((section) => {
@@ -230,6 +269,33 @@ export class BrowserMoodleClient {
                 type: moduleType,
                 url: moduleUrl,
               });
+            }
+
+            if (moduleType === "folder" && moduleUrl) {
+              const folderName = module.name ?? "Moodle folder";
+              for (const file of folderFiles.get(module.id) ?? []) {
+                const fileId = randomUUID();
+                const label = `${folderName} / ${file.name}`;
+                this.fileRefs.set(fileId, {
+                  courseId,
+                  moduleId: module.id,
+                  moduleName: label,
+                  moduleUrl,
+                  expiresAt: Date.now() + FILE_ID_TTL_MS,
+                  folderFileUrl: file.url,
+                });
+                resources.push({
+                  fileId,
+                  moduleId: module.id,
+                  moduleName: label,
+                  moduleType: "folder-file",
+                  displayName: label,
+                  folderName,
+                  folderFilePath: file.path,
+                  resolvesOnFetch: true,
+                });
+              }
+              continue;
             }
 
             if (moduleType !== "resource" || !moduleUrl) continue;
@@ -268,6 +334,76 @@ export class BrowserMoodleClient {
     });
   }
 
+  /** List the Panopto lecture recordings embedded in a course's Moodle page. */
+  async recordings(courseId: number) {
+    return this.lifecycle.run(async () => {
+      const listing = await this.panoptoListing(courseId);
+      return {
+        courseId,
+        recordingCount: listing.recordings.length,
+        recordings: listing.recordings,
+        note: "Use moodle_recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
+      };
+    });
+  }
+
+  /** Fetch one recording's captions as timestamped text. The recording must belong to this course's Panopto folder. */
+  async recordingTranscript(courseId: number, recordingId: string, maxChars: number) {
+    return this.lifecycle.run(async () => {
+      if (!isPanoptoId(recordingId)) throw new Error("recordingId must be a recording ID returned by moodle_recordings.");
+      const listing = await this.panoptoListing(courseId);
+      const recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
+      if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call moodle_recordings again.");
+      // Panopto's HasCaptions flag is false for recordings that do have
+      // automatic transcripts, so always ask for the captions.
+      const srt = await listing.frame.evaluate(async (deliveryId) => {
+        // Recordings store captions under different language tracks (the
+        // default track, or a numbered one such as 1). Ask the viewer which
+        // tracks exist, then use the first that returns text.
+        const languages: Array<number | null> = [null];
+        try {
+          const info = await fetch("/Panopto/Pages/Viewer/DeliveryInfo.aspx", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: `deliveryId=${encodeURIComponent(deliveryId)}&invocationId=&isLiveNotes=false&refreshAuthCookie=true&isActiveBroadcast=false&isEditing=false&isKollectiveAgentInstalled=false&isEmbed=false&responseType=json`,
+          });
+          const body = await info.json() as { Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } };
+          for (const caption of body.Delivery?.AvailableCaptions ?? []) {
+            const language = typeof caption.Language === "number" ? caption.Language : null;
+            if (!languages.includes(language)) languages.push(language);
+          }
+        } catch {
+          // Fall back to the default track only.
+        }
+        for (const language of languages) {
+          const query = language === null ? "" : `&language=${language}`;
+          const response = await fetch(`/Panopto/Pages/Transcription/GenerateSRT.ashx?id=${encodeURIComponent(deliveryId)}${query}`, {
+            credentials: "same-origin",
+          });
+          if (!response.ok) continue;
+          const text = await response.text();
+          if (text.trim()) return text;
+        }
+        return "";
+      }, recording.recordingId);
+
+      const { text, cueCount } = srtToTranscript(srt);
+      if (!text) {
+        return { courseId, recording, transcript: "", truncated: false, note: "Panopto returned no caption text for this recording." };
+      }
+      const truncated = text.length > maxChars;
+      return {
+        courseId,
+        recording,
+        cueCount,
+        truncated,
+        transcript: truncated ? `${text.slice(0, maxChars)}\n[truncated]` : text,
+        note: "Automatic Panopto captions; speaker labels and wording may be inaccurate.",
+      };
+    });
+  }
+
   async fetchResource(fileId: string) {
     return this.lifecycle.run(async () => {
       this.pruneFileRefs();
@@ -280,7 +416,9 @@ export class BrowserMoodleClient {
       const moduleUrl = safeSameSiteUrl(current.url, this.config.siteUrl);
       if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
 
-      const response = await this.resolveResourceResponse(moduleUrl);
+      const response = ref.folderFileUrl
+        ? await this.fetchFolderFile(moduleUrl, ref.folderFileUrl)
+        : await this.resolveResourceResponse(moduleUrl);
       const contentLength = Number(response.headers["content-length"] ?? "0");
       if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
         throw new Error(
@@ -467,6 +605,7 @@ export class BrowserMoodleClient {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
+    await waitForBrowserCheck(opened.page);
     const current = new URL(opened.page.url());
     const expected = new URL(this.config.siteUrl);
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
@@ -506,6 +645,12 @@ export class BrowserMoodleClient {
       authenticated.courseLinkCount > 0;
 
     if (authenticated.notLoggedIn || !authenticated.hasSesskey || !hasIdentitySignal) {
+      const title = await opened.page.title().catch(() => "");
+      if (isBrowserCheckTitle(title)) {
+        // Not a sign-out: UCL's Cloudflare check is still showing. Say so, so
+        // the hosted runtime does not ask the user to sign in again.
+        throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
+      }
       throw new Error(
         "UCL Moodle browser session is not usable or has expired " +
           `(signals: sesskey=${authenticated.hasSesskey}, user=${authenticated.hasUserId}, ` +
@@ -573,10 +718,123 @@ export class BrowserMoodleClient {
   private async findCurrentResource(ref: FileRef): Promise<CourseStateModule> {
     const state = await this.courseState(ref.courseId);
     const module = state.cm.find((candidate) => candidate.id === ref.moduleId);
-    if (!module || (module.module ?? module.modname) !== "resource") {
+    const expectedType = ref.folderFileUrl ? "folder" : "resource";
+    if (!module || (module.module ?? module.modname) !== expectedType) {
       throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
     }
     return module;
+  }
+
+  /**
+   * Open the course section holding the Panopto embed. Its LTI launch signs the
+   * browser in to Panopto with the Moodle session; the session list then comes
+   * from the embed frame's own Panopto origin.
+   */
+  private async panoptoListing(courseId: number): Promise<{
+    recordings: RecordingSummary[];
+    frame: import("playwright-core").Frame;
+  }> {
+    const state = await this.courseState(courseId);
+    const embed = state.cm.find((module) =>
+      (module.module ?? module.modname) === "panoptocourseembed" && module.uservisible !== false);
+    if (!embed || typeof embed.sectionid !== "number") {
+      throw new Error("This Moodle course has no visible Panopto lecture recordings.");
+    }
+
+    const { page } = await this.ensureAuthenticated();
+    const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
+    sectionUrl.searchParams.set("id", String(embed.sectionid));
+    await page.goto(sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitForBrowserCheck(page);
+
+    const frame = await waitForFrame(page, (candidate) => {
+      try {
+        const url = new URL(candidate.url());
+        return url.protocol === "https:" && isPanoptoHost(url.hostname) && /\/Panopto\/Pages\/Sessions\/List\.aspx$/i.test(url.pathname);
+      } catch {
+        return false;
+      }
+    }, 45_000);
+    if (!frame) throw new Error("The Panopto recordings list did not load from Moodle. Try again shortly.");
+
+    const rows = await frame.evaluate(async () => {
+      const match = decodeURIComponent(location.hash + location.search).match(/folderID="?([0-9a-f-]{36})/i);
+      if (!match) throw new Error("Panopto embed did not identify the course folder.");
+      const collected: unknown[] = [];
+      for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+        const response = await fetch("/Panopto/Services/Data.svc/GetSessions", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ queryParameters: {
+            query: null, sortColumn: 1, sortAscending: false, maxResults: 100, page: pageIndex,
+            startDate: null, endDate: null, folderID: match[1], bookmarked: false, getFolderData: true,
+            isSharedWithMe: false, isSubscriptionsPage: false, includeArchived: true,
+            includeArchivedStateCount: true, sessionListOnlyArchived: false, includePlaylists: true,
+          } }),
+        });
+        if (!response.ok) throw new Error(`Panopto session list failed with HTTP ${response.status}.`);
+        const body = await response.json() as { d?: { Results?: unknown[]; TotalNumber?: number } };
+        const results = body.d?.Results ?? [];
+        collected.push(...results);
+        if (results.length < 100 || collected.length >= (body.d?.TotalNumber ?? 0)) break;
+      }
+      return collected;
+    });
+
+    return { recordings: summarizeSessions(rows as PanoptoSessionRow[]), frame };
+  }
+
+  /** List the files a folder activity page links to (same-host mod_folder pluginfile URLs only). */
+  private async folderFileLinks(folderUrl: string): Promise<Array<{ name: string; path: string; url: string }>> {
+    const { page } = await this.ensureAuthenticated();
+    await page.goto(folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitForBrowserCheck(page);
+    const expectedHost = new URL(this.config.siteUrl).hostname;
+    const links = await page.locator("a[href*='/pluginfile.php/']").evaluateAll((anchors) =>
+      anchors.map((anchor) => ({
+        href: (anchor as HTMLAnchorElement).href,
+        text: (anchor.textContent ?? "").replace(/\s+/g, " ").trim(),
+      })),
+    );
+    return folderFilesFromLinks(links, expectedHost).slice(0, MAX_FILES_PER_FOLDER);
+  }
+
+  /**
+   * Fetch one file listed inside a folder. The folder page is reopened first so
+   * the file must still be linked from the user's current view of it.
+   */
+  private async fetchFolderFile(folderUrl: string, fileUrl: string): Promise<BrowserFetchedResponse> {
+    const normalize = (value: string) => {
+      const url = new URL(value);
+      url.searchParams.delete("forcedownload");
+      return url.toString();
+    };
+    const current = await this.folderFileLinks(folderUrl);
+    if (!current.some((file) => normalize(file.url) === normalize(fileUrl))) {
+      throw new Error("Selected folder file is no longer listed in that Moodle folder. Call moodle_resources again.");
+    }
+
+    const { page } = await this.ensureAuthenticated();
+    const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
+    let response;
+    try {
+      response = await page.goto(fileUrl, { waitUntil: "commit", timeout: 60_000 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/download is starting/i.test(message)) throw error;
+      const started = await download;
+      if (!started) throw new Error("Moodle folder file started a download that could not be captured.");
+      return downloadedFileResponse(started);
+    }
+    if (!response || response.status() < 200 || response.status() >= 300) {
+      throw new Error(`Moodle folder file download failed${response ? ` with HTTP ${response.status()}` : ""}.`);
+    }
+    const mimeType = normalizeMime(response.headers()["content-type"] ?? "");
+    if (classifyBrowserResourceResponse(response.url(), mimeType, this.config.siteUrl) !== "file") {
+      throw new Error("Moodle folder file did not resolve to a document.");
+    }
+    return this.fetchFinalFileResponse(response.url(), response.request().headers());
   }
 
   private async resolveResourceResponse(moduleUrl: string): Promise<BrowserFetchedResponse> {
@@ -622,6 +880,7 @@ export class BrowserMoodleClient {
     // further down the page; at "commit" only the header (with the user's
     // avatar) may have arrived. Read the HTML once the document has parsed.
     await page.waitForLoadState("domcontentloaded", { timeout: 30_000 }).catch(() => undefined);
+    await waitForBrowserCheck(page);
     const html = await page.content();
     for (const candidate of pluginfileCandidates(html, finalUrl)) {
       try {
@@ -869,6 +1128,86 @@ async function downloadedFileResponse(download: import("playwright-core").Downlo
     // Do not leave a copy of the user's course file in Playwright's temp area.
     await download.delete().catch(() => undefined);
   }
+}
+
+async function waitForFrame(
+  page: Page,
+  predicate: (frame: import("playwright-core").Frame) => boolean,
+  timeoutMs: number,
+): Promise<import("playwright-core").Frame | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = page.frames().find(predicate);
+    if (found) {
+      await found.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined);
+      return found;
+    }
+    await page.waitForTimeout(500);
+  }
+  return undefined;
+}
+
+/** True for Cloudflare's interstitial browser-check page ("Just a moment..."). */
+export function isBrowserCheckTitle(title: string): boolean {
+  return /^just a moment|^attention required|checking your browser/i.test(title.trim());
+}
+
+/**
+ * UCL Moodle is behind Cloudflare. After bursts of navigation it can show a
+ * browser-check interstitial, which a real browser clears by itself within a
+ * few seconds. Wait for that to happen rather than misreading the interstitial
+ * as a signed-out page. Nothing is solved or bypassed here: if the check does
+ * not clear on its own, the normal authentication checks then fail.
+ */
+async function waitForBrowserCheck(page: Page, timeoutMs = 25_000): Promise<void> {
+  let title = "";
+  try {
+    title = await page.title();
+  } catch {
+    return;
+  }
+  if (!isBrowserCheckTitle(title)) return;
+  await page
+    .waitForFunction(
+      () => !/^just a moment|^attention required|checking your browser/i.test(document.title.trim()),
+      undefined,
+      { timeout: timeoutMs, polling: 500 },
+    )
+    .catch(() => undefined);
+  await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined);
+}
+
+export function folderFilesFromLinks(
+  links: Array<{ href: string; text: string }>,
+  expectedHost: string,
+): Array<{ name: string; path: string; url: string }> {
+  const seen = new Set<string>();
+  const files: Array<{ name: string; path: string; url: string }> = [];
+  const marker = "/mod_folder/content/";
+  for (const link of links) {
+    let url: URL;
+    try {
+      url = new URL(link.href);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:" || url.hostname !== expectedHost) continue;
+    const index = url.pathname.indexOf(marker);
+    if (!url.pathname.includes("/pluginfile.php/") || index < 0) continue;
+    url.searchParams.delete("token");
+    // Path after the revision segment: /mod_folder/content/<rev>/<sub/dirs/file>
+    const encodedPath = url.pathname.slice(index + marker.length).split("/").slice(1).join("/");
+    let path = encodedPath;
+    try {
+      path = decodeURIComponent(encodedPath);
+    } catch {
+      // keep the encoded form
+    }
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    files.push({ name: link.text || path.split("/").pop() || path, path, url: url.toString() });
+  }
+  return files;
 }
 
 export function pluginfileCandidates(html: string, baseUrl: URL): string[] {

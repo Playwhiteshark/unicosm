@@ -157,3 +157,44 @@ test("forced-download Moodle files get a MIME type from their filename", async (
   assert.equal(mimeForDownloadName("notes.pdf"), "application/pdf");
   assert.equal(mimeForDownloadName("mystery.bin"), "application/octet-stream");
 });
+
+test("Moodle folder pages yield only same-host mod_folder files, de-duplicated", async () => {
+  const { folderFilesFromLinks } = await import("../src/moodle/browser-client.js");
+  const files = folderFilesFromLinks([
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/Test%202%20Problems.pdf?forcedownload=1", text: "Test 2 Problems.pdf" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/Test%202%20Problems.pdf", text: "" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/9/mod_folder/content/0/sol/Solutions.pdf?token=abc", text: "Solutions.pdf" },
+    { href: "https://moodle.ucl.ac.uk/pluginfile.php/1/theme_boost/logo/x/logo.png", text: "" },
+    { href: "https://evil.example/pluginfile.php/9/mod_folder/content/0/x.pdf", text: "x.pdf" },
+  ], "moodle.ucl.ac.uk");
+  assert.deepEqual(files.map((file) => file.path), ["Test 2 Problems.pdf", "sol/Solutions.pdf"]);
+  assert.equal(files[1]?.url.includes("token="), false);
+});
+
+test("Cloudflare browser-check interstitial titles are recognised", async () => {
+  const { isBrowserCheckTitle } = await import("../src/moodle/browser-client.js");
+  assert.equal(isBrowserCheckTitle("Just a moment..."), true);
+  assert.equal(isBrowserCheckTitle("My courses | UCL Moodle"), false);
+});
+
+test("Panopto SRT becomes merged, timestamped transcript lines", async () => {
+  const { srtToTranscript } = await import("../src/moodle/panopto.js");
+  const srt = "1\r\n00:00:00,000 --> 00:00:08,055\r\nSpeaker 1: Yeah. No.\r\n\r\n2\r\n00:00:08,055 --> 00:00:12,000\r\nSo today, springs.\r\n\r\n3\r\n00:01:02,000 --> 00:01:05,000\r\nSpeaker 2: Question?\r\n";
+  const { text, cueCount } = srtToTranscript(srt);
+  assert.equal(cueCount, 3);
+  assert.deepEqual(text.split("\n"), ["[00:00:00] Speaker 1: Yeah. No. So today, springs.", "[00:01:02] Speaker 2: Question?"]);
+});
+
+test("Panopto session rows map to safe recording summaries", async () => {
+  const { summarizeSessions, isPanoptoHost } = await import("../src/moodle/panopto.js");
+  const rows = summarizeSessions([
+    { DeliveryID: "ABCDEF01-2345-6789-ABCD-EF0123456789", SessionName: "Lecture", StartTime: "/Date(1795165202333)/", Duration: 7198.7, HasCaptions: true },
+    { DeliveryID: "../../etc", SessionName: "bad" },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.recordingId, "abcdef01-2345-6789-abcd-ef0123456789");
+  assert.equal(rows[0]?.durationMinutes, 120);
+  assert.match(rows[0]?.recordedAt ?? "", /^2026-11-20T/);
+  assert.equal(isPanoptoHost("ucl.cloud.panopto.eu"), true);
+  assert.equal(isPanoptoHost("panopto.eu.evil.example"), false);
+});

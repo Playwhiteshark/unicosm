@@ -47,4 +47,22 @@ export function registerMoodleRelayTools(server: McpServer, forward: DeviceForwa
     }),
     annotations: LOCAL_CACHE_WRITE,
   });
+  registerForwardedTool(server, forward, {
+    name: "moodle_recordings",
+    title: "List Moodle lecture recordings",
+    description: "List the Panopto lecture recordings for one enrolled course (title, date, duration). Use moodle_recording_transcript to read what was said in one.",
+    inputSchema: z.object({ courseId: z.number().int().positive() }),
+    annotations: PROVIDER_READ_ONLY,
+  });
+  registerForwardedTool(server, forward, {
+    name: "moodle_recording_transcript",
+    title: "Read a lecture recording transcript",
+    description: "Read the timestamped captions (automatic transcript) of one lecture recording returned by moodle_recordings. Successful reads may enter the disposable document cache for document_search.",
+    inputSchema: z.object({
+      courseId: z.number().int().positive(),
+      recordingId: z.string().min(36).max(36),
+      maxChars: z.number().int().min(1_000).max(400_000).default(150_000),
+    }),
+    annotations: LOCAL_CACHE_WRITE,
+  });
 }
