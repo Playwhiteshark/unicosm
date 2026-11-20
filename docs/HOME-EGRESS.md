@@ -111,7 +111,8 @@ When that root-owned mode-`600` file exists, the installer also installs and
 starts `ucl-admin-agent.service`. If it is absent, admin-agent installation is
 skipped and the ordinary home-egress service is unchanged. The admin service
 sets `UCL_EGRESS_MODE=admin`; in this mode the agent accepts only the exact
-`127.0.0.1:22` OPEN target and returns `OPEN_FAIL` for every other destination.
+`127.0.0.1:22` and `127.0.0.1:8765` OPEN targets and returns `OPEN_FAIL` for
+every other destination.
 
 On the laptop, put the client route and `ADMIN_CLIENT_TOKEN` value in the
 repository-root gitignored `.env`, or set them in the `ProxyCommand` process
@@ -139,6 +140,28 @@ Host my-server-remote
 
 Then connect normally with `ssh my-server-remote`. SSH key authentication stays
 end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
+
+## iPhone Shortcut through the relay
+
+The relay also makes the Pi's token-protected HTTP controls reachable when the
+iPhone and Pi are on different networks, including UCL eduroam. Use the same
+bearer token that the Shortcut previously sent to the Pi on the LAN; the relay
+passes the `Authorization: Bearer` header to the loopback service unchanged.
+
+Shortcut URLs use the public relay prefix, for example:
+
+```text
+https://your-relay.your-account.workers.dev/pi/shutdown
+https://your-relay.your-account.workers.dev/pi/delay
+https://your-relay.your-account.workers.dev/pi/delay/increase
+```
+
+Query strings are preserved. The route accepts only `GET` and `POST`, and only
+`shutdown` or `delay`, optionally followed by one lowercase/hyphenated child path.
+Request and response bodies are capped at 64 KiB. The relay adds no separate
+authentication layer because the loopback HTTP service continues to enforce
+the existing token. These URLs work from any network while the admin agent and
+Pi HTTP service are online.
 
 ## Live proof (20 Nov 2026)
 

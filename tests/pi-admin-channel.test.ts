@@ -26,7 +26,7 @@ test("Pi SSH proxy frame codec matches the hosted egress protocol", () => {
   }
 });
 
-test("Pi admin mode permits only the exact loopback SSH target", () => {
+test("Pi admin mode permits only the exact loopback SSH and Shortcut targets", () => {
   const agentPath = fileURLToPath(new URL("../deploy/pi-egress/egress_agent.py", import.meta.url));
   const python = String.raw`
 import importlib.util
@@ -46,10 +46,14 @@ sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 
 assert module.parse_target(b"127.0.0.1:22", "admin") == ("127.0.0.1", 22)
+assert module.parse_target(b"127.0.0.1:8765", "admin") == ("127.0.0.1", 8765)
 for target in (
     b"localhost:22",
     b"127.0.0.1:2222",
     b"127.0.0.1:022",
+    b"localhost:8765",
+    b"127.0.0.1:8764",
+    b"127.0.0.1:08765",
     b"127.0.0.1.:22",
     b" 127.0.0.1:22",
     b"moodle.ucl.ac.uk:443",
