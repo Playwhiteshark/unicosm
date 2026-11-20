@@ -63,17 +63,34 @@ export async function launchHostedBrowser(channel: string): Promise<Browser> {
   });
 }
 
+/**
+ * The hosted browser has no Windows Hello, phone or security key, and
+ * Chromium's native passkey dialog is drawn outside the page, where the remote
+ * sign-in view can neither show nor dismiss it. Hide WebAuthn entirely so
+ * Microsoft offers its other methods (Authenticator approval, password).
+ */
+export const DISABLE_WEBAUTHN_SCRIPT = `(() => {
+  try { Object.defineProperty(window, "PublicKeyCredential", { value: undefined, configurable: true }); } catch {}
+  const creds = navigator.credentials;
+  if (creds) {
+    const refuse = () => Promise.reject(new DOMException("Passkeys are not available in this browser.", "NotAllowedError"));
+    try { creds.get = refuse; creds.create = refuse; } catch {}
+  }
+})();`;
+
 export async function newStateContext(
   browser: Browser,
   state: HostedBrowserState,
   options: { viewport?: { width: number; height: number } } = {},
 ): Promise<BrowserContext> {
-  return browser.newContext({
+  const context = await browser.newContext({
     storageState: state,
     viewport: options.viewport ?? { width: 1280, height: 900 },
     locale: "en-GB",
     timezoneId: "Europe/London",
   });
+  await context.addInitScript(DISABLE_WEBAUTHN_SCRIPT);
+  return context;
 }
 
 export async function moodleAuthenticated(page: Page, moodleSite: string): Promise<boolean> {
