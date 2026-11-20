@@ -517,6 +517,7 @@ export class BrowserMoodleClient {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     });
+    await waitForBrowserCheck(opened.page);
     const current = new URL(opened.page.url());
     const expected = new URL(this.config.siteUrl);
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
@@ -634,6 +635,7 @@ export class BrowserMoodleClient {
   private async folderFileLinks(folderUrl: string): Promise<Array<{ name: string; path: string; url: string }>> {
     const { page } = await this.ensureAuthenticated();
     await page.goto(folderUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitForBrowserCheck(page);
     const expectedHost = new URL(this.config.siteUrl).hostname;
     const links = await page.locator("a[href*='/pluginfile.php/']").evaluateAll((anchors) =>
       anchors.map((anchor) => ({
@@ -724,6 +726,7 @@ export class BrowserMoodleClient {
     // further down the page; at "commit" only the header (with the user's
     // avatar) may have arrived. Read the HTML once the document has parsed.
     await page.waitForLoadState("domcontentloaded", { timeout: 30_000 }).catch(() => undefined);
+    await waitForBrowserCheck(page);
     const html = await page.content();
     for (const candidate of pluginfileCandidates(html, finalUrl)) {
       try {
@@ -971,6 +974,36 @@ async function downloadedFileResponse(download: import("playwright-core").Downlo
     // Do not leave a copy of the user's course file in Playwright's temp area.
     await download.delete().catch(() => undefined);
   }
+}
+
+/** True for Cloudflare's interstitial browser-check page ("Just a moment..."). */
+export function isBrowserCheckTitle(title: string): boolean {
+  return /^just a moment|^attention required|checking your browser/i.test(title.trim());
+}
+
+/**
+ * UCL Moodle is behind Cloudflare. After bursts of navigation it can show a
+ * browser-check interstitial, which a real browser clears by itself within a
+ * few seconds. Wait for that to happen rather than misreading the interstitial
+ * as a signed-out page. Nothing is solved or bypassed here: if the check does
+ * not clear on its own, the normal authentication checks then fail.
+ */
+async function waitForBrowserCheck(page: Page, timeoutMs = 25_000): Promise<void> {
+  let title = "";
+  try {
+    title = await page.title();
+  } catch {
+    return;
+  }
+  if (!isBrowserCheckTitle(title)) return;
+  await page
+    .waitForFunction(
+      () => !/^just a moment|^attention required|checking your browser/i.test(document.title.trim()),
+      undefined,
+      { timeout: timeoutMs, polling: 500 },
+    )
+    .catch(() => undefined);
+  await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined);
 }
 
 export function folderFilesFromLinks(

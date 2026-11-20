@@ -170,3 +170,9 @@ test("Moodle folder pages yield only same-host mod_folder files, de-duplicated",
   assert.deepEqual(files.map((file) => file.path), ["Test 2 Problems.pdf", "sol/Solutions.pdf"]);
   assert.equal(files[1]?.url.includes("token="), false);
 });
+
+test("Cloudflare browser-check interstitial titles are recognised", async () => {
+  const { isBrowserCheckTitle } = await import("../src/moodle/browser-client.js");
+  assert.equal(isBrowserCheckTitle("Just a moment..."), true);
+  assert.equal(isBrowserCheckTitle("My courses | UCL Moodle"), false);
+});
