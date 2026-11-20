@@ -126,7 +126,7 @@ export class HostedRuntime {
       return await (await this.ensureSession()).callTool(tool, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (/cloudflare browser check/i.test(message) && (tool.startsWith("moodle_") || tool === "connector_status")) {
+      if (/cloudflare browser check|MOODLE_AJAX_NOT_JSON/i.test(message) && (tool.startsWith("moodle_") || tool === "connector_status")) {
         // A human-verification checkbox, not a sign-out: no silent refresh can
         // pass it. Hand the user the sign-in view so they can tick it.
         throw new Error(this.humanCheckInstruction());

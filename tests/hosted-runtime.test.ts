@@ -198,3 +198,16 @@ test("Panopto session rows map to safe recording summaries", async () => {
   assert.equal(isPanoptoHost("ucl.cloud.panopto.eu"), true);
   assert.equal(isPanoptoHost("panopto.eu.evil.example"), false);
 });
+
+test("profile-page course links become a de-duplicated course list", async () => {
+  const { coursesFromProfileLinks, isDataEndpointBlocked } = await import("../src/moodle/browser-client.js");
+  const courses = coursesFromProfileLinks([
+    { href: "https://moodle.ucl.ac.uk/user/view.php?id=7&course=56525", text: "COMP0203: Introduction to Mechanical Systems [T1] 26/27" },
+    { href: "https://moodle.ucl.ac.uk/user/view.php?id=7&course=56525", text: "duplicate" },
+    { href: "https://moodle.ucl.ac.uk/course/view.php?id=34", text: "Turnitin" },
+    { href: "https://evil.example/user/view.php?id=7&course=9", text: "x" },
+  ], "https://moodle.ucl.ac.uk");
+  assert.deepEqual(courses.map((course) => [course.id, course.shortname]), [[56525, "COMP0203"]]);
+  assert.equal(isDataEndpointBlocked(new Error("MOODLE_AJAX_NOT_JSON: blocked")), true);
+  assert.equal(isDataEndpointBlocked(new Error("other")), false);
+});
