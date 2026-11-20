@@ -10,6 +10,8 @@ declare global {
     DEVICE_TOKEN: string;
     RUNTIME_TOKEN?: string;
     EGRESS_AGENT_TOKEN?: string;
+    ADMIN_AGENT_TOKEN?: string;
+    ADMIN_CLIENT_TOKEN?: string;
   }
 }
 

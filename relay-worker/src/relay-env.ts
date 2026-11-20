@@ -5,5 +5,7 @@ export type RelayEnv = Env & {
   RUNTIME_URL?: string;
   RUNTIME_TOKEN?: string;
   EGRESS_AGENT_TOKEN?: string;
+  ADMIN_AGENT_TOKEN?: string;
+  ADMIN_CLIENT_TOKEN?: string;
   EGRESS_TUNNEL: DurableObjectNamespace;
 };

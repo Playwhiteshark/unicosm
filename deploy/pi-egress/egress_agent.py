@@ -51,6 +51,14 @@ def host_allowed(host: str, port: int) -> bool:
     return any(normalized == suffix or normalized.endswith(f".{suffix}") for suffix in ALLOWED_SUFFIXES)
 
 
+def target_allowed(host: str, port: int, mode: str) -> bool:
+    if mode == "admin":
+        return host == "127.0.0.1" and port == 22
+    if mode == "egress":
+        return host_allowed(host, port)
+    return False
+
+
 def encode_frame(frame_type: int, stream_id: int, payload: bytes = b"") -> bytes:
     return struct.pack("!BI", frame_type, stream_id) + payload
 
@@ -64,13 +72,15 @@ def decode_frame(message: bytes) -> tuple[int, int, bytes]:
     return frame_type, stream_id, message[5:]
 
 
-def parse_target(payload: bytes) -> tuple[str, int]:
+def parse_target(payload: bytes, mode: str = "egress") -> tuple[str, int]:
     target = payload.decode("utf-8")
+    if mode == "admin" and target != "127.0.0.1:22":
+        raise ValueError("target not allowed")
     host, separator, port_text = target.rpartition(":")
     if not separator or not port_text.isascii() or not port_text.isdigit():
         raise ValueError("invalid target")
     port = int(port_text)
-    if not host_allowed(host, port):
+    if not target_allowed(host, port, mode):
         raise ValueError("target not allowed")
     return host.strip().lower().rstrip("."), port
 
@@ -86,8 +96,9 @@ class Stream:
 
 
 class AgentSession:
-    def __init__(self, websocket: ClientConnection) -> None:
+    def __init__(self, websocket: ClientConnection, mode: str = "egress") -> None:
         self.websocket = websocket
+        self.mode = mode
         self.streams: dict[int, Stream] = {}
         self.opening: dict[int, asyncio.Task[None]] = {}
         self.send_lock = asyncio.Lock()
@@ -139,7 +150,7 @@ class AgentSession:
 
     async def open_stream(self, stream_id: int, payload: bytes) -> None:
         try:
-            host, port = parse_target(payload)
+            host, port = parse_target(payload, self.mode)
         except (UnicodeDecodeError, ValueError):
             self.opening.pop(stream_id, None)
             await self.send(OPEN_FAIL, stream_id, b"target not allowed")
@@ -219,7 +230,7 @@ class AgentSession:
             await self.websocket.send(encode_frame(frame_type, stream_id, payload))
 
 
-async def run_forever(url: str, token: str) -> None:
+async def run_forever(url: str, token: str, mode: str = "egress") -> None:
     delay = 1
     while True:
         try:
@@ -235,7 +246,7 @@ async def run_forever(url: str, token: str) -> None:
             ) as websocket:
                 LOGGER.info("tunnel connected")
                 delay = 1
-                await AgentSession(websocket).run()
+                await AgentSession(websocket, mode).run()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -247,12 +258,15 @@ async def run_forever(url: str, token: str) -> None:
 def main() -> None:
     url = os.environ.get("UCL_EGRESS_AGENT_URL", "").strip()
     token = os.environ.get("UCL_EGRESS_AGENT_TOKEN", "").strip()
+    mode = os.environ.get("UCL_EGRESS_MODE", "egress").strip().lower()
     if urlparse(url).scheme != "wss" or not url:
         raise SystemExit("UCL_EGRESS_AGENT_URL must be a wss:// URL")
     if not token:
         raise SystemExit("UCL_EGRESS_AGENT_TOKEN must be set")
+    if mode not in ("egress", "admin"):
+        raise SystemExit("UCL_EGRESS_MODE must be egress or admin")
     try:
-        asyncio.run(run_forever(url, token))
+        asyncio.run(run_forever(url, token, mode))
     except KeyboardInterrupt:
         pass
 
