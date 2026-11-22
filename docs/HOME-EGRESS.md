@@ -143,6 +143,29 @@ Host my-server-remote
 Then connect normally with `ssh my-server-remote`. SSH key authentication stays
 end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
 
+### Windows OpenSSH ProxyCommand paths with spaces
+
+**Observed 22 November 2026:** On the laptop, the relay helper exists in a local project worktree and `ssh -G my-server-remote` prints the correct quoted absolute path. However, starting SSH from `C:\Windows\System32` caused Node to look for `C:\Windows\System32\STUFF\UCL-Study-Connector-edge\tools\pi-ssh-proxy.mjs`. The path crosses a directory containing a space (`CODING STUFF`), consistent with Windows OpenSSH `ProxyCommand` argument-quoting limitations. This failure happens **before contacting the Pi or Cloudflare**. The existence of the file and `ssh -G` output do not demonstrate a working runtime command.
+
+**Proposed reversible workaround, not yet tested on this specific laptop:** leave the real JavaScript helper and its gitignored `.env` untouched, and create a Windows command wrapper in the space-free `%USERPROFILE%\.ssh` directory. On the laptop PowerShell:
+
+```powershell
+$wrapper = Join-Path $HOME '.ssh\my-server-proxy.cmd'
+@'
+@echo off
+node "%USERPROFILE%\CODING STUFF\UCL-Study-Connector-edge\tools\pi-ssh-proxy.mjs"
+'@ | Set-Content -LiteralPath $wrapper -Encoding ASCII
+
+# One-off test: overrides saved ProxyCommand; no SSH config edit yet.
+$proxy = "ProxyCommand=cmd.exe /d /c $($wrapper.Replace('\','/'))"
+ssh -o $proxy my-server-remote "ip -4 -o addr show dev wlan0"
+```
+
+The wrapper uses the established `-edge` checkout and contains no credentials. If this one-off test succeeds, change **only** the `ProxyCommand` line under `Host my-server-remote` in `%USERPROFILE%\.ssh\config` to `ProxyCommand cmd.exe /d /c C:/Users/<actual-user>/.ssh/my-server-proxy.cmd`. Keep all other SSH options, keys and the repository `.env` unchanged. If it fails, investigate the **new** error before editing SSH config; for example, `Cannot find package 'ws'` suggests project dependencies are absent, and `UCL_ADMIN_URL`/`UCL_ADMIN_TOKEN` errors suggest missing local configuration. Do not print secrets. To undo, restore the old ProxyCommand and delete only the new wrapper.
+
+The resulting command `ssh my-server-remote "ip -4 -o addr show dev wlan0"` returns the Pi's eduroam IP **via the Cloudflare SSH relay**; a subsequent ping from the laptop to that address tests *direct* UCL IP reachability. Neither result should be confused with the other.
+
+
 ## iPhone Shortcut through the relay
 
 The relay also makes the Pi's token-protected HTTP controls reachable when the
