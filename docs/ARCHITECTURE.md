@@ -99,6 +99,10 @@ moodle_course_outline / moodle_resources
 
 `core_courseformat_get_state` supplies ordered section/course-module state. UCL serializes some IDs as numeric strings, which the connector normalizes strictly.
 
+When Cloudflare blocks the AJAX state endpoint, the browser transport enumerates the real section numbers and IDs from the course page/course index, then reads those section pages without assuming contiguous numbering. Sequential probing continues across gaps and accepts a page only when its explicit section number matches the requested number, so Moodle redirects to section zero are treated as absence rather than course termination. Empty, unready, or browser-check pages receive one full-load retry. If any known section remains unverifiable, `moodle_course_outline` and `moodle_resources` return the verified data with an `incomplete` object naming the affected section numbers; that partial state is not stored in the normal ten-minute page-state cache.
+
+Both the AJAX and page paths retain every visible course module referenced by a section, including Page, URL, Book, Folder, Assignment, Label, and LTI/Panopto links. Because `core_courseformat_get_state` omits Label/Text-and-media bodies, successful AJAX state is enriched by a paced rendered course-page snapshot. In one-section-per-page mode, unresolved labels are grouped by section and the browser fetches only those rendered sections—first through Moodle 4.4+'s `course/section.php?id=<sectionId>`, then through `course/view.php?id=<courseId>&section=<number>` if needed. Each returned page must identify the requested section. Course and per-section snapshots share the ten-minute cache, so enrichment never makes one request per label. Only sections whose labels remain unresolved are reported incomplete.
+
 UCL's own page may call `core_course_get_contents`, but direct connector use failed on the tested surface; it is not the connector's structure dependency.
 
 Earlier real testing proved one restored state in headed Edge but not headless Edge. The Windows unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible. The intended always-available runtime is headed Linux Chromium under Xvfb on the hosted companion.
@@ -107,15 +111,15 @@ Both browser providers share a lazy idle lifecycle. Active operations hold a lea
 
 ## Browser file IDs and selected-file flow
 
-`moodle_resources` is metadata-only. Visible Moodle `resource` activities receive random process-local file IDs with a one-hour TTL.
+`moodle_resources` is metadata-only. Visible Moodle Resource and Page activities, Folder files, and same-host `pluginfile.php` files embedded in rendered Labels receive random process-local file IDs with a one-hour TTL. Embedded activity/external anchors remain ordinary links and duplicate URLs are removed.
 
 ```text
 core_courseformat_get_state
- -> visible resource activity metadata
+ -> visible Resource/Page activity or rendered Label/Folder file metadata
  -> random opaque fileId
  -> MCP client explicitly selects fileId
  -> fresh course-state revalidation
- -> current same-host Moodle activity URL
+ -> current same-host activity or normalized embedded-file URL
  -> normal authenticated browser navigation
  -> browser-authorized HTTPS final document response
  -> internal final-file byte retrieval
@@ -124,7 +128,9 @@ core_courseformat_get_state
 
 Important trust boundary:
 
-- the **starting activity** must be the current HTTPS Moodle activity on the configured UCL Moodle host;
+- Resource/Page/Folder starting activities must be current HTTPS Moodle activities on the configured UCL Moodle host;
+- rendered Label files must still be present as same-host `pluginfile.php` links in the current normalized course state;
+- Page activities return bounded rendered text; their embedded links are never followed during a read;
 - UCL may redirect that activity to a different HTTPS document-serving host;
 - that final host is accepted only after the authenticated browser reaches it from the selected/revalidated Moodle activity;
 - final private/authenticated file URLs are never returned to clients or persisted in the document cache;
@@ -160,10 +166,11 @@ OCR, attachment extraction, slide-master output and raw XML retention are disabl
 
 A browser-session Moodle document enters this layer **only after** `moodle_read_resource` was explicitly invoked and extraction succeeded.
 
-Stable source identity currently uses:
+Stable source identity uses the module for Resource/Page activities and appends a non-secret in-module path for Folder/Label files:
 
 ```text
 moodle:course:<courseId>:module:<moduleId>
+moodle:course:<courseId>:module:<moduleId>:file:<path>
 ```
 
 The provider retains non-secret course/module/section metadata associated with the transient fileId and passes that provenance to the cache after a successful read. Authenticated URLs, fileIds, cookies, sesskeys and raw document bytes are not part of cache records.

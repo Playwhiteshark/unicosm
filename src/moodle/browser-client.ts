@@ -28,21 +28,28 @@ interface FileRef {
   courseId: number;
   moduleId: number;
   moduleName: string;
-  moduleUrl: string;
+  moduleType: string;
+  moduleUrl?: string | undefined;
   expiresAt: number;
   /** Set for a file inside a Moodle folder activity: its same-host pluginfile URL. */
-  folderFileUrl?: string;
+  folderFileUrl?: string | undefined;
+  /** Set for a file linked from rendered label content. */
+  embeddedFileUrl?: string | undefined;
 }
 
 const MAX_FOLDERS_PER_COURSE = 20;
 const PAGE_STATE_TTL_MS = 10 * 60_000;
 const MAX_SECTIONS_PER_COURSE = 60;
+const CONSECUTIVE_SECTION_MISSES = 5;
 /** Reuse a verified signed-in page for this long instead of reloading the dashboard. */
 const SESSION_REUSE_MS = 10 * 60_000;
 /** Minimum spacing between Moodle page loads, so calls look like ordinary browsing. */
 const MIN_NAVIGATION_GAP_MS = 1_500;
 const FOLDER_LISTING_TTL_MS = 10 * 60_000;
 const MAX_FILES_PER_FOLDER = 100;
+const MAX_LABEL_DESCRIPTION_CHARS = 8_000;
+const MAX_LABEL_NAME_CHARS = 1_000;
+const MAX_PAGE_TEXT_CHARS = 500_000;
 
 interface CourseModule {
   id?: number | undefined;
@@ -84,12 +91,32 @@ interface CourseStateModule {
   module?: string | undefined;
   modname?: string | undefined;
   url?: string | undefined;
+  description?: string | undefined;
+  embeddedLinks?: EmbeddedModuleLink[] | undefined;
+}
+
+interface EmbeddedModuleLink {
+  name: string;
+  url: string;
+  kind: "file" | "activity" | "external";
+  activityType?: string | undefined;
+}
+
+interface RenderedModuleDetail {
+  id: number;
+  name: string;
+  description: string;
+  links: Array<{ name: string; href: string }>;
 }
 
 interface CourseState {
   course?: Record<string, unknown> | undefined;
   section: CourseStateSection[];
   cm: CourseStateModule[];
+  incomplete?: {
+    missingSections: number[];
+    reason: string;
+  } | undefined;
 }
 
 interface BrowserFetchedResponse {
@@ -116,6 +143,12 @@ export class BrowserMoodleClient {
   private lastNavigationAt = 0;
   /** Course structure read from pages while the data endpoint is blocked. */
   private readonly pageStates = new Map<number, { state: CourseState; expiresAt: number }>();
+  /** Rendered module text/links absent from core_courseformat_get_state (notably labels). */
+  private readonly renderedCourseDetails = new Map<number, {
+    details: Map<number, RenderedModuleDetail>;
+    sectionDetails: Map<number, Map<number, RenderedModuleDetail>>;
+    expiresAt: number;
+  }>();
   /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
   private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
@@ -185,35 +218,14 @@ export class BrowserMoodleClient {
   async courseContents(courseId: number): Promise<CourseSection[]> {
     return this.lifecycle.run(async () => {
       const state = await this.courseState(courseId);
-      const modulesById = new Map<number, CourseStateModule>();
-      for (const module of state.cm) {
-        if (typeof module.id === "number") modulesById.set(module.id, module);
-      }
-
-      return state.section.map((section) => ({
-        id: section.id,
-        section: section.section ?? section.number,
-        name: section.title ?? section.rawtitle ?? "",
-        summary: "",
-        visible: section.visible,
-        modules: (section.cmlist ?? [])
-          .map((id) => modulesById.get(id))
-          .filter((module): module is CourseStateModule => Boolean(module))
-          .map((module) => ({
-            id: module.id,
-            name: module.name ?? "",
-            modname: module.module ?? module.modname ?? "unknown",
-            visible: module.visible,
-            url: safeSameSiteUrl(module.url, this.config.siteUrl),
-            description: "",
-          })),
-      }));
+      return this.courseContentsFromState(state);
     });
   }
 
   async outline(courseId: number) {
     return this.lifecycle.run(async () => {
-      const sections = await this.courseContents(courseId);
+      const state = await this.courseState(courseId);
+      const sections = this.courseContentsFromState(state);
       return {
         courseId,
         sections: sections.map((section) => ({
@@ -232,6 +244,7 @@ export class BrowserMoodleClient {
             description: module.description ?? "",
           })),
         })),
+        ...(state.incomplete ? { incomplete: state.incomplete } : {}),
       };
     });
   }
@@ -273,6 +286,13 @@ export class BrowserMoodleClient {
         sections: state.section.map((section) => {
           const resources: Array<Record<string, unknown>> = [];
           const links: Array<Record<string, unknown>> = [];
+          const seenResources = new Set<string>();
+          const seenLinks = new Set<string>();
+          const addLink = (link: Record<string, unknown>, key: string) => {
+            if (seenLinks.has(key)) return;
+            seenLinks.add(key);
+            links.push(link);
+          };
 
           for (const moduleId of section.cmlist ?? []) {
             const module = modulesById.get(moduleId);
@@ -281,12 +301,43 @@ export class BrowserMoodleClient {
             const moduleType = module.module ?? module.modname ?? "unknown";
             const moduleUrl = safeSameSiteUrl(module.url, this.config.siteUrl);
             if (moduleUrl) {
-              links.push({
-                moduleId: module.id,
-                name: module.name ?? "",
-                type: moduleType,
-                url: moduleUrl,
-              });
+              addLink({ moduleId: module.id, name: module.name ?? "", type: moduleType, url: moduleUrl }, moduleUrl);
+            }
+
+            for (const embedded of module.embeddedLinks ?? []) {
+              if (embedded.kind === "file") {
+                if (seenResources.has(embedded.url)) continue;
+                seenResources.add(embedded.url);
+                const fileId = randomUUID();
+                const displayName = embedded.name || module.name || "Moodle label file";
+                this.fileRefs.set(fileId, {
+                  courseId,
+                  moduleId: module.id,
+                  moduleName: displayName,
+                  moduleType: "label",
+                  expiresAt: Date.now() + FILE_ID_TTL_MS,
+                  embeddedFileUrl: embedded.url,
+                });
+                resources.push({
+                  fileId,
+                  moduleId: module.id,
+                  moduleName: displayName,
+                  moduleType: "label-file",
+                  displayName,
+                  embeddedFilePath: stablePluginfilePath(embedded.url),
+                  resolvesOnFetch: true,
+                });
+                continue;
+              }
+              addLink(
+                {
+                  moduleId: module.id,
+                  name: embedded.name,
+                  type: embedded.activityType ?? "external",
+                  url: embedded.url,
+                },
+                embedded.url,
+              );
             }
 
             if (moduleType === "folder" && moduleUrl) {
@@ -298,6 +349,7 @@ export class BrowserMoodleClient {
                   courseId,
                   moduleId: module.id,
                   moduleName: label,
+                  moduleType: "folder",
                   moduleUrl,
                   expiresAt: Date.now() + FILE_ID_TTL_MS,
                   folderFileUrl: file.url,
@@ -316,13 +368,14 @@ export class BrowserMoodleClient {
               continue;
             }
 
-            if (moduleType !== "resource" || !moduleUrl) continue;
+            if ((moduleType !== "resource" && moduleType !== "page") || !moduleUrl) continue;
 
             const fileId = randomUUID();
             const ref: FileRef = {
               courseId,
               moduleId: module.id,
               moduleName: module.name ?? "Moodle resource",
+              moduleType,
               moduleUrl,
               expiresAt: Date.now() + FILE_ID_TTL_MS,
             };
@@ -332,7 +385,7 @@ export class BrowserMoodleClient {
               fileId,
               moduleId: module.id,
               moduleName: ref.moduleName,
-              moduleType: "resource",
+              moduleType,
               displayName: ref.moduleName,
               resolvesOnFetch: true,
             });
@@ -347,7 +400,8 @@ export class BrowserMoodleClient {
           };
         }),
         fileIdTtlMinutes: FILE_ID_TTL_MS / 60_000,
-        note: "Resource file IDs represent visible Moodle resource activities and resolve to the current underlying file only when explicitly fetched.",
+        note: "File IDs represent visible Moodle resource/page activities or files linked from visible folders/labels; content is fetched only after explicit selection.",
+        ...(state.incomplete ? { incomplete: state.incomplete } : {}),
       };
     });
   }
@@ -432,11 +486,23 @@ export class BrowserMoodleClient {
 
       const current = await this.findCurrentResource(ref);
       const moduleUrl = safeSameSiteUrl(current.url, this.config.siteUrl);
-      if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
-
-      const response = ref.folderFileUrl
-        ? await this.fetchFolderFile(moduleUrl, ref.folderFileUrl)
-        : await this.resolveResourceResponse(moduleUrl);
+      let response: BrowserFetchedResponse;
+      if (ref.embeddedFileUrl) {
+        const stillLinked = (current.embeddedLinks ?? []).some(
+          (link) => link.kind === "file" && link.url === ref.embeddedFileUrl,
+        );
+        if (!stillLinked) {
+          throw new Error("Selected Moodle label file is no longer visible. Call moodle_resources again.");
+        }
+        response = await this.fetchFileResponse(ref.embeddedFileUrl);
+      } else {
+        if (!moduleUrl) throw new Error("Selected Moodle resource no longer has a safe same-site URL.");
+        response = ref.folderFileUrl
+          ? await this.fetchFolderFile(moduleUrl, ref.folderFileUrl)
+          : ref.moduleType === "page"
+            ? await this.resolvePageResponse(moduleUrl, ref.moduleName)
+            : await this.resolveResourceResponse(moduleUrl);
+      }
       const contentLength = Number(response.headers["content-length"] ?? "0");
       if (Number.isFinite(contentLength) && contentLength > MAX_RAW_DOWNLOAD_BYTES) {
         throw new Error(
@@ -515,7 +581,12 @@ export class BrowserMoodleClient {
       const cached = this.pageStates.get(courseId);
       if (cached && cached.expiresAt > Date.now()) return cached.state;
       const state = await this.courseStateFromPages(courseId);
-      this.pageStates.set(courseId, { state, expiresAt: Date.now() + PAGE_STATE_TTL_MS });
+      // A partial page scan is useful to callers only when labelled as such. It
+      // must not become the apparently complete answer for the normal ten-minute
+      // cache lifetime; retry the provider on the next call instead.
+      if (!state.incomplete) {
+        this.pageStates.set(courseId, { state, expiresAt: Date.now() + PAGE_STATE_TTL_MS });
+      }
       return state;
     }
     let parsed: unknown = raw;
@@ -531,7 +602,7 @@ export class BrowserMoodleClient {
     const sections = Array.isArray(parsed.section) ? parsed.section.filter(isRecord) : [];
     const modules = Array.isArray(parsed.cm) ? parsed.cm.filter(isRecord) : [];
 
-    return {
+    const state: CourseState = {
       course: isRecord(parsed.course) ? parsed.course : undefined,
       section: sections.map((section) => ({
         id: numberField(section, "id"),
@@ -553,8 +624,244 @@ export class BrowserMoodleClient {
         module: stringField(module, "module"),
         modname: stringField(module, "modname"),
         url: safeSameSiteUrl(stringField(module, "url"), this.config.siteUrl),
+        description: boundedText(stringField(module, "description") ?? "", MAX_LABEL_DESCRIPTION_CHARS),
       })),
     };
+    return this.enrichCourseStateFromRenderedPage(courseId, state);
+  }
+
+  private courseContentsFromState(state: CourseState): CourseSection[] {
+    const modulesById = new Map<number, CourseStateModule>();
+    for (const module of state.cm) {
+      if (typeof module.id === "number") modulesById.set(module.id, module);
+    }
+
+    return state.section.map((section) => ({
+      id: section.id,
+      section: section.section ?? section.number,
+      name: section.title ?? section.rawtitle ?? "",
+      summary: "",
+      visible: section.visible,
+      modules: (section.cmlist ?? [])
+        .map((id) => modulesById.get(id))
+        .filter((module): module is CourseStateModule => Boolean(module))
+        .map((module) => ({
+          id: module.id,
+          name: module.name ?? "",
+          modname: module.module ?? module.modname ?? "unknown",
+          visible: module.visible,
+          url: safeSameSiteUrl(module.url, this.config.siteUrl),
+          description: module.description ?? "",
+        })),
+    }));
+  }
+
+  private async enrichCourseStateFromRenderedPage(courseId: number, state: CourseState): Promise<CourseState> {
+    const labels = state.cm.filter((module) => (module.module ?? module.modname) === "label");
+    if (labels.length === 0) return state;
+
+    let details: Map<number, RenderedModuleDetail>;
+    try {
+      details = await this.renderedModuleDetails(courseId);
+    } catch {
+      return markCourseStateIncomplete(
+        state,
+        labels.map((module) => module.sectionnumber).filter((number): number is number => number !== undefined),
+        "Rendered Moodle label content could not be verified from the course page.",
+      );
+    }
+
+    const applyDetail = (module: CourseStateModule): boolean => {
+      if (module.id === undefined) return false;
+      const detail = details.get(module.id);
+      if (!detail || (!detail.description && detail.links.length === 0)) return false;
+      if (detail.name) module.name = boundedText(detail.name, MAX_LABEL_NAME_CHARS);
+      module.description = boundedText(detail.description, MAX_LABEL_DESCRIPTION_CHARS);
+      module.embeddedLinks = normalizeEmbeddedLinks(detail.links, this.config.siteUrl);
+      return true;
+    };
+
+    // One-section-per-page courses render only General on course/view.php.
+    // Fetch at most one paced page for each section that still has unresolved
+    // labels, never one request per label.
+    const missingBySection = new Map<number, CourseStateModule[]>();
+    for (const module of labels) {
+      if (applyDetail(module) || module.sectionnumber === undefined) continue;
+      const group = missingBySection.get(module.sectionnumber) ?? [];
+      group.push(module);
+      missingBySection.set(module.sectionnumber, group);
+    }
+    for (const [sectionNumber, modules] of missingBySection) {
+      const sectionId = modules.find((module) => module.sectionid !== undefined)?.sectionid;
+      try {
+        const sectionDetails = await this.renderedSectionModuleDetails(
+          courseId,
+          sectionId,
+          sectionNumber,
+        );
+        for (const [id, detail] of sectionDetails) details.set(id, detail);
+        for (const module of modules) applyDetail(module);
+      } catch {
+        // The final pass below reports only sections that remain unresolved.
+      }
+    }
+
+    const missingSections = labels
+      .filter((module) => !applyDetail(module))
+      .map((module) => module.sectionnumber)
+      .filter((number): number is number => number !== undefined);
+    if (missingSections.length > 0) {
+      return markCourseStateIncomplete(
+        state,
+        missingSections,
+        "Some rendered Moodle labels were absent from their verified course or section page, so their text or links may be missing.",
+      );
+    }
+    return state;
+  }
+
+  private async renderedModuleDetails(courseId: number): Promise<Map<number, RenderedModuleDetail>> {
+    const cached = this.renderedCourseDetails.get(courseId);
+    if (cached && cached.expiresAt > Date.now()) return cached.details;
+
+    const { page } = await this.ensureAuthenticated();
+    const courseUrl = new URL("/course/view.php", `${this.config.siteUrl}/`);
+    courseUrl.searchParams.set("id", String(courseId));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await this.pacedGoto(page, courseUrl.toString(), {
+        waitUntil: attempt === 0 ? "domcontentloaded" : "load",
+        timeout: 60_000,
+      });
+      await waitForBrowserCheck(page);
+      if (!isBrowserCheckTitle(await page.title().catch(() => ""))) break;
+    }
+    if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+      throw new Error("Moodle course page remained behind its browser check.");
+    }
+
+    const snapshot = await this.readRenderedPageSnapshot(page);
+    const details = snapshot.details;
+    this.renderedCourseDetails.set(courseId, {
+      details,
+      sectionDetails: new Map(),
+      expiresAt: Date.now() + PAGE_STATE_TTL_MS,
+    });
+    return details;
+  }
+
+  private async renderedSectionModuleDetails(
+    courseId: number,
+    sectionId: number | undefined,
+    sectionNumber: number,
+  ): Promise<Map<number, RenderedModuleDetail>> {
+    const cache = this.renderedCourseDetails.get(courseId);
+    const cached = cache?.sectionDetails.get(sectionNumber);
+    if (cache && cache.expiresAt > Date.now() && cached) return cached;
+
+    const { page } = await this.ensureAuthenticated();
+    const load = async (url: URL) => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await this.pacedGoto(page, url.toString(), {
+          waitUntil: attempt === 0 ? "domcontentloaded" : "load",
+          timeout: 60_000,
+        });
+        await waitForBrowserCheck(page);
+        if (!isBrowserCheckTitle(await page.title().catch(() => ""))) break;
+      }
+      if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+        throw new Error("Moodle section page remained behind its browser check.");
+      }
+      return this.readRenderedPageSnapshot(page);
+    };
+
+    let snapshot: Awaited<ReturnType<typeof this.readRenderedPageSnapshot>> | undefined;
+    if (sectionId !== undefined) {
+      const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
+      sectionUrl.searchParams.set("id", String(sectionId));
+      try {
+        const candidate = await load(sectionUrl);
+        if (candidate.sections.some((section) => section.id === sectionId || section.number === sectionNumber)) {
+          snapshot = candidate;
+        }
+      } catch {
+        // Moodle versions/course formats without course/section.php use the
+        // numbered course view fallback below.
+      }
+    }
+
+    if (!snapshot) {
+      const fallbackUrl = new URL("/course/view.php", `${this.config.siteUrl}/`);
+      fallbackUrl.searchParams.set("id", String(courseId));
+      fallbackUrl.searchParams.set("section", String(sectionNumber));
+      const candidate = await load(fallbackUrl);
+      if (!candidate.sections.some((section) => section.number === sectionNumber)) {
+        throw new Error("Moodle section page did not render the requested section.");
+      }
+      snapshot = candidate;
+    }
+
+    const activeCache = this.renderedCourseDetails.get(courseId);
+    if (activeCache && activeCache.expiresAt > Date.now()) {
+      activeCache.sectionDetails.set(sectionNumber, snapshot.details);
+      for (const [id, detail] of snapshot.details) activeCache.details.set(id, detail);
+    }
+    return snapshot.details;
+  }
+
+  private async readRenderedPageSnapshot(page: Page): Promise<{
+    details: Map<number, RenderedModuleDetail>;
+    sections: Array<{ id?: number | undefined; number?: number | undefined }>;
+  }> {
+    const snapshot = await page.evaluate(() => {
+      const clean = (element: Element | null) => {
+        if (!element) return "";
+        const copy = element.cloneNode(true) as Element;
+        copy.querySelectorAll("script, style, .accesshide, .sr-only, .visually-hidden").forEach((hidden) => hidden.remove());
+        return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+      };
+      const details = new Map<number, { id: number; name: string; description: string; links: Array<{ name: string; href: string }> }>();
+      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity, .activity-item[data-id]'));
+      for (const item of nodes) {
+        const id = Number(item.getAttribute("data-id") ?? (item.id.match(/\d+$/)?.[0] ?? ""));
+        if (!Number.isSafeInteger(id) || id <= 0) continue;
+        const type = item.getAttribute("data-modtype")
+          || item.getAttribute("data-activitytype")
+          || Array.from(item.classList).find((name) => name.startsWith("modtype_"))?.slice("modtype_".length)
+          || "";
+        const content = type === "label"
+          ? item.querySelector(".activity-altcontent, .contentwithoutlink, .no-overflow")
+          : null;
+        const description = clean(content);
+        const name = type === "label"
+          ? description
+          : clean(item.querySelector(".instancename, .activityname, [data-activityname]"));
+        const links = Array.from((content ?? item).querySelectorAll<HTMLAnchorElement>("a[href]"))
+          .map((anchor) => ({ name: clean(anchor) || anchor.getAttribute("title") || "Link", href: anchor.href }));
+        const current = details.get(id);
+        if (!current || description.length > current.description.length) details.set(id, { id, name, description, links });
+      }
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-for="section"], li.section'))
+        .map((section) => {
+          const rawId = section.getAttribute("data-id") ?? section.getAttribute("data-sectionid");
+          const rawNumber = section.getAttribute("data-number") ?? section.id.match(/^section-(\d+)$/)?.[1];
+          const id = rawId && /^\d+$/.test(rawId) ? Number(rawId) : undefined;
+          const number = rawNumber && /^\d+$/.test(rawNumber) ? Number(rawNumber) : undefined;
+          return { id, number };
+        });
+      return { details: [...details.values()], sections };
+    });
+
+    const details = new Map<number, RenderedModuleDetail>();
+    for (const detail of snapshot.details) {
+      if (!Number.isSafeInteger(detail.id) || detail.id <= 0) continue;
+      details.set(detail.id, {
+        id: detail.id,
+        name: boundedText(detail.name, MAX_LABEL_NAME_CHARS),
+        description: boundedText(detail.description, MAX_LABEL_DESCRIPTION_CHARS),
+        links: detail.links,
+      });
+    }
+    return { details, sections: snapshot.sections };
   }
 
   private dataEndpointBlockedUntil = 0;
@@ -770,8 +1077,7 @@ export class BrowserMoodleClient {
   private async findCurrentResource(ref: FileRef): Promise<CourseStateModule> {
     const state = await this.courseState(ref.courseId);
     const module = state.cm.find((candidate) => candidate.id === ref.moduleId);
-    const expectedType = ref.folderFileUrl ? "folder" : "resource";
-    if (!module || (module.module ?? module.modname) !== expectedType) {
+    if (!module || (module.module ?? module.modname) !== ref.moduleType) {
       throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
     }
     return module;
@@ -869,67 +1175,186 @@ export class BrowserMoodleClient {
     const { page } = await this.ensureAuthenticated();
     const sections: CourseStateSection[] = [];
     const modules: CourseStateModule[] = [];
+    const courseUrl = new URL("/course/view.php", `${this.config.siteUrl}/`);
+    courseUrl.searchParams.set("id", String(courseId));
+    await this.pacedGoto(page, courseUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitForBrowserCheck(page);
+
+    // Moodle's course index is authoritative for the real (possibly sparse)
+    // section numbers. Different formats expose them on section nodes, index
+    // entries, section links, or a combination of those surfaces.
+    const discovered = await page.evaluate(() => {
+      const byNumber = new Map<number, number | undefined>();
+      const add = (rawNumber: string | null | undefined, rawId?: string | null) => {
+        if (!rawNumber || !/^\d+$/.test(rawNumber)) return;
+        const number = Number(rawNumber);
+        if (!Number.isSafeInteger(number) || number < 0) return;
+        const id = rawId && /^\d+$/.test(rawId) ? Number(rawId) : undefined;
+        const current = byNumber.get(number);
+        if (!byNumber.has(number) || (current === undefined && Number.isSafeInteger(id))) {
+          byNumber.set(number, Number.isSafeInteger(id) ? id : undefined);
+        }
+      };
+
+      document
+        .querySelectorAll<HTMLElement>('li.section, [data-for="section"], #course-index [data-number]')
+        .forEach((node) => {
+          const linkedNumber = node.querySelector<HTMLAnchorElement>('a[href*="section="]')?.href;
+          let number = node.getAttribute("data-number") ?? node.id.match(/^section-(\d+)$/)?.[1];
+          if (!number && linkedNumber) {
+            try {
+              number = new URL(linkedNumber, document.baseURI).searchParams.get("section") ?? undefined;
+            } catch {
+              // The separate link scan below will ignore this malformed URL too.
+            }
+          }
+          add(
+            number,
+            node.getAttribute("data-id") ?? node.getAttribute("data-sectionid"),
+          );
+        });
+      document.querySelectorAll<HTMLAnchorElement>('a[href*="section="]').forEach((anchor) => {
+        try {
+          const url = new URL(anchor.href, document.baseURI);
+          const parent = anchor.closest<HTMLElement>("[data-sectionid], [data-id]");
+          add(
+            url.searchParams.get("section"),
+            parent?.getAttribute("data-sectionid") ?? parent?.getAttribute("data-id"),
+          );
+        } catch {
+          // Ignore malformed provider links.
+        }
+      });
+      return [...byNumber].map(([number, id]) => ({ number, id }));
+    });
+    const knownSections = new Map<number, number | undefined>();
+    for (const entry of discovered) {
+      if (Number.isSafeInteger(entry.number) && entry.number >= 0) knownSections.set(entry.number, entry.id);
+    }
+    let highestKnown = Math.max(0, ...knownSections.keys());
+    const incompleteSections = new Set<number>();
+    let consecutiveMisses = 0;
+
     for (let number = 0; number < MAX_SECTIONS_PER_COURSE; number += 1) {
       const url = new URL("/course/view.php", `${this.config.siteUrl}/`);
       url.searchParams.set("id", String(courseId));
       url.searchParams.set("section", String(number));
-      await this.pacedGoto(page, url.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await waitForBrowserCheck(page);
       const readSection = () => page.evaluate((wanted) => {
         const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-for="section"], li.section'));
-        const node = nodes.find((candidate) => candidate.getAttribute("data-number") === String(wanted))
-          ?? (nodes.length === 1 && wanted === 0 ? nodes[0] : undefined);
+        const sectionNumber = (candidate: HTMLElement) => {
+          const explicit = candidate.getAttribute("data-number") ?? candidate.id.match(/^section-(\d+)$/)?.[1];
+          if (explicit && /^\d+$/.test(explicit)) return Number(explicit);
+          const href = candidate.querySelector<HTMLAnchorElement>('a[href*="section="]')?.href;
+          if (!href) return undefined;
+          try {
+            const linked = new URL(href, document.baseURI).searchParams.get("section");
+            return linked && /^\d+$/.test(linked) ? Number(linked) : undefined;
+          } catch {
+            return undefined;
+          }
+        };
+        const node = nodes.find((candidate) => sectionNumber(candidate) === wanted);
         if (!node) return null;
         const clean = (element: Element | null) => {
           if (!element) return "";
           const copy = element.cloneNode(true) as Element;
-          copy.querySelectorAll(".accesshide, .sr-only, .visually-hidden").forEach((hidden) => hidden.remove());
+          copy.querySelectorAll("script, style, .accesshide, .sr-only, .visually-hidden").forEach((hidden) => hidden.remove());
           return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
         };
         // Section pages title themselves "Section: <name> | <course> | UCL Moodle".
         const fromDocument = document.title.match(/^Section:\s*(.+?)\s*\|/)?.[1]?.trim();
         const title = fromDocument || clean(node.querySelector('[data-for="section_title"], .sectionname'));
-        const items = Array.from(node.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity')).map((item) => {
-          const type = Array.from(item.classList).find((name) => name.startsWith("modtype_"))?.slice("modtype_".length) ?? "";
+        const items = Array.from(node.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity, .activity-item[data-id]')).map((item) => {
           const anchor = item.querySelector<HTMLAnchorElement>("a[href*='/mod/']");
+          const hrefType = anchor?.href.match(/\/mod\/([^/]+)\//)?.[1] ?? "";
+          const classType = Array.from(item.classList).find((name) => name.startsWith("modtype_"))?.slice("modtype_".length) ?? "";
+          const knownClassType = ["resource", "page", "url", "book", "folder", "assign", "label", "lti"]
+            .find((name) => item.classList.contains(name)) ?? "";
+          const type = item.getAttribute("data-modtype")
+            || item.getAttribute("data-activitytype")
+            || classType
+            || hrefType
+            || knownClassType;
+          const content = type === "label"
+            ? item.querySelector(".activity-altcontent, .contentwithoutlink, .no-overflow")
+            : null;
+          const description = clean(content);
+          const name = type === "label"
+            ? description
+            : clean(item.querySelector(".instancename, .activityname, [data-activityname]"));
+          const links = Array.from((content ?? item).querySelectorAll<HTMLAnchorElement>("a[href]"))
+            .map((link) => ({ name: clean(link) || link.getAttribute("title") || "Link", href: link.href }));
           return {
             id: Number(item.getAttribute("data-id") ?? (item.id.match(/\d+$/)?.[0] ?? "")),
             type,
-            name: clean(item.querySelector(".instancename, .activityname, [data-activityname]")) || item.getAttribute("data-activityname") || "",
-            href: anchor?.href ?? "",
+            name: name || item.getAttribute("data-activityname") || "",
+            description,
+            links,
+            href: type === "label" ? "" : anchor?.href ?? "",
           };
-        });
-        return { id: Number(node.getAttribute("data-id") ?? node.getAttribute("data-sectionid") ?? ""), title, items };
+        }).filter((item, index, all) =>
+          !Number.isSafeInteger(item.id) || all.findIndex((candidate) => candidate.id === item.id) === index,
+        );
+        return {
+          id: Number(node.getAttribute("data-id") ?? node.getAttribute("data-sectionid") ?? ""),
+          number: sectionNumber(node),
+          title,
+          items,
+        };
       }, number);
-      if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
-        // A check page is not "the end of the course": never cache a partial read.
-        throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
+
+      let parsed: Awaited<ReturnType<typeof readSection>> = null;
+      let browserCheck = false;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await this.pacedGoto(page, url.toString(), {
+          waitUntil: attempt === 0 ? "domcontentloaded" : "load",
+          timeout: 60_000,
+        });
+        await waitForBrowserCheck(page);
+        browserCheck = isBrowserCheckTitle(await page.title().catch(() => ""));
+        parsed = browserCheck ? null : await readSection();
+        if (parsed && parsed.number !== number) break;
+        // An empty section page may still be rendering. It is accepted only as
+        // explicitly incomplete after the second full-load attempt.
+        if (parsed?.number === number && parsed.items.length > 0) break;
       }
-      let parsed = await readSection();
-      if (parsed && parsed.items.length === 0 && number > 0) {
-        // A section can read empty while the page is still rendering; look once more.
-        await page.waitForLoadState("load", { timeout: 15_000 }).catch(() => undefined);
-        parsed = await readSection();
+
+      // Invalid section numbers commonly redirect to the course page or section
+      // zero. A response is valid only when its explicit data-number matches the
+      // requested number; neither a redirect nor a duplicate ends the scan.
+      if (!parsed || parsed.number !== number) {
+        consecutiveMisses += 1;
+        if (knownSections.has(number) || browserCheck) incompleteSections.add(number);
+        if (number >= highestKnown && consecutiveMisses >= CONSECUTIVE_SECTION_MISSES) break;
+        continue;
       }
-      if (!parsed || (number > 0 && sections.some((section) => section.id === parsed.id))) break;
+
+      consecutiveMisses = 0;
+      highestKnown = Math.max(highestKnown, number);
+      if (parsed.items.length === 0) incompleteSections.add(number);
+      if (parsed.items.some((item) => item.type === "label" && !item.description && item.links.length === 0)) {
+        incompleteSections.add(number);
+      }
       const cmlist: number[] = [];
       for (const item of parsed.items) {
         if (!Number.isSafeInteger(item.id) || item.id <= 0) continue;
         cmlist.push(item.id);
         modules.push({
           id: item.id,
-          name: item.name,
+          name: boundedText(item.name, item.type === "label" ? MAX_LABEL_NAME_CHARS : MAX_LABEL_DESCRIPTION_CHARS),
           visible: true,
           uservisible: true,
-          sectionid: Number.isSafeInteger(parsed.id) ? parsed.id : undefined,
+          sectionid: Number.isSafeInteger(parsed.id) && parsed.id > 0 ? parsed.id : knownSections.get(number),
           sectionnumber: number,
           module: item.type,
           modname: item.type,
           url: safeSameSiteUrl(item.href, this.config.siteUrl),
+          description: boundedText(item.description, MAX_LABEL_DESCRIPTION_CHARS),
+          embeddedLinks: normalizeEmbeddedLinks(item.links, this.config.siteUrl),
         });
       }
       sections.push({
-        id: Number.isSafeInteger(parsed.id) ? parsed.id : undefined,
+        id: Number.isSafeInteger(parsed.id) && parsed.id > 0 ? parsed.id : knownSections.get(number),
         section: number,
         number,
         title: parsed.title || (number === 0 ? "General" : ""),
@@ -938,7 +1363,20 @@ export class BrowserMoodleClient {
       });
     }
     if (sections.length === 0) throw new Error("Could not read this Moodle course's pages.");
-    return { course: { id: courseId }, section: sections, cm: modules };
+    const missingSections = [...incompleteSections].sort((a, b) => a - b);
+    return {
+      course: { id: courseId },
+      section: sections,
+      cm: modules,
+      ...(missingSections.length > 0
+        ? {
+            incomplete: {
+              missingSections,
+              reason: "One or more Moodle section pages or rendered labels remained empty, redirected, or blocked after a full-load retry.",
+            },
+          }
+        : {}),
+    };
   }
 
   /** True when the open page is a signed-in Moodle page with a usable sesskey. */
@@ -1006,6 +1444,65 @@ export class BrowserMoodleClient {
       throw new Error("Moodle folder file did not resolve to a document.");
     }
     return this.fetchFinalFileResponse(response.url(), response.request().headers());
+  }
+
+  /** Read one explicitly selected Moodle Page as bounded text without following its embedded links. */
+  private async resolvePageResponse(moduleUrl: string, moduleName: string): Promise<BrowserFetchedResponse> {
+    const { page } = await this.ensureAuthenticated();
+    const expected = new URL(this.config.siteUrl);
+    const source = new URL(moduleUrl);
+    if (
+      source.protocol !== "https:"
+      || source.hostname !== expected.hostname
+      || !/^\/mod\/page\/view\.php$/i.test(source.pathname)
+    ) {
+      throw new Error("Moodle returned an unsafe Page activity URL.");
+    }
+
+    const response = await this.pacedGoto(page, source.toString(), {
+      waitUntil: "domcontentloaded",
+      timeout: 60_000,
+    });
+    await waitForBrowserCheck(page);
+    if (!response || response.status() < 200 || response.status() >= 300) {
+      throw new Error(`Moodle Page navigation failed${response ? ` with HTTP ${response.status()}` : ""}.`);
+    }
+    const finalUrl = new URL(response.url());
+    if (
+      finalUrl.protocol !== "https:"
+      || finalUrl.hostname !== expected.hostname
+      || !/^\/mod\/page\/view\.php$/i.test(finalUrl.pathname)
+      || isBrowserCheckTitle(await page.title().catch(() => ""))
+    ) {
+      throw new Error("Moodle Page navigation reached an unexpected page.");
+    }
+
+    const rendered = await page.evaluate(() => {
+      const root = document.querySelector(
+        "#region-main .box.generalbox, [role='main'] .box.generalbox, [role='main'] .activity-description, main",
+      );
+      if (!root) return { title: document.title, text: "" };
+      const copy = root.cloneNode(true) as Element;
+      copy.querySelectorAll("script, style, nav, .accesshide, .sr-only, .visually-hidden").forEach((node) => node.remove());
+      return {
+        title: document.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() || document.title,
+        text: (copy.textContent ?? "").replace(/\s+/g, " ").trim(),
+      };
+    });
+    if (!rendered.text) throw new Error("Selected Moodle Page contained no readable text.");
+    const text = boundedText(rendered.text, MAX_PAGE_TEXT_CHARS);
+    const filename = `${safeFilename(rendered.title || moduleName || "Moodle page")}.txt`;
+    const bytes = Buffer.from(text, "utf8");
+    return {
+      status: response.status(),
+      url: response.url(),
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        "content-length": String(bytes.byteLength),
+      },
+      bytes,
+    };
   }
 
   private async resolveResourceResponse(moduleUrl: string): Promise<BrowserFetchedResponse> {
@@ -1082,10 +1579,20 @@ export class BrowserMoodleClient {
 
     let lastStatus: number | undefined;
     for (const candidate of candidates) {
-      const response = await this.pacedGoto(page, candidate, {
-        waitUntil: "commit",
-        timeout: 60_000,
-      });
+      const download = page.waitForEvent("download", { timeout: 60_000 }).catch(() => undefined);
+      let response;
+      try {
+        response = await this.pacedGoto(page, candidate, {
+          waitUntil: "commit",
+          timeout: 60_000,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/download is starting/i.test(message)) throw error;
+        const started = await download;
+        if (!started) throw new Error("Moodle file started a download that could not be captured.");
+        return downloadedFileResponse(started);
+      }
       if (!response) continue;
       lastStatus = response.status();
       if (response.status() < 200 || response.status() >= 300) continue;
@@ -1166,6 +1673,92 @@ export class BrowserMoodleClient {
       if (ref.expiresAt <= now) this.fileRefs.delete(id);
     }
   }
+}
+
+function markCourseStateIncomplete(state: CourseState, sections: number[], reason: string): CourseState {
+  const missingSections = new Set(state.incomplete?.missingSections ?? []);
+  for (const section of sections) {
+    if (Number.isSafeInteger(section) && section >= 0) missingSections.add(section);
+  }
+  state.incomplete = {
+    missingSections: [...missingSections].sort((a, b) => a - b),
+    reason: state.incomplete ? `${state.incomplete.reason} ${reason}` : reason,
+  };
+  return state;
+}
+
+function normalizeEmbeddedLinks(
+  links: Array<{ name: string; href: string }>,
+  siteUrl: string,
+): EmbeddedModuleLink[] {
+  const site = new URL(siteUrl);
+  const seen = new Set<string>();
+  const normalized: EmbeddedModuleLink[] = [];
+  for (const link of links) {
+    let url: URL;
+    try {
+      url = new URL(link.href, `${siteUrl}/`);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:" || url.username || url.password) continue;
+    url.hash = "";
+    const name = boundedText(link.name || "Link", 500);
+
+    let entry: EmbeddedModuleLink | undefined;
+    if (url.hostname === site.hostname && /\/(?:webservice\/)?pluginfile\.php\//i.test(url.pathname)) {
+      url.searchParams.delete("token");
+      entry = { name, url: url.toString(), kind: "file" };
+    } else if (url.hostname === site.hostname) {
+      const activity = url.pathname.match(/^\/mod\/([^/]+)\/view\.php$/i)?.[1];
+      const id = url.searchParams.get("id");
+      if (activity && id && /^\d+$/.test(id)) {
+        const safe = new URL(url.pathname, `${siteUrl}/`);
+        safe.searchParams.set("id", id);
+        entry = { name, url: safe.toString(), kind: "activity", activityType: activity.toLowerCase() };
+      } else if (!hasCredentialQuery(url)) {
+        entry = { name, url: url.toString(), kind: "external" };
+      }
+    } else if (!hasCredentialQuery(url)) {
+      entry = { name, url: url.toString(), kind: "external" };
+    }
+
+    if (!entry || seen.has(entry.url)) continue;
+    seen.add(entry.url);
+    normalized.push(entry);
+  }
+  return normalized;
+}
+
+function hasCredentialQuery(url: URL): boolean {
+  return [...url.searchParams.keys()].some((key) =>
+    /(?:token|sesskey|(?:^|_)key$|signature|(?:^|_)sig$|auth|x-amz-|expires|policy)/i.test(key),
+  );
+}
+
+function stablePluginfilePath(value: string): string {
+  try {
+    const url = new URL(value);
+    const marker = url.pathname.match(/\/(?:webservice\/)?pluginfile\.php\/(.+)$/i)?.[1];
+    if (!marker) return url.pathname;
+    try {
+      return decodeURIComponent(marker);
+    } catch {
+      return marker;
+    }
+  } catch {
+    return "file";
+  }
+}
+
+function boundedText(value: string, maxChars: number): string {
+  const clean = value.replace(/\s+/g, " ").trim();
+  return clean.length <= maxChars ? clean : `${clean.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+function safeFilename(value: string): string {
+  const safe = value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  return (safe || "Moodle page").slice(0, 150);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -114,12 +114,14 @@ moodle_course_outline / moodle_resources
 ```
 
 UCL serializes some course/module IDs as numeric strings; the connector normalizes those strictly before mapping ordered sections/modules.
+If Cloudflare blocks that AJAX state call, the connector falls back to the course index and individual section pages. The fallback preserves sparse section numbering, retries unverifiable pages once, and adds an `incomplete` warning to outline/resource results instead of silently presenting a partial prefix as complete.
+Because Moodle's course-format state omits Label/Text-and-media content, the browser enriches label modules from a paced rendered course-page snapshot. For one-section-per-page courses it then fetches only sections whose labels were absent, preferring `course/section.php?id=<sectionId>` and falling back to the numbered course view. Course and per-section snapshots share the brief structure-state cache. Labels retain bounded full text plus their embedded file/activity/external links.
 
 Selected-resource flow:
 
 ```text
 moodle_resources
-  -> visible Moodle resource activity
+  -> visible Moodle resource/Page activity or rendered label/folder file
   -> short-lived opaque fileId
   -> no file download
 
@@ -134,7 +136,7 @@ moodle_fetch_resource / moodle_read_resource
 
 UCL may redirect a selected Moodle activity to another HTTPS document-serving host. The destination is accepted only after the current same-host Moodle activity has been revalidated and opened by the authenticated browser. The final URL is not surfaced to MCP clients or persisted in the document cache.
 
-Browser file IDs are random, process-local and expire after one hour. Call `moodle_resources` again after a restart or expiry.
+Browser file IDs are random, process-local and expire after one hour. They may identify a Resource, a readable Page activity, or a file linked from a visible Folder/Label; listing remains metadata-only and transfers no file body. Call `moodle_resources` again after a restart or expiry.
 
 ## Local document cache and search
 
