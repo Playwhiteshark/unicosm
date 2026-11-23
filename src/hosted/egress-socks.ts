@@ -3,6 +3,7 @@ import net, { type Server, type Socket } from "node:net";
 import WebSocket from "ws";
 
 import {
+  CLIENT_STREAM_ID_MAX,
   decodeEgressFrame,
   EGRESS_FRAME_TYPE,
   egressRouteViaHome,
@@ -283,9 +284,9 @@ export class EgressSocksServer {
   }
 
   private allocateStreamId(): number {
-    for (let attempts = 0; attempts < 0xffff_ffff; attempts += 1) {
+    for (let attempts = 0; attempts < CLIENT_STREAM_ID_MAX; attempts += 1) {
       const candidate = this.nextStreamId;
-      this.nextStreamId = candidate === 0xffff_ffff ? 1 : candidate + 1;
+      this.nextStreamId = candidate === CLIENT_STREAM_ID_MAX ? 1 : candidate + 1;
       if (!this.pending.has(candidate) && !this.streams.has(candidate)) return candidate;
     }
     throw new Error("No egress stream IDs are available.");

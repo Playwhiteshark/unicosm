@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import logging
 import os
 import struct
+from typing import Dict, Optional, Tuple
 from urllib.parse import urlparse
 
 from websockets.asyncio.client import ClientConnection, connect
@@ -63,7 +64,7 @@ def encode_frame(frame_type: int, stream_id: int, payload: bytes = b"") -> bytes
     return struct.pack("!BI", frame_type, stream_id) + payload
 
 
-def decode_frame(message: bytes) -> tuple[int, int, bytes]:
+def decode_frame(message: bytes) -> Tuple[int, int, bytes]:
     if len(message) < 5:
         raise ValueError("short frame")
     frame_type, stream_id = struct.unpack("!BI", message[:5])
@@ -72,7 +73,7 @@ def decode_frame(message: bytes) -> tuple[int, int, bytes]:
     return frame_type, stream_id, message[5:]
 
 
-def parse_target(payload: bytes, mode: str = "egress") -> tuple[str, int]:
+def parse_target(payload: bytes, mode: str = "egress") -> Tuple[str, int]:
     target = payload.decode("utf-8")
     if mode == "admin" and target not in ("127.0.0.1:22", "127.0.0.1:8765"):
         raise ValueError("target not allowed")
@@ -90,7 +91,7 @@ class Stream:
     host: str
     reader: asyncio.StreamReader
     writer: asyncio.StreamWriter
-    reader_task: asyncio.Task[None] | None = None
+    reader_task: Optional[asyncio.Task] = None
     bytes_to_target: int = 0
     bytes_from_target: int = 0
 
@@ -99,8 +100,8 @@ class AgentSession:
     def __init__(self, websocket: ClientConnection, mode: str = "egress") -> None:
         self.websocket = websocket
         self.mode = mode
-        self.streams: dict[int, Stream] = {}
-        self.opening: dict[int, asyncio.Task[None]] = {}
+        self.streams: Dict[int, Stream] = {}
+        self.opening: Dict[int, asyncio.Task] = {}
         self.send_lock = asyncio.Lock()
 
     async def run(self) -> None:
@@ -121,8 +122,7 @@ class AgentSession:
     async def handle_frame(self, frame_type: int, stream_id: int, payload: bytes) -> None:
         if frame_type == OPEN:
             if stream_id in self.streams or stream_id in self.opening:
-                await self.send(OPEN_FAIL, stream_id, b"duplicate stream")
-                return
+                await self.replace_stream(stream_id)
             if len(self.streams) + len(self.opening) >= MAX_STREAMS:
                 await self.send(OPEN_FAIL, stream_id, b"stream limit reached")
                 return
@@ -148,6 +148,13 @@ class AgentSession:
                 opening.cancel()
             await self.close_stream(stream_id, notify=False)
 
+    async def replace_stream(self, stream_id: int) -> None:
+        opening = self.opening.pop(stream_id, None)
+        if opening is not None:
+            opening.cancel()
+            await asyncio.gather(opening, return_exceptions=True)
+        await self.close_stream(stream_id, notify=False)
+
     async def open_stream(self, stream_id: int, payload: bytes) -> None:
         try:
             host, port = parse_target(payload, self.mode)
@@ -161,7 +168,7 @@ class AgentSession:
                 asyncio.open_connection(host, port),
                 timeout=CONNECT_TIMEOUT_SECONDS,
             )
-        except (TimeoutError, OSError):
+        except (asyncio.TimeoutError, OSError):
             self.opening.pop(stream_id, None)
             await self.send(OPEN_FAIL, stream_id, b"connect failed")
             LOGGER.info("stream connect_failed host=%s", host)

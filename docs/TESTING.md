@@ -34,6 +34,8 @@ Current synthetic/public tests cover:
 - home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path;
 - Pi admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol.
 - Pi Shortcut HTTP request/response framing, route allowlisting, size bounds and the admin agent's exact SSH/HTTP loopback targets.
+- relay client stream cleanup on disconnect/replacement, including pending OPEN cancellation, replacement races and isolation from relay-owned `/pi/*` streams;
+- Pi agent replacement of a stale duplicate stream ID without weakening the admin target allowlist.
 
 Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed UCL document into the repository merely to make a test convenient.
 
