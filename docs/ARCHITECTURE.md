@@ -255,7 +255,11 @@ Removing both browser auth artifacts causes a clean auth-required failure. Fresh
 
 ### ReadingLists@UCL
 
-The adapter uses public Talis module-to-list linking and selected-list export. Export URLs are restricted to the configured ReadingLists host.
+The adapter uses public Talis module-to-list linking and selected-list export against `https://ucl.rl.talis.com` (override with `UCL_READING_LISTS_BASE_URL`). The old `readinglists.ucl.ac.uk` vanity host no longer completes a TLS handshake (observed 23 November 2026), but Talis still returns list URIs on it and Moodle links lists as `rl.talis.com/3/ucl/lists/<id>`; both forms are rewritten onto the base host, and any other host is refused. UCL's module endpoint returns an RDF/JSON graph rather than a flat `{listUri: title}` map; the adapter accepts either and reports each list's title, time period (title, slug, active) and last-published date, current-year lists first. Network failures include their underlying cause (for example a TLS or DNS error code) with URL parameters redacted.
+
+### Panopto recordings
+
+`moodle_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Cloud Run throttles CPU between requests, so the retry is what carries a slow job forward. Stage timings are logged to stderr as `[panopto] ...`.
 
 ### UCL Discovery
 

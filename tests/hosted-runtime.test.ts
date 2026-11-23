@@ -186,7 +186,7 @@ test("Panopto SRT becomes merged, timestamped transcript lines", async () => {
 });
 
 test("Panopto session rows map to safe recording summaries", async () => {
-  const { summarizeSessions, isPanoptoHost } = await import("../src/moodle/panopto.js");
+  const { summarizeSessions, isPanoptoHost, panoptoListFrameInfo } = await import("../src/moodle/panopto.js");
   const rows = summarizeSessions([
     { DeliveryID: "ABCDEF01-2345-6789-ABCD-EF0123456789", SessionName: "Lecture", StartTime: "/Date(1795165202333)/", Duration: 7198.7, HasCaptions: true },
     { DeliveryID: "../../etc", SessionName: "bad" },
@@ -197,6 +197,15 @@ test("Panopto session rows map to safe recording summaries", async () => {
   assert.match(rows[0]?.recordedAt ?? "", /^2026-11-20T/);
   assert.equal(isPanoptoHost("ucl.cloud.panopto.eu"), true);
   assert.equal(isPanoptoHost("panopto.eu.evil.example"), false);
+  assert.deepEqual(
+    panoptoListFrameInfo("https://ucl.cloud.panopto.eu/Panopto/Pages/Sessions/List.aspx#folderID=%22ABCDEF01-2345-6789-ABCD-EF0123456789%22"),
+    {
+      origin: "https://ucl.cloud.panopto.eu",
+      folderId: "abcdef01-2345-6789-abcd-ef0123456789",
+    },
+  );
+  assert.equal(panoptoListFrameInfo("https://evil.example/Panopto/Pages/Sessions/List.aspx#folderID=abcdef01-2345-6789-abcd-ef0123456789"), undefined);
+  assert.equal(panoptoListFrameInfo("https://ucl.cloud.panopto.eu/Panopto/Pages/Viewer/Default.aspx#folderID=abcdef01-2345-6789-abcd-ef0123456789"), undefined);
 });
 
 test("profile-page course links become a de-duplicated course list", async () => {
@@ -210,4 +219,39 @@ test("profile-page course links become a de-duplicated course list", async () =>
   assert.deepEqual(courses.map((course) => [course.id, course.shortname]), [[56525, "COMP0203"]]);
   assert.equal(isDataEndpointBlocked(new Error("MOODLE_AJAX_NOT_JSON: blocked")), true);
   assert.equal(isDataEndpointBlocked(new Error("other")), false);
+});
+
+test("a slow Panopto listing returns a retry message and the retry joins the same job", async () => {
+  const { joinWithSoftDeadline } = await import("../src/moodle/panopto.js");
+  const jobs = new Map<number, Promise<string>>();
+  let starts = 0;
+  let finish!: (value: string) => void;
+  const start = () => {
+    starts += 1;
+    return new Promise<string>((resolve) => { finish = resolve; });
+  };
+
+  await assert.rejects(joinWithSoftDeadline(jobs, 1, start, 10, "still loading"), /still loading/);
+  assert.equal(jobs.size, 1, "the job keeps running after the first caller gives up");
+
+  const retry = joinWithSoftDeadline(jobs, 1, start, 1_000, "still loading");
+  finish("listing");
+  assert.equal(await retry, "listing");
+  assert.equal(starts, 1, "the retry joined the in-flight job instead of starting another");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(jobs.size, 0, "settled jobs are forgotten");
+
+  await assert.rejects(joinWithSoftDeadline(jobs, 2, () => Promise.reject(new Error("boom")), 1_000, "x"), /boom/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(jobs.size, 0, "failed jobs are forgotten so the next call starts fresh");
+});
+
+test("a stalled shared job is abandoned so later calls can start fresh", async () => {
+  const { joinWithSoftDeadline } = await import("../src/moodle/panopto.js");
+  const jobs = new Map<number, Promise<string>>();
+  const never = () => new Promise<string>(() => undefined);
+  await assert.rejects(joinWithSoftDeadline(jobs, 1, never, 1_000, "still loading", 20), /abandoned/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(jobs.size, 0);
+  assert.equal(await joinWithSoftDeadline(jobs, 1, async () => "fresh", 1_000, "still loading"), "fresh");
 });
