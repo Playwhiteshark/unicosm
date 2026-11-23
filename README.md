@@ -115,7 +115,7 @@ moodle_course_outline / moodle_resources
 
 UCL serializes some course/module IDs as numeric strings; the connector normalizes those strictly before mapping ordered sections/modules.
 If Cloudflare blocks that AJAX state call, the connector falls back to the course index and individual section pages. The fallback preserves sparse section numbering, retries unverifiable pages once, and adds an `incomplete` warning to outline/resource results instead of silently presenting a partial prefix as complete.
-Because Moodle's course-format state omits Label/Text-and-media content, the browser enriches label modules from one paced rendered course-page read per course and caches that snapshot briefly with the structure state. Labels retain bounded full text plus their embedded file/activity/external links.
+Because Moodle's course-format state omits Label/Text-and-media content, the browser enriches label modules from a paced rendered course-page snapshot. For one-section-per-page courses it then fetches only sections whose labels were absent, preferring `course/section.php?id=<sectionId>` and falling back to the numbered course view. Course and per-section snapshots share the brief structure-state cache. Labels retain bounded full text plus their embedded file/activity/external links.
 
 Selected-resource flow:
 

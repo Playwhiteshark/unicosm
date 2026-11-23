@@ -135,7 +135,7 @@ The Moodle `sesskey` remains inside the browser page/context and is never return
 
 ## Selected file access
 
-`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. Random process-local `fileId` values with a one-hour TTL may represent a visible Resource or Page activity, a file listed inside a visible Folder, or a same-host `pluginfile.php` file linked from visible rendered Label/Text-and-media content. Label text and links come from one paced, briefly cached rendered course-page snapshot rather than one request per label.
+`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. Random process-local `fileId` values with a one-hour TTL may represent a visible Resource or Page activity, a file listed inside a visible Folder, or a same-host `pluginfile.php` file linked from visible rendered Label/Text-and-media content. Label text and links come from paced, briefly cached course/section-page snapshots: one-section-per-page courses fetch only sections with unresolved labels, never one page per label, and each section response is verified against the requested section identity.
 
 When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the connector:
 

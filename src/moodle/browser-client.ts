@@ -144,7 +144,11 @@ export class BrowserMoodleClient {
   /** Course structure read from pages while the data endpoint is blocked. */
   private readonly pageStates = new Map<number, { state: CourseState; expiresAt: number }>();
   /** Rendered module text/links absent from core_courseformat_get_state (notably labels). */
-  private readonly renderedCourseDetails = new Map<number, { details: Map<number, RenderedModuleDetail>; expiresAt: number }>();
+  private readonly renderedCourseDetails = new Map<number, {
+    details: Map<number, RenderedModuleDetail>;
+    sectionDetails: Map<number, Map<number, RenderedModuleDetail>>;
+    expiresAt: number;
+  }>();
   /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
   private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
   private readonly lifecycle: BrowserIdleLifecycle;
@@ -667,26 +671,50 @@ export class BrowserMoodleClient {
       );
     }
 
-    const missingSections: number[] = [];
-    for (const module of labels) {
-      if (module.id === undefined) continue;
+    const applyDetail = (module: CourseStateModule): boolean => {
+      if (module.id === undefined) return false;
       const detail = details.get(module.id);
-      if (!detail || (!detail.description && detail.links.length === 0)) {
-        if (module.sectionnumber !== undefined) missingSections.push(module.sectionnumber);
-        continue;
-      }
+      if (!detail || (!detail.description && detail.links.length === 0)) return false;
       if (detail.name) module.name = boundedText(detail.name, MAX_LABEL_NAME_CHARS);
       module.description = boundedText(detail.description, MAX_LABEL_DESCRIPTION_CHARS);
       module.embeddedLinks = normalizeEmbeddedLinks(detail.links, this.config.siteUrl);
+      return true;
+    };
+
+    // One-section-per-page courses render only General on course/view.php.
+    // Fetch at most one paced page for each section that still has unresolved
+    // labels, never one request per label.
+    const missingBySection = new Map<number, CourseStateModule[]>();
+    for (const module of labels) {
+      if (applyDetail(module) || module.sectionnumber === undefined) continue;
+      const group = missingBySection.get(module.sectionnumber) ?? [];
+      group.push(module);
+      missingBySection.set(module.sectionnumber, group);
+    }
+    for (const [sectionNumber, modules] of missingBySection) {
+      const sectionId = modules.find((module) => module.sectionid !== undefined)?.sectionid;
+      try {
+        const sectionDetails = await this.renderedSectionModuleDetails(
+          courseId,
+          sectionId,
+          sectionNumber,
+        );
+        for (const [id, detail] of sectionDetails) details.set(id, detail);
+        for (const module of modules) applyDetail(module);
+      } catch {
+        // The final pass below reports only sections that remain unresolved.
+      }
     }
 
+    const missingSections = labels
+      .filter((module) => !applyDetail(module))
+      .map((module) => module.sectionnumber)
+      .filter((number): number is number => number !== undefined);
     if (missingSections.length > 0) {
-      // Do not retain a partial rendered snapshot for the normal state TTL.
-      this.renderedCourseDetails.delete(courseId);
       return markCourseStateIncomplete(
         state,
         missingSections,
-        "Some rendered Moodle labels were absent from the course page, so their text or links may be missing.",
+        "Some rendered Moodle labels were absent from their verified course or section page, so their text or links may be missing.",
       );
     }
     return state;
@@ -711,7 +739,80 @@ export class BrowserMoodleClient {
       throw new Error("Moodle course page remained behind its browser check.");
     }
 
-    const snapshots = await page.evaluate(() => {
+    const snapshot = await this.readRenderedPageSnapshot(page);
+    const details = snapshot.details;
+    this.renderedCourseDetails.set(courseId, {
+      details,
+      sectionDetails: new Map(),
+      expiresAt: Date.now() + PAGE_STATE_TTL_MS,
+    });
+    return details;
+  }
+
+  private async renderedSectionModuleDetails(
+    courseId: number,
+    sectionId: number | undefined,
+    sectionNumber: number,
+  ): Promise<Map<number, RenderedModuleDetail>> {
+    const cache = this.renderedCourseDetails.get(courseId);
+    const cached = cache?.sectionDetails.get(sectionNumber);
+    if (cache && cache.expiresAt > Date.now() && cached) return cached;
+
+    const { page } = await this.ensureAuthenticated();
+    const load = async (url: URL) => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await this.pacedGoto(page, url.toString(), {
+          waitUntil: attempt === 0 ? "domcontentloaded" : "load",
+          timeout: 60_000,
+        });
+        await waitForBrowserCheck(page);
+        if (!isBrowserCheckTitle(await page.title().catch(() => ""))) break;
+      }
+      if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+        throw new Error("Moodle section page remained behind its browser check.");
+      }
+      return this.readRenderedPageSnapshot(page);
+    };
+
+    let snapshot: Awaited<ReturnType<typeof this.readRenderedPageSnapshot>> | undefined;
+    if (sectionId !== undefined) {
+      const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
+      sectionUrl.searchParams.set("id", String(sectionId));
+      try {
+        const candidate = await load(sectionUrl);
+        if (candidate.sections.some((section) => section.id === sectionId || section.number === sectionNumber)) {
+          snapshot = candidate;
+        }
+      } catch {
+        // Moodle versions/course formats without course/section.php use the
+        // numbered course view fallback below.
+      }
+    }
+
+    if (!snapshot) {
+      const fallbackUrl = new URL("/course/view.php", `${this.config.siteUrl}/`);
+      fallbackUrl.searchParams.set("id", String(courseId));
+      fallbackUrl.searchParams.set("section", String(sectionNumber));
+      const candidate = await load(fallbackUrl);
+      if (!candidate.sections.some((section) => section.number === sectionNumber)) {
+        throw new Error("Moodle section page did not render the requested section.");
+      }
+      snapshot = candidate;
+    }
+
+    const activeCache = this.renderedCourseDetails.get(courseId);
+    if (activeCache && activeCache.expiresAt > Date.now()) {
+      activeCache.sectionDetails.set(sectionNumber, snapshot.details);
+      for (const [id, detail] of snapshot.details) activeCache.details.set(id, detail);
+    }
+    return snapshot.details;
+  }
+
+  private async readRenderedPageSnapshot(page: Page): Promise<{
+    details: Map<number, RenderedModuleDetail>;
+    sections: Array<{ id?: number | undefined; number?: number | undefined }>;
+  }> {
+    const snapshot = await page.evaluate(() => {
       const clean = (element: Element | null) => {
         if (!element) return "";
         const copy = element.cloneNode(true) as Element;
@@ -739,21 +840,28 @@ export class BrowserMoodleClient {
         const current = details.get(id);
         if (!current || description.length > current.description.length) details.set(id, { id, name, description, links });
       }
-      return [...details.values()];
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-for="section"], li.section'))
+        .map((section) => {
+          const rawId = section.getAttribute("data-id") ?? section.getAttribute("data-sectionid");
+          const rawNumber = section.getAttribute("data-number") ?? section.id.match(/^section-(\d+)$/)?.[1];
+          const id = rawId && /^\d+$/.test(rawId) ? Number(rawId) : undefined;
+          const number = rawNumber && /^\d+$/.test(rawNumber) ? Number(rawNumber) : undefined;
+          return { id, number };
+        });
+      return { details: [...details.values()], sections };
     });
 
     const details = new Map<number, RenderedModuleDetail>();
-    for (const snapshot of snapshots) {
-      if (!Number.isSafeInteger(snapshot.id) || snapshot.id <= 0) continue;
-      details.set(snapshot.id, {
-        id: snapshot.id,
-        name: boundedText(snapshot.name, MAX_LABEL_NAME_CHARS),
-        description: boundedText(snapshot.description, MAX_LABEL_DESCRIPTION_CHARS),
-        links: snapshot.links,
+    for (const detail of snapshot.details) {
+      if (!Number.isSafeInteger(detail.id) || detail.id <= 0) continue;
+      details.set(detail.id, {
+        id: detail.id,
+        name: boundedText(detail.name, MAX_LABEL_NAME_CHARS),
+        description: boundedText(detail.description, MAX_LABEL_DESCRIPTION_CHARS),
+        links: detail.links,
       });
     }
-    this.renderedCourseDetails.set(courseId, { details, expiresAt: Date.now() + PAGE_STATE_TTL_MS });
-    return details;
+    return { details, sections: snapshot.sections };
   }
 
   private dataEndpointBlockedUntil = 0;

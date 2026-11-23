@@ -18,6 +18,7 @@ function clientWithState(rawState: unknown, idleTimeoutMs = 120_000, renderedDet
     return typeof rawState === "string" ? rawState : JSON.stringify(rawState);
   };
   client.renderedModuleDetails = async () => renderedDetails;
+  client.renderedSectionModuleDetails = async () => new Map();
   return client as BrowserMoodleClient;
 }
 
@@ -226,7 +227,10 @@ test("rendered label details are fetched once and reused with repeated AJAX stat
   client.ensureAuthenticated = async () => ({
     page: {
       title: async () => "Course",
-      evaluate: async () => [{ id: 601, name: "Complete rendered label", description: "Complete rendered label", links: [] }],
+      evaluate: async () => ({
+        details: [{ id: 601, name: "Complete rendered label", description: "Complete rendered label", links: [] }],
+        sections: [{ id: 112, number: 12 }],
+      }),
     },
   });
   client.pacedGoto = async () => {
@@ -309,6 +313,41 @@ function sectionHtml(number: number, activities: SyntheticActivity[]): string {
         )
         .join("")}</ul>
     </li></body></html>`;
+}
+
+function renderedPageSnapshotFromSyntheticHtml(html: string) {
+  const sections = [...html.matchAll(/<(?:li|section)\b([^>]*(?:data-for=["']section["']|class=["'][^"']*\bsection\b[^"']*)[^>]*)>/gi)]
+    .map((match) => {
+      const tag = `<li ${match[1] ?? ""}>`;
+      const rawId = htmlAttribute(tag, "data-id") ?? htmlAttribute(tag, "data-sectionid");
+      const rawNumber = htmlAttribute(tag, "data-number");
+      return {
+        id: rawId && /^\d+$/.test(rawId) ? Number(rawId) : undefined,
+        number: rawNumber && /^\d+$/.test(rawNumber) ? Number(rawNumber) : undefined,
+      };
+    });
+  const details = [...html.matchAll(/<li\b([^>]*\bactivity\b[^>]*)>([\s\S]*?)<\/li>/gi)]
+    .map((match) => {
+      const tag = `<li ${match[1] ?? ""}>`;
+      const body = match[2] ?? "";
+      const classes = htmlAttribute(tag, "class") ?? "";
+      const type = classes.match(/\bmodtype_([\w-]+)/)?.[1] ?? "";
+      const description = type === "label"
+        ? body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+        : "";
+      const links = [...body.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
+        .map((link) => ({
+          href: (link[1] ?? "").replace(/&amp;/g, "&"),
+          name: (link[2] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+        }));
+      return {
+        id: Number(htmlAttribute(tag, "data-id")),
+        name: description || body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+        description,
+        links,
+      };
+    });
+  return { details, sections };
 }
 
 function htmlAttribute(tag: string, name: string): string | undefined {
@@ -406,6 +445,71 @@ function syntheticCoursePageClient(
 
   return { client: client as BrowserMoodleClient, internals: client, getBaseNavigations: () => baseNavigations };
 }
+
+test("AJAX enrichment fetches only missing one-section-per-page label sections", async () => {
+  const generalHtml = sectionHtml(0, [{
+    id: 600,
+    type: "label",
+    name: "General links",
+    html: '<div class="activity-altcontent">General links</div>',
+  }]);
+  const weekHtml = sectionHtml(12, [{
+    id: 612,
+    type: "label",
+    name: "Week 7 lab...",
+    html: `<div class="activity-altcontent">Complete Week 7 lab instructions
+      <a href="https://moodle.ucl.ac.uk/pluginfile.php/12/mod_label/intro/week-7.txt">Week 7 sheet</a>
+    </div>`,
+  }]);
+  const state = {
+    section: [
+      { id: "1000", section: 0, title: "General", cmlist: ["600"], visible: true },
+      { id: "1012", section: 12, title: "Week 7", cmlist: ["612"], visible: true },
+    ],
+    cm: [
+      { id: "600", name: "General links", module: "label", sectionid: "1000", sectionnumber: 0, visible: true },
+      { id: "612", name: "Week 7 lab...", module: "label", sectionid: "1012", sectionnumber: 12, visible: true },
+    ],
+  };
+  const client = new BrowserMoodleClient({
+    siteUrl: "https://moodle.ucl.ac.uk",
+    profileDirectory: ".local/test-profile",
+    channel: "msedge",
+    headless: false,
+  }) as any;
+  let html = generalHtml;
+  const navigations: string[] = [];
+  const page = {
+    title: async () => html.match(/<title>(.*?)<\/title>/i)?.[1] ?? "Course",
+    evaluate: async () => renderedPageSnapshotFromSyntheticHtml(html),
+  };
+  client.ajax = async () => JSON.stringify(state);
+  client.ensureAuthenticated = async () => ({ page });
+  client.pacedGoto = async (_page: unknown, rawUrl: string) => {
+    navigations.push(rawUrl);
+    const url = new URL(rawUrl);
+    html = url.pathname === "/course/section.php" && url.searchParams.get("id") === "1012"
+      ? weekHtml
+      : generalHtml;
+  };
+
+  const outline = await (client as BrowserMoodleClient).outline(10);
+  assert.equal(outline.incomplete, undefined);
+  assert.match(
+    outline.sections.find((section) => section.number === 12)?.modules[0]?.description ?? "",
+    /Complete Week 7 lab instructions/,
+  );
+  assert.equal(navigations.length, 2);
+  assert.match(navigations[1] ?? "", /\/course\/section\.php\?id=1012$/);
+
+  const listing = await (client as BrowserMoodleClient).resources(10);
+  assert.equal(listing.incomplete, undefined);
+  assert.equal(
+    listing.sections.find((section) => section.number === 12)?.resources[0]?.displayName,
+    "Week 7 sheet",
+  );
+  assert.equal(navigations.length, 2);
+});
 
 test("page fallback enumerates sparse course sections from synthetic course HTML", async () => {
   const numbers = [0, 1, 3, 5, 6, 7, 8, 9, 10, 11, 12];
