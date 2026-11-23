@@ -12,10 +12,17 @@ import {
   PI_HTTP_BODY_LIMIT,
   piShortcutPathAllowed,
 } from "../../src/hosted/pi-shortcut-http.js";
+import {
+  CLIENT_STREAM_ID_MAX,
+  clientFrameDisposition,
+  closeOwnedClientStreams,
+  forgetClientStream,
+  forgetClientStreamEverywhere,
+} from "./egress-client-streams.js";
 
 type EgressRole = "agent" | "client";
 
-const PI_STREAM_ID_MIN = 0x8000_0000;
+const PI_STREAM_ID_MIN = CLIENT_STREAM_ID_MAX + 1;
 const PI_STREAM_ID_MAX = 0xffff_ffff;
 const PI_OPEN_TIMEOUT_MS = 10_000;
 const PI_RESPONSE_TIMEOUT_MS = 15_000;
@@ -35,7 +42,6 @@ type PiStream = {
 
 export class EgressTunnel extends DurableObject<Env> {
   private readonly piStreams = new Map<number, PiStream>();
-  private readonly activeClientStreams = new Set<number>();
   private nextPiStreamId = PI_STREAM_ID_MIN;
 
   async fetch(request: Request): Promise<Response> {
@@ -47,9 +53,9 @@ export class EgressTunnel extends DurableObject<Env> {
     const role = roleFromPath(new URL(request.url).pathname);
     if (!role) return new Response("Unknown egress role.", { status: 404 });
 
-    if (role === "client") this.activeClientStreams.clear();
     if (role === "agent") this.failPiStreams(new Error("Pi agent was replaced."));
     for (const existing of this.ctx.getWebSockets(role)) {
+      if (role === "client") this.closeClientStreams(existing);
       if (existing.readyState === 1) existing.close(1012, "replaced by a new connection");
     }
 
@@ -57,7 +63,7 @@ export class EgressTunnel extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, [role]);
-    server.serializeAttachment({ role });
+    server.serializeAttachment(role === "client" ? { role, clientStreamIds: [] } : { role });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -84,19 +90,19 @@ export class EgressTunnel extends DurableObject<Env> {
 
     const peers = this.liveSockets(role === "client" ? "agent" : "client");
     if (role === "client") {
-      if (this.piStreams.has(frame.streamId)) {
+      const disposition = clientFrameDisposition(socket, frame);
+      if (disposition === "close") {
         socket.close(1008, "stream ID is reserved by the relay");
         return;
       }
-      if (frame.type === EGRESS_FRAME_TYPE.OPEN) this.activeClientStreams.add(frame.streamId);
-      if (frame.type === EGRESS_FRAME_TYPE.CLOSE) this.activeClientStreams.delete(frame.streamId);
+      if (disposition === "drop") return;
       if (frame.type === EGRESS_FRAME_TYPE.OPEN && peers.length === 0) {
-        this.activeClientStreams.delete(frame.streamId);
+        forgetClientStream(socket, frame.streamId);
         socket.send(encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN_FAIL, frame.streamId, "agent offline"));
         return;
       }
     } else if (frame.type === EGRESS_FRAME_TYPE.OPEN_FAIL || frame.type === EGRESS_FRAME_TYPE.CLOSE) {
-      this.activeClientStreams.delete(frame.streamId);
+      forgetClientStreamEverywhere(this.ctx.getWebSockets("client"), frame.streamId);
     }
     for (const peer of peers) peer.send(message);
   }
@@ -111,7 +117,7 @@ export class EgressTunnel extends DurableObject<Env> {
 
   private handleDisconnect(socket: WebSocket): void {
     const role = (socket.deserializeAttachment() as { role?: unknown } | null)?.role;
-    if (role === "client" && this.liveSockets("client").length === 0) this.activeClientStreams.clear();
+    if (role === "client") this.closeClientStreams(socket);
     if (role !== "agent" || this.liveSockets("agent").length > 0) return;
     this.failPiStreams(new Error("Pi agent disconnected."));
     for (const client of this.liveSockets("client")) client.close(1013, "egress agent disconnected");
@@ -119,6 +125,14 @@ export class EgressTunnel extends DurableObject<Env> {
 
   private liveSockets(role: EgressRole): WebSocket[] {
     return this.ctx.getWebSockets(role).filter((socket) => socket.readyState === 1);
+  }
+
+  private closeClientStreams(socket: WebSocket): void {
+    closeOwnedClientStreams(
+      socket,
+      this.liveSockets("client"),
+      this.liveSockets("agent"),
+    );
   }
 
   private async handlePiRequest(request: Request, url: URL): Promise<Response> {
@@ -239,7 +253,7 @@ export class EgressTunnel extends DurableObject<Env> {
     for (let attempts = 0; attempts <= PI_STREAM_ID_MAX - PI_STREAM_ID_MIN; attempts += 1) {
       const candidate = this.nextPiStreamId;
       this.nextPiStreamId = candidate === PI_STREAM_ID_MAX ? PI_STREAM_ID_MIN : candidate + 1;
-      if (!this.piStreams.has(candidate) && !this.activeClientStreams.has(candidate)) return candidate;
+      if (!this.piStreams.has(candidate)) return candidate;
     }
     throw new Error("No relay-owned stream IDs are available.");
   }

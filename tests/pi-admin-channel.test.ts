@@ -10,10 +10,19 @@ import {
   encodeEgressFrame,
 } from "../src/hosted/egress-protocol.js";
 import {
+  createProxyStreamId,
   decodeProxyFrame,
   encodeProxyFrame,
   PI_SSH_FRAME_TYPE,
 } from "../tools/pi-ssh-proxy.mjs";
+
+test("Pi SSH proxy uses only the client-owned low stream ID range", () => {
+  for (let index = 0; index < 100; index += 1) {
+    const streamId = createProxyStreamId();
+    assert.ok(streamId >= 1);
+    assert.ok(streamId <= 0x7fff_ffff);
+  }
+});
 
 test("Pi SSH proxy frame codec matches the hosted egress protocol", () => {
   assert.deepEqual(PI_SSH_FRAME_TYPE, EGRESS_FRAME_TYPE);

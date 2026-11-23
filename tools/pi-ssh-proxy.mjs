@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -16,7 +17,13 @@ export const PI_SSH_FRAME_TYPE = Object.freeze({
 });
 
 const HEADER_BYTES = 5;
-const STREAM_ID = 1;
+// Relay-owned /pi/* shortcuts use 0x80000000..0xffffffff.
+// Pick a fresh low-range ID for every ProxyCommand process.
+export function createProxyStreamId() {
+  return randomInt(1, 0x8000_0000);
+}
+
+const STREAM_ID = createProxyStreamId();
 const OPEN_TIMEOUT_MS = 15_000;
 
 // This is a deliberately minimal copy of src/hosted/egress-protocol.ts so the

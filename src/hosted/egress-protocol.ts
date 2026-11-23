@@ -14,6 +14,9 @@ export type EgressFrame = {
   payload: Uint8Array;
 };
 
+export const CLIENT_STREAM_ID_MIN = 1;
+export const CLIENT_STREAM_ID_MAX = 0x7fff_ffff;
+
 const HEADER_BYTES = 5;
 const UTF8_ENCODER = new TextEncoder();
 

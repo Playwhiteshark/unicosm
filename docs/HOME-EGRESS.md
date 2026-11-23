@@ -131,8 +131,8 @@ five-byte frame codec; deterministic tests compare that copy byte-for-byte with
 `src/hosted/egress-protocol.ts`. The helper writes diagnostics only to stderr,
 leaving stdout exclusively for SSH tunnel bytes.
 
-Add this entry to the laptop's SSH config, replacing `<repo>` with the local
-repository path:
+On macOS or Linux, add this entry to the laptop's SSH config, replacing
+`<repo>` with the local repository path:
 
 ```sshconfig
 Host my-server-remote
@@ -145,23 +145,26 @@ end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
 
 ### Windows OpenSSH ProxyCommand paths with spaces
 
-**Observed 22 November 2026:** On the laptop, the relay helper exists in a local project worktree and `ssh -G my-server-remote` prints the correct quoted absolute path. However, starting SSH from `C:\Windows\System32` caused Node to look for `C:\Windows\System32\STUFF\UCL-Study-Connector-edge\tools\pi-ssh-proxy.mjs`. The path crosses a directory containing a space (`CODING STUFF`), consistent with Windows OpenSSH `ProxyCommand` argument-quoting limitations. This failure happens **before contacting the Pi or Cloudflare**. The existence of the file and `ssh -G` output do not demonstrate a working runtime command.
+Windows OpenSSH can split a quoted JavaScript path at a directory space before
+Node receives it. Use the tracked `tools/pi-ssh-proxy.cmd` wrapper instead. It
+locates the adjacent `.mjs` with `%~dp0`, so it is independent of OpenSSH's
+working directory and the repository's absolute path.
 
-**Proposed reversible workaround, not yet tested on this specific laptop:** leave the real JavaScript helper and its gitignored `.env` untouched, and create a Windows command wrapper in the space-free `%USERPROFILE%\.ssh` directory. On the laptop PowerShell:
+In `%USERPROFILE%\.ssh\config`, replace `<repo>` with the checkout path and use
+forward slashes inside the command string:
 
-```powershell
-$wrapper = Join-Path $HOME '.ssh\my-server-proxy.cmd'
-@'
-@echo off
-node "%USERPROFILE%\CODING STUFF\UCL-Study-Connector-edge\tools\pi-ssh-proxy.mjs"
-'@ | Set-Content -LiteralPath $wrapper -Encoding ASCII
-
-# One-off test: overrides saved ProxyCommand; no SSH config edit yet.
-$proxy = "ProxyCommand=cmd.exe /d /c $($wrapper.Replace('\','/'))"
-ssh -o $proxy my-server-remote "ip -4 -o addr show dev wlan0"
+```sshconfig
+Host my-server-remote
+  User egress-user
+  ProxyCommand cmd.exe /d /s /c ""<repo>/tools/pi-ssh-proxy.cmd""
 ```
 
-The wrapper uses the established `-edge` checkout and contains no credentials. If this one-off test succeeds, change **only** the `ProxyCommand` line under `Host my-server-remote` in `%USERPROFILE%\.ssh\config` to `ProxyCommand cmd.exe /d /c C:/Users/<actual-user>/.ssh/my-server-proxy.cmd`. Keep all other SSH options, keys and the repository `.env` unchanged. If it fails, investigate the **new** error before editing SSH config; for example, `Cannot find package 'ws'` suggests project dependencies are absent, and `UCL_ADMIN_URL`/`UCL_ADMIN_TOKEN` errors suggest missing local configuration. Do not print secrets. To undo, restore the old ProxyCommand and delete only the new wrapper.
+For example, `<repo>` may itself contain `CODING STUFF`; do not move or copy the
+wrapper away from `tools/`, because its relative lookup is intentional. Keep
+the repository `.env` unchanged. If the command fails, investigate the new
+stderr diagnostic: `Cannot find package 'ws'` means project dependencies are
+absent, while `UCL_ADMIN_URL` or `UCL_ADMIN_TOKEN` errors mean local
+configuration is missing. Never print the token.
 
 The resulting command `ssh my-server-remote "ip -4 -o addr show dev wlan0"` returns the Pi's eduroam IP **via the Cloudflare SSH relay**; a subsequent ping from the laptop to that address tests *direct* UCL IP reachability. Neither result should be confused with the other.
 
