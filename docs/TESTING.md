@@ -24,6 +24,8 @@ Current synthetic/public tests cover:
 - UCL Discovery record/file restrictions and compact text extraction;
 - document MIME/extension classification and provider-error propagation;
 - UCL Moodle course-format state normalization, including UCL's observed numeric-string IDs;
+- Moodle page-fallback sparse-section enumeration, redirected/duplicate section handling, incomplete-result cache behavior, and non-file activity preservation;
+- rendered Label/Text-and-media enrichment, bounded full names/descriptions, embedded-link/file deduplication, and explicit Page activity reads;
 - browser resource-response trust classification;
 - browser idle-close timing, active-call exclusion and close/reopen serialization;
 - Moodle-only browser cookie applicability helpers;

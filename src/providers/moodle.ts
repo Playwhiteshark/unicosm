@@ -206,7 +206,7 @@ export class MoodleProvider {
       {
         title: "Fetch selected Moodle resource",
         description:
-          "Fetch one explicitly selected Moodle file using the opaque fileId returned by moodle_resources. The browser-session transport re-checks that the file is still visible before downloading it.",
+          "Fetch one explicitly selected Moodle file or rendered Page using the opaque fileId returned by moodle_resources. The browser-session transport re-checks that the source is still visible before reading it.",
         inputSchema: z.object({ fileId: z.string().min(1) }),
         annotations: READ_ONLY,
       },
@@ -226,7 +226,7 @@ export class MoodleProvider {
       {
         title: "Read selected Moodle document",
         description:
-          "Fetch one explicitly selected Moodle resource and extract model-friendly text/Markdown. Successful browser-session reads are stored in the disposable local document cache for later lexical search; no bulk course ingestion occurs.",
+          "Fetch one explicitly selected Moodle file or Page and extract model-friendly text/Markdown. Successful browser-session reads are stored in the disposable local document cache for later lexical search; no bulk course ingestion occurs.",
         inputSchema: z.object({
           fileId: z.string().min(1),
           format: z.enum(["markdown", "text"]).default("markdown"),
@@ -321,13 +321,14 @@ export class MoodleProvider {
           typeof resource.moduleName === "string" && resource.moduleName ? resource.moduleName : "Moodle resource";
 
         const folderFilePath = typeof resource.folderFilePath === "string" ? resource.folderFilePath : undefined;
+        const embeddedFilePath = typeof resource.embeddedFilePath === "string" ? resource.embeddedFilePath : undefined;
         this.cacheRefs.set(fileId, {
           courseId,
           moduleId,
           moduleName,
           // Files in one folder share a module ID; the in-folder path keeps them distinct.
-          sourceKey: folderFilePath
-            ? `moodle:course:${courseId}:module:${moduleId}:file:${folderFilePath}`
+          sourceKey: folderFilePath || embeddedFilePath
+            ? `moodle:course:${courseId}:module:${moduleId}:file:${folderFilePath ?? embeddedFilePath}`
             : `moodle:course:${courseId}:module:${moduleId}`,
           ...(sectionId !== undefined ? { sectionId } : {}),
           ...(sectionNumber !== undefined ? { sectionNumber } : {}),

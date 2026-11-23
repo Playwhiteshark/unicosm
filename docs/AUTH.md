@@ -135,15 +135,15 @@ The Moodle `sesskey` remains inside the browser page/context and is never return
 
 ## Selected file access
 
-`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. For each visible Moodle `resource` activity it creates a random process-local `fileId` with a one-hour TTL. The ID refers to the visible resource activity, not to a cached secret URL.
+`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. Random process-local `fileId` values with a one-hour TTL may represent a visible Resource or Page activity, a file listed inside a visible Folder, or a same-host `pluginfile.php` file linked from visible rendered Label/Text-and-media content. Label text and links come from one paced, briefly cached rendered course-page snapshot rather than one request per label.
 
 When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the connector:
 
-1. re-calls `core_courseformat_get_state` for the original course;
-2. verifies the selected module is still visible and still a `resource` activity;
-3. requires the current activity URL itself to be HTTPS on the configured Moodle host;
-4. opens that selected activity with the authenticated browser;
-5. if Moodle returns HTML, resolves only safe same-host `pluginfile.php` candidates from that selected page;
+1. re-calls `core_courseformat_get_state` for the original course and reuses/refreshes its bounded rendered Label snapshot;
+2. verifies the selected module is still visible and still has the expected Resource, Page, Folder, or Label type; Label-derived files must still match a normalized same-host embedded file link;
+3. requires Resource/Page/Folder activity URLs and Label `pluginfile.php` URLs to be HTTPS on the configured Moodle host;
+4. opens only that selected activity/file with the authenticated browser; a Page read returns bounded rendered text without following its embedded links;
+5. if a Resource activity returns HTML, resolves only safe same-host `pluginfile.php` candidates from that selected page;
 6. allows the real browser navigation to follow Moodle's normal HTTPS redirect chain to the final non-HTML document response, including an off-host document-serving endpoint;
 7. only after that browser-authorized navigation, replays the final HTTPS file endpoint internally to obtain the raw bytes needed by MCP/document extraction;
 8. rejects login responses, HTTP destinations, HTML/interstitial final responses, failed final-file fetches and oversized files;
