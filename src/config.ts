@@ -122,7 +122,7 @@ export function loadConfig(): AppConfig {
         PRIMO_SCOPE_COMBINED: "MyInst_and_CI",
       },
     },
-    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://readinglists.ucl.ac.uk").replace(
+    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://ucl.rl.talis.com").replace(
       /\/+$/,
       "",
     ),

@@ -6,8 +6,9 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 import { browserStorageStatePath } from "./browser-state.js";
 import {
-  isPanoptoHost,
   isPanoptoId,
+  joinWithSoftDeadline,
+  panoptoListFrameInfo,
   srtToTranscript,
   summarizeSessions,
   type PanoptoSessionRow,
@@ -46,10 +47,23 @@ const SESSION_REUSE_MS = 10 * 60_000;
 /** Minimum spacing between Moodle page loads, so calls look like ordinary browsing. */
 const MIN_NAVIGATION_GAP_MS = 1_500;
 const FOLDER_LISTING_TTL_MS = 10 * 60_000;
+const PANOPTO_LISTING_TTL_MS = 10 * 60_000;
+const PANOPTO_LISTING_DEADLINE_MS = 68_000;
+/** Longest a single tool call waits for the listing before asking for a retry. */
+const PANOPTO_SOFT_DEADLINE_MS = 45_000;
+export const PANOPTO_STILL_LOADING =
+  "Panopto is still loading this course's recordings (a cold start can take about a minute). Call the same tool again in about 20 seconds; the listing keeps loading in the meantime.";
 const MAX_FILES_PER_FOLDER = 100;
 const MAX_LABEL_DESCRIPTION_CHARS = 8_000;
 const MAX_LABEL_NAME_CHARS = 1_000;
 const MAX_PAGE_TEXT_CHARS = 500_000;
+
+interface PanoptoListing {
+  recordings: RecordingSummary[];
+  folderId: string;
+  origin: string;
+  expiresAt: number;
+}
 
 interface CourseModule {
   id?: number | undefined;
@@ -151,6 +165,10 @@ export class BrowserMoodleClient {
   }>();
   /** Folder file listings by folder URL, kept briefly so repeat calls skip the slow page scan. */
   private readonly folderListings = new Map<string, { files: Array<{ name: string; path: string; url: string }>; expiresAt: number }>();
+  /** Successful Panopto folder inventories; transcripts reuse these for ten minutes. */
+  private readonly panoptoListings = new Map<number, PanoptoListing>();
+  /** One shared Panopto listing job per course, joined by concurrent and retried calls. */
+  private readonly panoptoInflight = new Map<number, Promise<PanoptoListing>>();
   private readonly lifecycle: BrowserIdleLifecycle;
 
   constructor(private readonly config: BrowserMoodleConfig) {
@@ -408,8 +426,9 @@ export class BrowserMoodleClient {
 
   /** List the Panopto lecture recordings embedded in a course's Moodle page. */
   async recordings(courseId: number) {
+    const startedAt = Date.now();
     return this.lifecycle.run(async () => {
-      const listing = await this.panoptoListing(courseId);
+      const listing = await this.panoptoListingWithin(courseId, startedAt);
       return {
         courseId,
         recordingCount: listing.recordings.length,
@@ -421,44 +440,21 @@ export class BrowserMoodleClient {
 
   /** Fetch one recording's captions as timestamped text. The recording must belong to this course's Panopto folder. */
   async recordingTranscript(courseId: number, recordingId: string, maxChars: number) {
+    const startedAt = Date.now();
     return this.lifecycle.run(async () => {
       if (!isPanoptoId(recordingId)) throw new Error("recordingId must be a recording ID returned by moodle_recordings.");
-      const listing = await this.panoptoListing(courseId);
-      const recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
+      let listing = await this.panoptoListingWithin(courseId, startedAt);
+      let recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
+      if (!recording) {
+        // A caller may hold an older recording ID while the ten-minute cache is
+        // fresh. Refresh once before rejecting it as outside this course.
+        listing = await this.panoptoListingWithin(courseId, startedAt, true);
+        recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
+      }
       if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call moodle_recordings again.");
       // Panopto's HasCaptions flag is false for recordings that do have
       // automatic transcripts, so always ask for the captions.
-      const srt = await listing.frame.evaluate(async (deliveryId) => {
-        // Recordings store captions under different language tracks (the
-        // default track, or a numbered one such as 1). Ask the viewer which
-        // tracks exist, then use the first that returns text.
-        const languages: Array<number | null> = [null];
-        try {
-          const info = await fetch("/Panopto/Pages/Viewer/DeliveryInfo.aspx", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: `deliveryId=${encodeURIComponent(deliveryId)}&invocationId=&isLiveNotes=false&refreshAuthCookie=true&isActiveBroadcast=false&isEditing=false&isKollectiveAgentInstalled=false&isEmbed=false&responseType=json`,
-          });
-          const body = await info.json() as { Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } };
-          for (const caption of body.Delivery?.AvailableCaptions ?? []) {
-            const language = typeof caption.Language === "number" ? caption.Language : null;
-            if (!languages.includes(language)) languages.push(language);
-          }
-        } catch {
-          // Fall back to the default track only.
-        }
-        for (const language of languages) {
-          const query = language === null ? "" : `&language=${language}`;
-          const response = await fetch(`/Panopto/Pages/Transcription/GenerateSRT.ashx?id=${encodeURIComponent(deliveryId)}${query}`, {
-            credentials: "same-origin",
-          });
-          if (!response.ok) continue;
-          const text = await response.text();
-          if (text.trim()) return text;
-        }
-        return "";
-      }, recording.recordingId);
+      const srt = await this.panoptoTranscript(listing, recording.recordingId);
 
       const { text, cueCount } = srtToTranscript(srt);
       if (!text) {
@@ -570,7 +566,7 @@ export class BrowserMoodleClient {
     if (browser?.isConnected()) await browser.close();
   }
 
-  private async courseState(courseId: number): Promise<CourseState> {
+  private async courseState(courseId: number, options: { renderedLabels?: boolean } = {}): Promise<CourseState> {
     let raw: unknown;
     try {
       raw = await this.ajax<unknown>("core_courseformat_get_state", {
@@ -627,7 +623,9 @@ export class BrowserMoodleClient {
         description: boundedText(stringField(module, "description") ?? "", MAX_LABEL_DESCRIPTION_CHARS),
       })),
     };
-    return this.enrichCourseStateFromRenderedPage(courseId, state);
+    // Internal lookups that only need the activity list (such as finding the
+    // Panopto embed) skip the paced rendered-page label scrape.
+    return options.renderedLabels === false ? state : this.enrichCourseStateFromRenderedPage(courseId, state);
   }
 
   private courseContentsFromState(state: CourseState): CourseSection[] {
@@ -1088,11 +1086,48 @@ export class BrowserMoodleClient {
    * browser in to Panopto with the Moodle session; the session list then comes
    * from the embed frame's own Panopto origin.
    */
-  private async panoptoListing(courseId: number): Promise<{
-    recordings: RecordingSummary[];
-    frame: import("playwright-core").Frame;
-  }> {
-    const state = await this.courseState(courseId);
+  /**
+   * Return the course's Panopto listing, but never hold a tool call past
+   * PANOPTO_SOFT_DEADLINE_MS from when it started. MCP clients give up on a
+   * call after about 60 s, and a cold start (browser launch, Moodle session,
+   * then the 25-35 s LTI launch) can exceed that. The listing keeps loading as
+   * one shared in-flight job, so the caller's retry joins it or hits the cache.
+   */
+  private async panoptoListingWithin(courseId: number, startedAt: number, forceRefresh = false): Promise<PanoptoListing> {
+    const cached = this.panoptoListings.get(courseId);
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached;
+
+    return await joinWithSoftDeadline(
+      this.panoptoInflight,
+      courseId,
+      // Run under the idle lifecycle so the browser stays open while the job
+      // outlives the call that started it.
+      () => this.lifecycle.run(async () => {
+        const jobStartedAt = Date.now();
+        console.error(`[panopto] listing job started course=${courseId}`);
+        try {
+          const listing = await this.panoptoListing(courseId, forceRefresh);
+          console.error(`[panopto] listing job done course=${courseId} recordings=${listing.recordings.length} ms=${Date.now() - jobStartedAt}`);
+          return listing;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error(`[panopto] listing job failed course=${courseId} ms=${Date.now() - jobStartedAt}: ${message.slice(0, 300).replace(/https?:\/\/\S+/g, "<url>")}`);
+          throw error;
+        }
+      }),
+      PANOPTO_SOFT_DEADLINE_MS - (Date.now() - startedAt),
+      PANOPTO_STILL_LOADING,
+    );
+  }
+
+  private async panoptoListing(courseId: number, forceRefresh = false): Promise<PanoptoListing> {
+    const cached = this.panoptoListings.get(courseId);
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached;
+
+    const stageStart = Date.now();
+    const stage = (name: string) => console.error(`[panopto] course=${courseId} ${name} +${Date.now() - stageStart}ms`);
+    const state = await this.courseState(courseId, { renderedLabels: false });
+    stage("course state");
     const embed = state.cm.find((module) =>
       (module.module ?? module.modname) === "panoptocourseembed" && module.uservisible !== false);
     if (!embed || typeof embed.sectionid !== "number") {
@@ -1102,35 +1137,63 @@ export class BrowserMoodleClient {
     const { page } = await this.ensureAuthenticated();
     const sectionUrl = new URL("/course/section.php", `${this.config.siteUrl}/`);
     sectionUrl.searchParams.set("id", String(embed.sectionid));
-    await this.pacedGoto(page, sectionUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await waitForBrowserCheck(page);
+    const deadline = Date.now() + PANOPTO_LISTING_DEADLINE_MS;
+    let discovered: { frame: import("playwright-core").Frame; info: ReturnType<typeof panoptoListFrameInfo> } | undefined;
 
-    const frame = await waitForFrame(page, (candidate) => {
+    for (let attempt = 0; attempt < 2 && !discovered; attempt += 1) {
+      const remainingBeforeNavigation = deadline - Date.now();
+      if (remainingBeforeNavigation <= 10_000) break;
       try {
-        const url = new URL(candidate.url());
-        return url.protocol === "https:" && isPanoptoHost(url.hostname) && /\/Panopto\/Pages\/Sessions\/List\.aspx$/i.test(url.pathname);
+        await this.pacedGoto(page, sectionUrl.toString(), {
+          waitUntil: "domcontentloaded",
+          timeout: Math.min(15_000, remainingBeforeNavigation - 8_000),
+        });
       } catch {
-        return false;
+        stage(`attempt ${attempt} navigation timed out`);
+        // A slow outer document can time out after it has already committed;
+        // frame discovery below can still observe the LTI launch.
       }
-    }, 45_000);
-    if (!frame) throw new Error("The Panopto recordings list did not load from Moodle. Try again shortly.");
+      await waitForBrowserCheck(page, Math.min(5_000, Math.max(1_000, deadline - Date.now() - 8_000)));
+      await page.waitForLoadState("load", {
+        timeout: Math.min(8_000, Math.max(1_000, deadline - Date.now() - 8_000)),
+      }).catch(() => undefined);
 
-    const rows = await frame.evaluate(async () => {
-      const match = decodeURIComponent(location.hash + location.search).match(/folderID="?([0-9a-f-]{36})/i);
-      if (!match) throw new Error("Panopto embed did not identify the course folder.");
+      const remainingForFrames = deadline - Date.now() - 8_000;
+      if (remainingForFrames <= 0) break;
+      discovered = await waitForPanoptoListFrame(
+        page,
+        // Live LTI launches routinely take 25-35 s, so give the first launch
+        // most of the budget rather than restarting it early; the retry only
+        // runs when that attempt left enough time.
+        Math.min(attempt === 0 ? 35_000 : 25_000, remainingForFrames),
+      );
+      stage(`attempt ${attempt} frame ${discovered ? "found" : "not found"}`);
+      // The loop's second navigation is the single deliberate retry.
+    }
+    if (!discovered?.info) {
+      throw new Error("The Panopto recordings list did not load from Moodle after one retry. Try again shortly.");
+    }
+
+    const { frame, info } = discovered;
+    const fetchTimeoutMs = Math.max(1_000, Math.min(8_000, deadline - Date.now()));
+    const rows = await frame.evaluate(async ({ folderId, timeoutMs }) => {
       const collected: unknown[] = [];
       for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         const response = await fetch("/Panopto/Services/Data.svc/GetSessions", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({ queryParameters: {
             query: null, sortColumn: 1, sortAscending: false, maxResults: 100, page: pageIndex,
-            startDate: null, endDate: null, folderID: match[1], bookmarked: false, getFolderData: true,
+            startDate: null, endDate: null, folderID: folderId, bookmarked: false, getFolderData: true,
             isSharedWithMe: false, isSubscriptionsPage: false, includeArchived: true,
             includeArchivedStateCount: true, sessionListOnlyArchived: false, includePlaylists: true,
           } }),
         });
+        clearTimeout(timer);
         if (!response.ok) throw new Error(`Panopto session list failed with HTTP ${response.status}.`);
         const body = await response.json() as { d?: { Results?: unknown[]; TotalNumber?: number } };
         const results = body.d?.Results ?? [];
@@ -1138,9 +1201,57 @@ export class BrowserMoodleClient {
         if (results.length < 100 || collected.length >= (body.d?.TotalNumber ?? 0)) break;
       }
       return collected;
-    });
+    }, { folderId: info.folderId, timeoutMs: fetchTimeoutMs });
 
-    return { recordings: summarizeSessions(rows as PanoptoSessionRow[]), frame };
+    const listing: PanoptoListing = {
+      recordings: summarizeSessions(rows as PanoptoSessionRow[]),
+      folderId: info.folderId,
+      origin: info.origin,
+      expiresAt: Date.now() + PANOPTO_LISTING_TTL_MS,
+    };
+    this.panoptoListings.set(courseId, listing);
+    return listing;
+  }
+
+  private async panoptoTranscript(listing: PanoptoListing, recordingId: string): Promise<string> {
+    const { context } = await this.ensureOpen();
+    const languages: Array<number | null> = [null];
+    const referer = `${listing.origin}/Panopto/Pages/Sessions/List.aspx#folderID=${listing.folderId}`;
+    try {
+      const infoResponse = await context.request.post(
+        `${listing.origin}/Panopto/Pages/Viewer/DeliveryInfo.aspx`,
+        {
+          headers: { "Content-Type": "application/x-www-form-urlencoded", Referer: referer },
+          data: `deliveryId=${encodeURIComponent(recordingId)}&invocationId=&isLiveNotes=false&refreshAuthCookie=true&isActiveBroadcast=false&isEditing=false&isKollectiveAgentInstalled=false&isEmbed=false&responseType=json`,
+          failOnStatusCode: false,
+          timeout: 20_000,
+        },
+      );
+      if (infoResponse.ok()) {
+        const body = await infoResponse.json() as { Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } };
+        for (const caption of body.Delivery?.AvailableCaptions ?? []) {
+          const language = typeof caption.Language === "number" ? caption.Language : null;
+          if (!languages.includes(language)) languages.push(language);
+        }
+      }
+    } catch {
+      // Fall back to the default track only.
+    }
+
+    for (const language of languages) {
+      const url = new URL("/Panopto/Pages/Transcription/GenerateSRT.ashx", listing.origin);
+      url.searchParams.set("id", recordingId);
+      if (language !== null) url.searchParams.set("language", String(language));
+      const response = await context.request.get(url.toString(), {
+        headers: { Referer: referer },
+        failOnStatusCode: false,
+        timeout: 20_000,
+      });
+      if (!response.ok()) continue;
+      const text = await response.text();
+      if (text.trim()) return text;
+    }
+    return "";
   }
 
   private async pacedGoto(page: Page, url: string, options: Parameters<Page["goto"]>[1]) {
@@ -1894,17 +2005,22 @@ async function downloadedFileResponse(download: import("playwright-core").Downlo
   }
 }
 
-async function waitForFrame(
+async function waitForPanoptoListFrame(
   page: Page,
-  predicate: (frame: import("playwright-core").Frame) => boolean,
   timeoutMs: number,
-): Promise<import("playwright-core").Frame | undefined> {
+): Promise<{ frame: import("playwright-core").Frame; info: NonNullable<ReturnType<typeof panoptoListFrameInfo>> } | undefined> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const found = page.frames().find(predicate);
-    if (found) {
-      await found.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => undefined);
-      return found;
+    // page.frames() includes descendants, not just top-level iframes, which is
+    // important because the Moodle LTI launch may nest Panopto's List.aspx.
+    for (const frame of page.frames()) {
+      const info = panoptoListFrameInfo(frame.url());
+      if (!info) continue;
+      await frame.waitForLoadState("domcontentloaded", {
+        timeout: Math.max(1, deadline - Date.now()),
+      }).catch(() => undefined);
+      const loadedInfo = panoptoListFrameInfo(frame.url());
+      if (loadedInfo) return { frame, info: loadedInfo };
     }
     await page.waitForTimeout(500);
   }
