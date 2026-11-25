@@ -1,8 +1,8 @@
 # Multi-account hosting
 
-Status: **implemented in code (feature/multi-account), not yet deployed.** No second
-student has been enrolled. Tracked by issue #72; the acceptance checklist there
-stays open until the live gates below pass.
+Status (25 Nov 2026): **relay deployed, one additional runtime (`second-student`)
+provisioned and enabled, invitation issued, student not yet signed in.** Tracked
+by issue #72; its checklist stays open until the remaining live gates pass.
 
 ## What it is
 
@@ -88,7 +88,10 @@ Run these in the owner's checkout on the owner's machine, with `gcloud` and
    ```
 
    This registers `second-student`, **disabled**, in the gitignored
-   `.local/relay-accounts.json`.
+   `.local/relay-accounts.json`. Add `-Build` whenever `runtime:latest` is
+   older than the code being deployed: account mode reuses the image, and a
+   runtime built before this feature mints owner-route sign-in links that the
+   relay then refuses.
 2. Mint the one-time invitation code (valid 7 days, printed once):
 
    ```powershell
@@ -159,8 +162,16 @@ colliding stream IDs demultiplexed, no broadcast, hibernation-safe mapping,
 per-client stream cap, admin tool behaviour (`tests/multi-account.test.ts`,
 `tests/egress-tunnel.test.ts`).
 
-Still needed live, in order: owner regression after Worker deploy (OAuth,
-Moodle read, Pi SSH, Shortcut); runtime B healthy with empty state; B's
-service account denied on the owner bucket; concurrent owner + B Moodle
-reads through the Pi; disable/re-enable B without disturbing the owner;
+Verified live on 25 Nov 2026:
+- owner Moodle reads work through the new Worker (before and after deploy);
+- `second-student` runtime healthy with empty state (`cookieCount 0`), rejects calls without its token;
+- `second-student` service account is the only member on its bucket and has no access to the owner bucket or secret, and no project-level roles;
+- `second-student` reaches Moodle through the shared egress and gets Moodle's human check as expected for a fresh session;
+- `second-student` sign-in links use `/signin/a/<handle>`; first use starts its cloud browser through the relay, reuse is refused (4403), and the same capability on the owner route is refused (4403);
+- unknown sign-in handles return 404.
+
+Still needed live: Pi SSH and Shortcut routes after the Worker
+deploy (not exercised, since Shortcut paths are shutdown controls); the student
+redeems the invitation and signs in; concurrent owner + B Moodle reads
+through the Pi; disable/re-enable B without disturbing the owner;
 student consent and UCL rules confirmed.
