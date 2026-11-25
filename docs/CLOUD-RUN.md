@@ -148,3 +148,7 @@ Then rotate the runtime token: delete the secret and re-run `deploy.ps1`, which 
   - silent refresh after the cloud Moodle session expires;
   - a full laptop-powered-off ChatGPT read;
   - Students' Union sign-in from the cloud (its seeded session had expired).
+
+## Additional student accounts
+
+`deploy.ps1 -AccountId <id>` deploys an isolated runtime for another consenting student (own service, bucket, service account and token secret; never writes `.env` or owner relay secrets). See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).

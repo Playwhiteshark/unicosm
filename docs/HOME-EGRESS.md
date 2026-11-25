@@ -204,3 +204,7 @@ Pi HTTP service are online.
 - **Without the Pi:** the same Cloud Run instance faced Cloudflare's interactive "Verify you are human" check on Moodle pages and its data endpoint.
 - **Not routed through the Pi:** Panopto's CDN and Moodle's S3 file storage go direct. They are not challenged, and piping them through a Pi Zero made transcripts time out.
 - **Requirement:** the Pi must stay powered and on a network. The switch script `/usr/local/sbin/ucl-eduroam-switch` falls back to the hotspot only when an HTTP 204 connectivity check fails.
+
+## Multiple runtimes
+
+The relay multiplexes several authenticated runtime clients over the one Pi agent by rewriting stream IDs per client; the Pi wire format and allowlist are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#egress-multiplexing).

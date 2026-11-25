@@ -17,6 +17,7 @@ import { EgressSocksServer } from "./egress-socks.js";
 import { RemoteSigninSession } from "./remote-signin.js";
 import {
   mintSigninToken,
+  SIGNIN_PATH_PATTERN,
   signinKey,
   signinLink,
   verifySigninToken,
@@ -79,6 +80,10 @@ export function bearerMatches(header: string | undefined, expected: string): boo
 export type HostedRuntimeOptions = {
   runtimeToken: string;
   relayOrigin: string;
+  /** Additional-account runtimes only: binds sign-in links to this account. */
+  accountId?: string | null;
+  /** Relay path serving this account's sign-in page (opaque per-account handle). */
+  signinPath?: string;
   store: StateStore;
   config: AppConfig;
   channel: string;
@@ -92,6 +97,8 @@ export class HostedRuntime {
   private readonly lastRefresh = new Map<SigninProvider, number>();
   private refreshing = new Map<SigninProvider, Promise<boolean>>();
   private signinActive = false;
+  /** Nonces of sign-in links already used; links are single use. */
+  private readonly usedSigninNonces = new Map<string, number>();
   private readonly key: Buffer;
   readonly sites: HostedSites;
 
@@ -148,18 +155,31 @@ export class HostedRuntime {
   }
 
   humanCheckInstruction(): string {
-    const link = signinLink(this.options.relayOrigin, mintSigninToken(this.key, "moodle"));
+    const link = this.mintLink("moodle");
     return `UCL Moodle's Cloudflare protection is asking the cloud connector for a human check ("Verify you are human"). You are still signed in. Open this private link on any device (valid 15 minutes), tick the box in the live view, wait for "Signed in", then retry: ${link}`;
   }
 
   signinInstruction(provider: SigninProvider): string {
     const label = provider === "moodle" ? "UCL Moodle" : "Students' Union UCL";
-    const link = signinLink(this.options.relayOrigin, mintSigninToken(this.key, provider));
+    const link = this.mintLink(provider);
     return `${label} needs you to sign in again. Open this private link on any device (valid 15 minutes) and complete the normal UCL sign-in; then retry: ${link}`;
   }
 
   mintLink(provider: SigninProvider): string {
-    return signinLink(this.options.relayOrigin, mintSigninToken(this.key, provider));
+    const token = mintSigninToken(this.key, provider, Date.now(), undefined, this.options.accountId ?? null);
+    return signinLink(this.options.relayOrigin, token, this.options.signinPath ?? "/signin");
+  }
+
+  /** Verify a link token for this runtime and consume it (single use). */
+  consumeSigninToken(token: string, now: number = Date.now()): ReturnType<typeof verifySigninToken> {
+    const verified = verifySigninToken(this.key, token, now, this.options.accountId ?? null);
+    if (!verified) return null;
+    for (const [nonce, expiresAt] of this.usedSigninNonces) {
+      if (expiresAt <= now) this.usedSigninNonces.delete(nonce);
+    }
+    if (this.usedSigninNonces.has(verified.nonce)) return null;
+    this.usedSigninNonces.set(verified.nonce, verified.expiresAt);
+    return verified;
   }
 
   /** Handle one browser sign-in WebSocket. The first frame must carry the link token. */
@@ -178,7 +198,7 @@ export class HostedRuntime {
     } catch {
       token = undefined;
     }
-    const verified = typeof token === "string" ? verifySigninToken(this.key, token) : null;
+    const verified = typeof token === "string" ? this.consumeSigninToken(token) : null;
     if (!verified) {
       socket.send(JSON.stringify({ type: "error", message: "This sign-in link is invalid or has expired. Ask the assistant for a new one." }));
       socket.close(4403, "invalid token");
@@ -397,8 +417,17 @@ async function main(): Promise<void> {
     console.error("UCL Study hosted runtime home-egress SOCKS listener is ready on 127.0.0.1:1080.");
   }
   const config = loadConfig();
+  const accountId = process.env.UCL_ACCOUNT_ID?.trim() || null;
+  if (accountId && !/^[a-z][a-z0-9-]{2,15}$/.test(accountId)) throw new Error("UCL_ACCOUNT_ID is invalid.");
+  const signinPath = process.env.UCL_SIGNIN_PATH?.trim() || "/signin";
+  if (!SIGNIN_PATH_PATTERN.test(signinPath)) throw new Error("UCL_SIGNIN_PATH is invalid.");
+  if (Boolean(accountId) !== (signinPath !== "/signin")) {
+    throw new Error("UCL_ACCOUNT_ID and an account-specific UCL_SIGNIN_PATH must be set together.");
+  }
   const runtime = new HostedRuntime({
     runtimeToken,
+    accountId,
+    signinPath,
     relayOrigin: process.env.UCL_PUBLIC_RELAY_ORIGIN?.trim() || DEFAULT_RELAY_ORIGIN,
     store: stateStoreFromEnv(),
     config,

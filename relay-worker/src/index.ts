@@ -1,10 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
-import { cloudRuntimeConfigured, forwardToCloudRuntime } from "./cloud-runtime.js";
+import { forwardToCloudRuntime } from "./cloud-runtime.js";
+import { AuthLedger } from "./auth-ledger.js";
 import { DeviceSession, type DeviceToolCall, type DeviceToolResult } from "./device-session.js";
 import { EgressTunnel } from "./egress-tunnel.js";
 import { createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
+import { routeForAccount } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
 import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
@@ -13,9 +15,9 @@ import { registerMoodleRelayTools } from "./relay-moodle-tools.js";
 import { registerReadingRelayTools } from "./relay-reading-tools.js";
 import { registerUnionRelayTools } from "./relay-union-tools.js";
 import { installOAuthToolList } from "./relay-tools.js";
-import { forwardReviewerDemo, REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
+import { forwardReviewerDemo } from "./reviewer-demo.js";
 
-export { DeviceSession, EgressTunnel };
+export { AuthLedger, DeviceSession, EgressTunnel };
 
 function createServer(env: RelayEnv): McpServer {
   const server = new McpServer(
@@ -32,14 +34,15 @@ function createServer(env: RelayEnv): McpServer {
   );
 
   const forward = async (call: DeviceToolCall): Promise<DeviceToolResult> => {
-    const accountId = authenticatedAccountId();
-    if (accountId === REVIEWER_ACCOUNT_ID) return forwardReviewerDemo(call);
-    if (accountId !== env.DEV_ACCOUNT_ID) {
+    // Enabled state is re-checked on every call; a disabled or unknown
+    // account fails closed with no fallback to another runtime.
+    const route = routeForAccount(env, authenticatedAccountId());
+    if (route.kind === "reviewer") return forwardReviewerDemo(call);
+    if (route.kind === "denied") {
       return { type: "tool_result", requestId: call.requestId, ok: false, error: "Authenticated relay account is not recognized." };
     }
-    // Always-on mode: the Cloud Run runtime answers when it is configured;
-    // otherwise the paired device companion does, exactly as before.
-    if (cloudRuntimeConfigured(env)) return await forwardToCloudRuntime(env, call);
+    if (route.kind === "runtime") return await forwardToCloudRuntime(route.runtime, call);
+    // Owner without a cloud runtime: the paired device companion answers.
     const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
     return await stub.forward(call);
   };
@@ -69,7 +72,7 @@ const mcpApiHandler = {
 
 export default {
   async fetch(request: Request, env: RelayEnv, ctx: ExecutionContext): Promise<Response> {
-    const provider = createRelayOAuthProvider(request, mcpApiHandler);
+    const provider = createRelayOAuthProvider(request, mcpApiHandler, env);
     return await provider.fetch(request, env, ctx);
   },
 } satisfies ExportedHandler<RelayEnv>;

@@ -1,6 +1,7 @@
-import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { OAuthError, OAuthProvider } from "@cloudflare/workers-oauth-provider";
 
 import { relayDefaultHandler } from "./oauth-auth-handler.js";
+import { accountStillAuthorized } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 
 const PRODUCTION_ORIGIN = "https://your-relay.your-account.workers.dev";
@@ -20,6 +21,7 @@ export function canonicalRelayOrigin(request: Request): string {
 export function createRelayOAuthProvider(
   request: Request,
   apiHandler: RequiredFetchHandler,
+  env?: RelayEnv,
 ): OAuthProvider<RelayEnv> {
   const origin = canonicalRelayOrigin(request);
   const resource = `${origin}/mcp`;
@@ -43,5 +45,12 @@ export function createRelayOAuthProvider(
       resource_name: "UCL Study Connector",
     },
     clientIdMetadataDocumentEnabled: true,
+    // Refreshing a grant re-checks that its account is still enabled, so a
+    // disabled account cannot keep minting access tokens.
+    tokenExchangeCallback: (options) => {
+      if (env && !accountStillAuthorized(env, options.props?.accountId)) {
+        throw new OAuthError("invalid_grant", { description: "This connection is no longer authorized." });
+      }
+    },
   });
 }
