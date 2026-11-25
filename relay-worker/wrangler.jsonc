@@ -19,6 +19,10 @@
       {
         "name": "EGRESS_TUNNEL",
         "class_name": "EgressTunnel"
+      },
+      {
+        "name": "AUTH_LEDGER",
+        "class_name": "AuthLedger"
       }
     ]
   },
@@ -28,6 +32,10 @@
       "storage": "sqlite"
     },
     "EgressTunnel": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "AuthLedger": {
       "type": "durable-object",
       "storage": "sqlite"
     }

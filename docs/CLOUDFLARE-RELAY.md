@@ -75,3 +75,7 @@ The following are proven against both local `wrangler dev` and the live public W
 10. removing the obsolete `MCP_DEV_TOKEN` does not affect the OAuth path.
 
 The next gate is ChatGPT plugin submission hardening and reviewer-safe test data, not relay transport implementation.
+
+## Additional accounts
+
+The optional `ACCOUNT_REGISTRY` secret (managed by `npm run relay:accounts`) routes additional students' grants to their own runtimes. Owner variables are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).

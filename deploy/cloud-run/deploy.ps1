@@ -15,8 +15,18 @@
   Requires: gcloud (authenticated: gcloud auth login), a project with billing
   linked, and wrangler logged in for the relay step.
 
+  With -AccountId, deploys an ADDITIONAL student's isolated runtime instead:
+  its own Cloud Run service, private state bucket, service account and token
+  secret (each derived from the account ID and refused if they would equal the
+  owner's), reusing the existing image. It never writes .env or the owner's
+  relay secrets; it registers the runtime, disabled, in the gitignored
+  .local/relay-accounts.json for tools/relay-accounts.ts to invite/enable/push.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\deploy.ps1 -ProjectId my-ucl-study
+
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\deploy.ps1 -ProjectId my-ucl-study -AccountId second-student
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +35,11 @@ param(
   [string]$Service = "ucl-study-runtime",
   [string]$EnvFile = ".env",
   [string]$BillingAccount = "",
-  [switch]$SkipRelay
+  [switch]$SkipRelay,
+  # Additional-account mode (see DESCRIPTION). Lowercase, 3-16 chars.
+  [string]$AccountId = "",
+  # Additional-account mode: rebuild the image instead of reusing runtime:latest.
+  [switch]$Build
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,14 +83,43 @@ function Invoke-Wrangler {
 }
 
 $repo = "ucl-study"
-$bucket = "$ProjectId-ucl-study-state"
-$serviceAccount = "$Service@$ProjectId.iam.gserviceaccount.com"
-$secret = "ucl-runtime-token"
+$ownerService = "ucl-study-runtime"
+$ownerBucket = "$ProjectId-ucl-study-state"
+$ownerSecret = "ucl-runtime-token"
+$bucket = $ownerBucket
+$secret = $ownerSecret
 $image = "$Region-docker.pkg.dev/$ProjectId/$repo/runtime:latest"
 $relayOrigin = "https://your-relay.your-account.workers.dev"
+$accountMode = [bool]$AccountId
+if ($accountMode) {
+  if ($AccountId -notmatch '^[a-z][a-z0-9-]{2,15}$') { throw "AccountId must match ^[a-z][a-z0-9-]{2,15}$." }
+  # The service (and so its service account) is always derived from the
+  # account ID; an override could name the owner's service, whatever it is.
+  if ($PSBoundParameters.ContainsKey('Service')) { throw "-Service cannot be combined with -AccountId." }
+  $Service = "ucl-rt-$AccountId"
+  $bucket = "$ProjectId-ucl-state-$AccountId"
+  $secret = "ucl-runtime-token-$AccountId"
+  # Fail closed: an additional account must never share the owner's state,
+  # credential or identity.
+  if ($Service -eq $ownerService -or $bucket -eq $ownerBucket -or $secret -eq $ownerSecret) {
+    throw "Refusing: additional account would reuse the owner's service, bucket or secret."
+  }
+  if ($Service.Length -gt 30) { throw "Service name must be 30 characters or fewer (service account limit)." }
+}
+$serviceAccount = "$Service@$ProjectId.iam.gserviceaccount.com"
 
 Write-Host "Project $ProjectId, region $Region"
 Invoke-Gcloud config set project $ProjectId --quiet
+
+if ($accountMode -and (Test-Gcloud run services describe $Service --region $Region)) {
+  # Only ever update a service that already belongs to this account.
+  $existingAccount = Get-GcloudValue run services describe $Service --region $Region `
+    --format "value(spec.template.spec.containers[0].env.filter(name=UCL_ACCOUNT_ID).extract(value).flatten())"
+  if ($existingAccount -and $existingAccount -ne $AccountId) { throw "Refusing: $Service belongs to another account." }
+  $existingBucket = Get-GcloudValue run services describe $Service --region $Region `
+    --format "value(spec.template.spec.containers[0].env.filter(name=UCL_HOSTED_STATE_BUCKET).extract(value).flatten())"
+  if ($existingBucket -and $existingBucket -ne $bucket) { throw "Refusing: $Service uses a different state bucket." }
+}
 
 Write-Host "Enabling APIs..."
 Invoke-Gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com `
@@ -127,8 +170,17 @@ if (-not (Test-Gcloud secrets describe $secret)) {
 }
 Invoke-Gcloud secrets add-iam-policy-binding $secret --member "serviceAccount:$serviceAccount" --role roles/secretmanager.secretAccessor --quiet | Out-Null
 
-Write-Host "Building image with Cloud Build (takes a few minutes)..."
-Invoke-Gcloud builds submit --config deploy/cloud-run/cloudbuild.yaml --substitutions "_IMAGE=$image" --region $Region .
+if (-not $accountMode -or $Build) {
+  Write-Host "Building image with Cloud Build (takes a few minutes)..."
+  Invoke-Gcloud builds submit --config deploy/cloud-run/cloudbuild.yaml --substitutions "_IMAGE=$image" --region $Region .
+} else {
+  Write-Host "Reusing the existing runtime image (pass -Build to rebuild)."
+}
+if ($accountMode) {
+  # Pin the exact digest so the additional runtime runs the same reviewed build.
+  $digest = Get-GcloudValue artifacts docker images describe $image --format "value(image_summary.digest)"
+  if ($digest -match '^sha256:') { $image = ($image -replace ':latest$', '') + "@$digest" }
+}
 
 Write-Host "Deploying Cloud Run service..."
 Invoke-Gcloud run deploy $Service `
@@ -144,11 +196,40 @@ Invoke-Gcloud run deploy $Service `
   --set-env-vars "UCL_HOSTED_STATE_BUCKET=$bucket,UCL_PUBLIC_RELAY_ORIGIN=$relayOrigin,UCL_EGRESS_URL=$($relayOrigin -replace '^https:','wss:')/egress/client" `
   --quiet
 
+if ($accountMode) {
+  # Register (disabled) in the local registry, then give the runtime its
+  # account binding and opaque sign-in path. The token goes over stdin only.
+  $url = Get-GcloudValue run services describe $Service --region $Region --format "value(status.url)"
+  if (-not $url.StartsWith("https://")) { throw "Could not read the Cloud Run URL." }
+  $token = Get-GcloudValue secrets versions access latest --secret $secret
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { $token | & npx tsx tools/relay-accounts.ts register $AccountId $url 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $previous }
+  if ($LASTEXITCODE -ne 0) { throw "Registering $AccountId failed." }
+  $token = $null
+  $signinPath = (& npx tsx tools/relay-accounts.ts signin-path $AccountId).Trim()
+  if ($signinPath -notmatch '^/signin/a/[A-Za-z0-9_-]{22,64}$') { throw "Could not read the sign-in path." }
+  Invoke-Gcloud run services update $Service --region $Region --update-env-vars "UCL_ACCOUNT_ID=$AccountId,UCL_SIGNIN_PATH=$signinPath" --quiet
+}
+
 $url = Get-GcloudValue run services describe $Service --region $Region --format "value(status.url)"
 if (-not $url.StartsWith("https://")) { throw "Could not read the Cloud Run URL." }
 Write-Host "Runtime URL: $url"
 $health = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 120
 Write-Host "Runtime health: ok=$($health.ok)"
+
+if ($accountMode) {
+  if ($BillingAccount) {
+    Invoke-Gcloud billing budgets create --billing-account $BillingAccount --display-name "UCL Study Connector $AccountId guard" `
+      --budget-amount 1 --threshold-rule percent=0.01 --threshold-rule percent=1.0 --filter-projects "projects/$ProjectId"
+  }
+  Write-Host ""
+  Write-Host "Done. $AccountId is registered DISABLED in .local/relay-accounts.json. Next:"
+  Write-Host "  npx tsx tools/relay-accounts.ts invite $AccountId 7   (prints a one-time code)"
+  Write-Host "  npx tsx tools/relay-accounts.ts enable $AccountId"
+  Write-Host "  npx tsx tools/relay-accounts.ts push"
+  return
+}
 
 # Local helper settings (gitignored .env). Token read from Secret Manager, not echoed.
 $token = Get-GcloudValue secrets versions access latest --secret $secret

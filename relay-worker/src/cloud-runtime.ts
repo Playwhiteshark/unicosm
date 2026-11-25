@@ -19,7 +19,7 @@ export function cloudRuntimeConfigured(env: CloudRuntimeEnv): env is { RUNTIME_U
   return Boolean(url?.startsWith("https://") && token && token.length >= 32);
 }
 
-function runtimeTarget(env: { RUNTIME_URL: string; RUNTIME_TOKEN: string }, pathname: string) {
+function runtimeTarget(env: CloudRuntimeTarget, pathname: string) {
   return { url: new URL(pathname, env.RUNTIME_URL.trim()).toString(), auth: `Bearer ${env.RUNTIME_TOKEN.trim()}` };
 }
 
@@ -60,57 +60,195 @@ export async function forwardToCloudRuntime(
   return failure(typeof record.error === "string" ? record.error : "The cloud connector tool call failed.");
 }
 
-/** Bridge the sign-in page's WebSocket to the runtime's /signin WebSocket. */
+export type CloudRuntimeTarget = { RUNTIME_URL: string; RUNTIME_TOKEN: string };
+
+const SIGNIN_LINK_LABEL = "ucl-study-signin-link-v1";
+const SIGNIN_AUTH_TIMEOUT_MS = 10_000;
+const SIGNIN_BUFFER_LIMIT = 64;
+
+function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(value)) return null;
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
+  try {
+    const binary = atob(padded);
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+async function hmac(key: Uint8Array<ArrayBuffer> | string, message: string): Promise<Uint8Array<ArrayBuffer>> {
+  const raw = typeof key === "string" ? new TextEncoder().encode(key) : key;
+  const imported = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", imported, new TextEncoder().encode(message)));
+}
+
+/**
+ * Relay-side check of a sign-in capability before any socket reaches a
+ * runtime. Mirrors src/hosted/signin-token.ts: the key derives from that
+ * account's own runtime token, so a link minted by runtime A never verifies
+ * for runtime B, and the account binding inside the payload must match the
+ * route the link was opened on. The runtime re-verifies and enforces single use.
+ */
+export async function verifySigninCapability(
+  runtimeToken: string,
+  token: string,
+  expectedAccount: string | null,
+  now: number = Date.now(),
+): Promise<boolean> {
+  return (await parseSigninCapability(runtimeToken, token, expectedAccount, now)) !== null;
+}
+
+export async function parseSigninCapability(
+  runtimeToken: string,
+  token: string,
+  expectedAccount: string | null,
+  now: number = Date.now(),
+): Promise<{ nonce: string; expiresAt: number } | null> {
+  if (token.length > 512) return null;
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra !== undefined) return null;
+  const given = base64UrlToBytes(signature);
+  if (!given) return null;
+  const key = await hmac(runtimeToken.trim(), SIGNIN_LINK_LABEL);
+  const expected = await hmac(key, payload);
+  if (given.length !== expected.length) return null;
+  let mismatch = 0;
+  for (let index = 0; index < expected.length; index += 1) mismatch |= expected[index]! ^ given[index]!;
+  if (mismatch !== 0) return null;
+  const bytes = base64UrlToBytes(payload);
+  if (!bytes) return null;
+  let record: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    if (typeof parsed !== "object" || parsed === null) return null;
+    record = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (typeof record.e !== "number" || record.e <= now) return null;
+  if (typeof record.n !== "string" || record.n.length === 0) return null;
+  const bound = typeof record.a === "string" ? record.a : null;
+  if (bound !== expectedAccount) return null;
+  return { nonce: record.n, expiresAt: record.e };
+}
+
+/**
+ * Bridge the sign-in page's WebSocket to one account's runtime /signin
+ * WebSocket. The first client frame must carry a capability that verifies for
+ * this account before the relay opens anything upstream.
+ */
 export async function proxySigninSocket(
   request: Request,
-  env: CloudRuntimeEnv,
+  runtime: CloudRuntimeTarget | null,
+  expectedAccount: string | null,
+  /** Durable single-use check; survives runtime restarts and scale-to-zero. */
+  consumeNonce?: (nonce: string, expiresAt: number) => Promise<boolean>,
 ): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("Expected WebSocket upgrade.", { status: 426 });
   }
-  if (!cloudRuntimeConfigured(env)) return new Response("Cloud runtime is not configured.", { status: 503 });
-
-  const target = runtimeTarget(env, "/signin");
-  const upstreamResponse = await fetch(target.url, {
-    headers: { Upgrade: "websocket", Authorization: target.auth },
-  });
-  const upstream = upstreamResponse.webSocket;
-  if (!upstream) return new Response("Cloud runtime refused the sign-in connection.", { status: 502 });
+  if (!runtime || !cloudRuntimeConfigured(runtime)) return new Response("Cloud runtime is not configured.", { status: 503 });
 
   const pair = new WebSocketPair();
   const client = pair[0];
   const server = pair[1];
-  upstream.accept();
   server.accept();
 
-  server.addEventListener("message", (event) => {
-    try {
-      upstream.send(event.data);
-    } catch {
-      server.close(1011, "upstream unavailable");
-    }
-  });
-  upstream.addEventListener("message", (event) => {
-    try {
-      server.send(event.data);
-    } catch {
-      upstream.close(1011, "client unavailable");
-    }
-  });
+  let upstream: WebSocket | null = null;
+  let state: "auth" | "connecting" | "open" | "closed" = "auth";
+  const pending: Array<string | ArrayBuffer> = [];
+  const fail = (message: string, code: number) => {
+    if (state === "closed") return;
+    state = "closed";
+    try { server.send(JSON.stringify({ type: "error", message })); } catch { /* closed */ }
+    try { server.close(code, "sign-in refused"); } catch { /* closed */ }
+    try { upstream?.close(1000, "sign-in refused"); } catch { /* closed */ }
+  };
+  const authTimer = setTimeout(() => {
+    if (state === "auth") fail("This sign-in link is invalid or has expired. Ask the assistant for a new one.", 4401);
+  }, SIGNIN_AUTH_TIMEOUT_MS);
+
   const closeBoth = (code: number, reason: string) => {
+    if (state === "closed") return;
+    state = "closed";
+    clearTimeout(authTimer);
     const safeCode = code === 1005 || code === 1006 ? 1000 : code;
     try { server.close(safeCode, reason); } catch { /* already closed */ }
-    try { upstream.close(safeCode, reason); } catch { /* already closed */ }
+    try { upstream?.close(safeCode, reason); } catch { /* already closed */ }
   };
+
+  const connectUpstream = async (firstFrame: string) => {
+    const target = runtimeTarget(runtime, "/signin");
+    let socket: WebSocket | null = null;
+    try {
+      const upstreamResponse = await fetch(target.url, { headers: { Upgrade: "websocket", Authorization: target.auth } });
+      socket = upstreamResponse.webSocket;
+    } catch {
+      socket = null;
+    }
+    if (!socket) {
+      fail("The cloud browser could not start. Try again shortly.", 1011);
+      return;
+    }
+    if (state !== "connecting") {
+      try { socket.close(1000, "client gone"); } catch { /* closed */ }
+      return;
+    }
+    const live = socket;
+    upstream = live;
+    live.accept();
+    live.addEventListener("message", (event) => {
+      try { server.send(event.data); } catch { live.close(1011, "client unavailable"); }
+    });
+    live.addEventListener("close", (event) => closeBoth(event.code, event.reason));
+    live.addEventListener("error", () => closeBoth(1011, "upstream error"));
+    state = "open";
+    live.send(firstFrame);
+    for (const message of pending.splice(0)) live.send(message);
+  };
+
+  server.addEventListener("message", (event) => {
+    if (state === "open" && upstream) {
+      try { upstream.send(event.data); } catch { server.close(1011, "upstream unavailable"); }
+      return;
+    }
+    if (state === "connecting") {
+      if (pending.length >= SIGNIN_BUFFER_LIMIT) fail("Too many inputs while connecting.", 1008);
+      else pending.push(event.data);
+      return;
+    }
+    if (state !== "auth") return;
+    clearTimeout(authTimer);
+    const data = typeof event.data === "string" ? event.data : "";
+    let token: unknown;
+    try {
+      token = (JSON.parse(data) as { type?: unknown; token?: unknown }).token;
+    } catch {
+      token = undefined;
+    }
+    state = "connecting";
+    void (async () => {
+      const capability = typeof token === "string"
+        ? await parseSigninCapability(runtime.RUNTIME_TOKEN, token, expectedAccount)
+        : null;
+      const valid = capability !== null
+        && (!consumeNonce || await consumeNonce(capability.nonce, capability.expiresAt));
+      if (!valid) {
+        fail("This sign-in link is invalid or has expired. Ask the assistant for a new one.", 4403);
+        return;
+      }
+      await connectUpstream(data);
+    })();
+  });
   server.addEventListener("close", (event) => closeBoth(event.code, event.reason));
-  upstream.addEventListener("close", (event) => closeBoth(event.code, event.reason));
   server.addEventListener("error", () => closeBoth(1011, "client error"));
-  upstream.addEventListener("error", () => closeBoth(1011, "upstream error"));
 
   return new Response(null, { status: 101, webSocket: client });
 }
 
-export function signinPage(): Response {
+export function signinPage(socketPath = "/signin/ws"): Response {
+  if (!/^\/signin(\/a\/[A-Za-z0-9_-]{22,64})?\/ws$/.test(socketPath)) throw new Error("Invalid sign-in socket path.");
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const html = `<!doctype html>
 <html lang="en">
@@ -168,7 +306,7 @@ export function signinPage(): Response {
   if (!token) { setStatus("This link is incomplete. Ask the assistant for a new sign-in link."); return; }
 
   let width = 400, height = 760, finished = false;
-  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/signin/ws");
+  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + ${JSON.stringify(socketPath)});
   const send = (message) => { if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
   socket.onopen = () => { send({ type: "auth", token }); setStatus("Starting your cloud browser..."); };
   socket.onmessage = (event) => {

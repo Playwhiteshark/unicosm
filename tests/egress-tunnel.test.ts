@@ -13,11 +13,12 @@ import {
 import { EgressSocksServer } from "../src/hosted/egress-socks.js";
 import {
   CLIENT_STREAM_ID_MAX,
-  clientFrameDisposition,
-  clientOwnsStream,
   closeOwnedClientStreams,
-  forgetClientStreamEverywhere,
-  rememberClientStream,
+  newClientAttachment,
+  readClientAttachment,
+  routeAgentFrame,
+  routeClientFrame,
+  WireIdAllocator,
 } from "../relay-worker/src/egress-client-streams.js";
 
 class FakeRelaySocket {
@@ -65,88 +66,66 @@ test("egress frames round-trip binary payloads and uint32 stream IDs", () => {
   assert.throws(() => encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN, -1));
 });
 
+function openOn(socket: FakeRelaySocket, localId: number, all: FakeRelaySocket[], allocator: WireIdAllocator): number {
+  const route = routeClientFrame(socket, decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN, localId, "moodle.ucl.ac.uk:443")), all, allocator);
+  assert.equal(route.action, "forward");
+  return decodeEgressFrame((route as { frame: Uint8Array }).frame).streamId;
+}
+
 test("relay closes every stream owned by a disconnected client", () => {
-  const client = new FakeRelaySocket();
+  const client = new FakeRelaySocket(newClientAttachment("local_account"));
   const agent = new FakeRelaySocket({ role: "agent" });
-  assert.equal(rememberClientStream(client, 11), true);
-  assert.equal(rememberClientStream(client, 12), true);
+  const allocator = new WireIdAllocator();
+  const wireA = openOn(client, 11, [client], allocator);
+  const wireB = openOn(client, 12, [client], allocator);
 
-  assert.deepEqual(closeOwnedClientStreams(client, [client], [agent]), [11, 12]);
+  assert.deepEqual(closeOwnedClientStreams(client, [agent]), [wireA, wireB]);
   assert.deepEqual(agent.sent.map((message) => decodeEgressFrame(message)), [
-    { type: EGRESS_FRAME_TYPE.CLOSE, streamId: 11, payload: new Uint8Array() },
-    { type: EGRESS_FRAME_TYPE.CLOSE, streamId: 12, payload: new Uint8Array() },
+    { type: EGRESS_FRAME_TYPE.CLOSE, streamId: wireA, payload: new Uint8Array() },
+    { type: EGRESS_FRAME_TYPE.CLOSE, streamId: wireB, payload: new Uint8Array() },
   ]);
-  assert.equal(clientOwnsStream(client, 11), false);
-  assert.deepEqual(closeOwnedClientStreams(client, [client], [agent]), []);
+  assert.deepEqual(readClientAttachment(client)?.streams, []);
+  assert.deepEqual(closeOwnedClientStreams(client, [agent]), []);
 });
 
-test("relay replacement cleanup cannot close a replacement client's reused ID", () => {
-  const replaced = new FakeRelaySocket();
-  const replacement = new FakeRelaySocket();
+test("relay replacement cleanup cannot close a replacement client's reused local ID", () => {
+  const allocator = new WireIdAllocator();
+  const replaced = new FakeRelaySocket(newClientAttachment("local_account"));
+  const replacement = new FakeRelaySocket(newClientAttachment("local_account"));
+  const wireOld = openOn(replaced, 23, [replaced, replacement], allocator);
+  const wireNew = openOn(replacement, 23, [replaced, replacement], allocator);
+  assert.notEqual(wireOld, wireNew);
+
   const agent = new FakeRelaySocket({ role: "agent" });
-  assert.equal(rememberClientStream(replaced, 23), true);
-  assert.equal(rememberClientStream(replacement, 23), true);
-
-  assert.deepEqual(
-    closeOwnedClientStreams(replaced, [replaced, replacement], [agent]),
-    [],
-  );
-  assert.equal(agent.sent.length, 0);
-  assert.equal(clientOwnsStream(replacement, 23), true);
-});
-
-test("relay cancels an interrupted pending OPEN on client disconnect", () => {
-  const client = new FakeRelaySocket();
-  const agent = new FakeRelaySocket({ role: "agent" });
-  assert.equal(rememberClientStream(client, 31), true);
-
-  closeOwnedClientStreams(client, [client], [agent]);
-
-  assert.deepEqual(decodeEgressFrame(agent.sent[0]!), {
-    type: EGRESS_FRAME_TYPE.CLOSE,
-    streamId: 31,
-    payload: new Uint8Array(),
-  });
+  assert.deepEqual(closeOwnedClientStreams(replaced, [agent]), [wireOld]);
+  assert.deepEqual(readClientAttachment(replacement)?.streams, [[23, wireNew]]);
 });
 
 test("relay drops late client DATA and CLOSE after the agent closed the stream", () => {
-  const client = new FakeRelaySocket();
-  const agent = new FakeRelaySocket({ role: "agent" });
-  assert.equal(rememberClientStream(client, 37), true);
-  forgetClientStreamEverywhere([client], 37);
+  const allocator = new WireIdAllocator();
+  const client = new FakeRelaySocket(newClientAttachment("local_account"));
+  const wire = openOn(client, 37, [client], allocator);
+  const closed = routeAgentFrame(decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.CLOSE, wire)), [client]);
+  assert.equal(closed.action, "deliver");
 
   for (const type of [EGRESS_FRAME_TYPE.DATA, EGRESS_FRAME_TYPE.CLOSE] as const) {
-    const wire = encodeEgressFrame(type, 37, type === EGRESS_FRAME_TYPE.DATA ? "late" : undefined);
-    const frame = decodeEgressFrame(wire);
-    const disposition = clientFrameDisposition(client, frame);
-    assert.equal(disposition, "drop");
-    if (disposition === "close") client.close(1008);
-    if (disposition === "forward") agent.send(wire);
+    const frame = decodeEgressFrame(encodeEgressFrame(type, 37, type === EGRESS_FRAME_TYPE.DATA ? "late" : undefined));
+    assert.equal(routeClientFrame(client, frame, [client], allocator).action, "drop");
   }
-
-  assert.deepEqual(client.closedCodes, []);
-  assert.deepEqual(agent.sent, []);
 });
 
-test("client cleanup leaves a concurrent relay-owned Pi stream untouched", () => {
-  const client = new FakeRelaySocket();
-  const agent = new FakeRelaySocket({ role: "agent" });
+test("client frames in the relay-owned Pi range close the client and never reach the agent", () => {
+  const client = new FakeRelaySocket(newClientAttachment("local_account"));
   const piStreamId = CLIENT_STREAM_ID_MAX + 1;
-  const piOpen = encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN, piStreamId, "127.0.0.1:8765");
-  agent.send(piOpen);
-  assert.equal(rememberClientStream(client, 41), true);
-  assert.equal(rememberClientStream(client, piStreamId), false);
-  assert.equal(clientFrameDisposition(client, decodeEgressFrame(piOpen)), "close");
-
-  closeOwnedClientStreams(client, [client], [agent]);
-
-  const frames = agent.sent.map((message) => decodeEgressFrame(message));
-  assert.equal(frames[0]?.streamId, piStreamId);
-  assert.deepEqual(frames.slice(1), [{
-    type: EGRESS_FRAME_TYPE.CLOSE,
-    streamId: 41,
-    payload: new Uint8Array(),
-  }]);
+  const route = routeClientFrame(
+    client,
+    decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN, piStreamId, "127.0.0.1:8765")),
+    [client],
+    new WireIdAllocator(),
+  );
+  assert.equal(route.action, "close");
+  // Agent frames in the Pi range are never routed to clients either.
+  assert.equal(routeAgentFrame(decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.DATA, piStreamId, "x")), [client]).action, "drop");
 });
 
 test("home egress allowlist uses port 443 and DNS label boundaries", () => {

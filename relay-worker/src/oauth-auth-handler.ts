@@ -4,7 +4,14 @@ import {
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 
-import { proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
+import {
+  accountForInvitation,
+  enabledAccountBySigninHandle,
+  enabledAccountByToken,
+  type RegistryEnv,
+} from "./account-registry.js";
+import { EGRESS_CONNECTION_HEADER } from "./egress-client-streams.js";
+import { cloudRuntimeConfigured, proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
 import { publicPageResponse } from "./public-pages.js";
 import { PI_HTTP_BODY_LIMIT, piShortcutPathAllowed } from "../../src/hosted/pi-shortcut-http.js";
@@ -14,8 +21,9 @@ export type RelayAuthProps = {
   accountId: string;
 };
 
-type OAuthEnv = Env & CloudRuntimeEnv & {
+type OAuthEnv = Env & CloudRuntimeEnv & RegistryEnv & {
   OAUTH_PROVIDER: OAuthHelpers;
+  OAUTH_KV: KVNamespace;
   OPENAI_APPS_CHALLENGE?: string;
 };
 
@@ -56,7 +64,25 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
     }
 
     if (url.pathname === "/signin/ws") {
-      return proxySigninSocket(request, env);
+      // Owner route: unchanged path, capability must carry no account binding.
+      const owner = cloudRuntimeConfigured(env) ? { RUNTIME_URL: env.RUNTIME_URL, RUNTIME_TOKEN: env.RUNTIME_TOKEN } : null;
+      return proxySigninSocket(request, owner, null, signinConsumer(env, "owner"));
+    }
+
+    const accountSignin = /^\/signin\/a\/([A-Za-z0-9_-]{22,64})(\/ws)?$/.exec(url.pathname);
+    if (accountSignin) {
+      // Opaque per-account routing handle; unknown/disabled handles look identical to 404.
+      const account = enabledAccountBySigninHandle(env, accountSignin[1]!);
+      if (!account) return new Response("Not found", { status: 404 });
+      if (!accountSignin[2]) {
+        return request.method === "GET" ? signinPage(`${url.pathname}/ws`) : new Response("Method not allowed", { status: 405 });
+      }
+      return proxySigninSocket(
+        request,
+        { RUNTIME_URL: account.runtimeUrl, RUNTIME_TOKEN: account.runtimeToken },
+        account.id,
+        signinConsumer(env, account.id),
+      );
     }
 
     if (url.pathname !== "/authorize") {
@@ -77,9 +103,16 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
     }
 
+    const ledger = authLedger(env);
+    const limiterKey = `authfail:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`;
+    if (await ledger.failures(limiterKey) >= AUTH_FAILURE_LIMIT) {
+      return pairingPage(clientName, "Too many attempts. Try again later.", true);
+    }
+
     const form = await request.formData();
-    const accountId = resolveAuthorizationAccount(form, env);
+    const accountId = await resolveAuthorizationAccount(form, env);
     if (!accountId) {
+      await ledger.recordFailure(limiterKey, AUTH_FAILURE_WINDOW_MS);
       return pairingPage(clientName, "Credentials were not accepted.", true);
     }
 
@@ -95,10 +128,37 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
   },
 };
 
-function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): string | null {
+const AUTH_FAILURE_LIMIT = 10;
+const AUTH_FAILURE_WINDOW_MS = 15 * 60_000;
+const INVITATION_MARKER_MS = 400 * 24 * 60 * 60_000;
+
+function authLedger(env: OAuthEnv) {
+  return env.AUTH_LEDGER.get(env.AUTH_LEDGER.idFromName("ledger"));
+}
+
+/** Durable single-use consumption of a sign-in capability nonce. */
+function signinConsumer(env: OAuthEnv, scope: string) {
+  return (nonce: string, expiresAt: number) => authLedger(env).consumeOnce(`signin:${scope}:${nonce}`, expiresAt);
+}
+
+async function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): Promise<string | null> {
   const pairingSecret = form.get("pairing_secret");
   if (typeof pairingSecret === "string" && constantTimeEqual(pairingSecret, env.PAIRING_SECRET)) {
     return env.DEV_ACCOUNT_ID;
+  }
+
+  // Additional accounts: a single-use, expiring invitation code bound to one
+  // account ID in the server-side registry. The grant is bound to that ID
+  // here, once; later requests never trust an account ID from the client.
+  if (typeof pairingSecret === "string") {
+    const invited = await accountForInvitation(env, pairingSecret);
+    if (invited) {
+      // Atomic in the ledger Durable Object: concurrent submissions of the
+      // same code cannot both succeed.
+      const usedKey = `enroll:${invited.account.id}:${invited.codeHash}`;
+      if (!await authLedger(env).consumeOnce(usedKey, Date.now() + INVITATION_MARKER_MS)) return null;
+      return invited.account.id;
+    }
   }
 
   const reviewerUsername = form.get("reviewer_username");
@@ -155,15 +215,32 @@ async function handleTunnel(
       ? role === "agent" ? env.ADMIN_AGENT_TOKEN : env.ADMIN_CLIENT_TOKEN
       : role === "agent" ? env.EGRESS_AGENT_TOKEN : env.RUNTIME_TOKEN
   )?.trim();
-  if (!expected) {
+  if (!expected && !(channel === "egress" && role === "client")) {
     const name = channel === "admin" ? "Admin" : "Egress";
     return new Response(`${name} tunnel is not configured.`, { status: 503 });
   }
+  if (!expected && !env.ACCOUNT_REGISTRY) return new Response("Egress tunnel is not configured.", { status: 503 });
   const authorization = request.headers.get("Authorization");
   const given = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : "";
-  if (!constantTimeEqual(given, expected)) return new Response("Unauthorized", { status: 401 });
+
+  // Each runtime authenticates separately; the connection identity forwarded
+  // to the tunnel is derived here from the token, never from client headers.
+  let connection: string | null = null;
+  if (expected && constantTimeEqual(given, expected)) {
+    connection = channel === "admin" ? "admin" : role === "client" ? env.DEV_ACCOUNT_ID : null;
+  } else if (channel === "egress" && role === "client") {
+    connection = enabledAccountByToken(env, given)?.id ?? null;
+    if (!connection) return new Response("Unauthorized", { status: 401 });
+  } else {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const headers = new Headers(request.headers);
+  headers.delete(EGRESS_CONNECTION_HEADER);
+  if (connection) headers.set(EGRESS_CONNECTION_HEADER, connection);
+  const forwarded = new Request(request, { headers });
   const stub = env.EGRESS_TUNNEL.get(env.EGRESS_TUNNEL.idFromName(channel === "admin" ? "admin" : "default"));
-  return await stub.fetch(request);
+  return await stub.fetch(forwarded);
 }
 
 async function parseAuthRequest(request: Request, oauth: OAuthHelpers): Promise<AuthRequest | Response> {
