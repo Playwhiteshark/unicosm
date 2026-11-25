@@ -1,7 +1,8 @@
 # Multi-account hosting
 
-Status (25 Nov 2026): **relay deployed, one additional runtime (`second-student`)
-provisioned and enabled, invitation issued, student not yet signed in.** Tracked
+Status (25 Nov 2026): **live with one additional account (`second-student`).** The
+student connected from Claude Free (one custom connector), redeemed the
+invitation and completed UCL sign-in. Tracked
 by issue #72; its checklist stays open until the remaining live gates pass.
 
 ## What it is
@@ -170,8 +171,11 @@ Verified live on 25 Nov 2026:
 - `second-student` sign-in links use `/signin/a/<handle>`; first use starts its cloud browser through the relay, reuse is refused (4403), and the same capability on the owner route is refused (4403);
 - unknown sign-in handles return 404.
 
+- `second-student` connected from Claude Free, redeemed its invitation, completed UCL sign-in through `/signin/a/<handle>`, and its runtime now holds its own session;
+- owner and `second-student` `moodle_courses` calls issued together both succeeded, with different course counts (14 vs 15), i.e. separate sessions through the shared Pi egress. Student course content was not read by the operator.
+
+ChatGPT Free cannot add custom MCP connectors; Free students should use Claude Free (Customize/Settings → Connectors → Add custom connector) or a paid ChatGPT plan that allows custom MCP servers.
+
 Still needed live: Pi SSH and Shortcut routes after the Worker
-deploy (not exercised, since Shortcut paths are shutdown controls); the student
-redeems the invitation and signs in; concurrent owner + B Moodle reads
-through the Pi; disable/re-enable B without disturbing the owner;
+deploy (not exercised, since Shortcut paths are shutdown controls); disable/re-enable B without disturbing the owner;
 student consent and UCL rules confirmed.
