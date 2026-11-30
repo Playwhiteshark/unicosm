@@ -36,6 +36,7 @@ Desired narrow tools:
 ```text
 moodle_courses()
 moodle_course_outline(course_id)
+moodle_course_grades(course_id)        # implemented: own user grade report, read-only
 moodle_search(query, course_id?)
 moodle_resource_metadata(resource_id)
 moodle_fetch_resource(resource_id)

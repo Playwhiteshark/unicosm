@@ -127,6 +127,20 @@ export class MoodleProvider {
     );
 
     server.registerTool(
+      "moodle_course_grades",
+      {
+        title: "Read my Moodle grades for a course",
+        description: MOODLE_COURSE_GRADES_DESCRIPTION,
+        inputSchema: z.object({ courseId: z.number().int().positive() }),
+        annotations: READ_ONLY,
+      },
+      async ({ courseId }) => {
+        if (this.child) return gradesUnsupportedOnTokenTransport();
+        return this.runBrowser("Moodle course grades", () => this.browser.courseGrades(courseId));
+      },
+    );
+
+    server.registerTool(
       "moodle_resources",
       {
         title: "List Moodle resources",
@@ -374,6 +388,24 @@ export class MoodleProvider {
       return childFailure("Moodle", error);
     }
   }
+}
+
+export const MOODLE_COURSE_GRADES_DESCRIPTION =
+  "Read the signed-in student's own Moodle user grade report for one enrolled course (from moodle_courses): grade items with their categories, weights, grades, ranges, percentages, contribution to the course total, released feedback, and category/course totals. Call once per course to compare several modules. Read-only; nothing is stored.";
+
+function gradesUnsupportedOnTokenTransport() {
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: [
+          "moodle_course_grades is not supported on the Moodle Web Services token transport.",
+          "Grades are read from Moodle's own user report through the dedicated browser session; unset UCL_MOODLE_TOKEN and use `npm run auth:moodle-browser` to enable it.",
+        ].join("\n"),
+      },
+    ],
+  };
 }
 
 function textResult(value: unknown) {

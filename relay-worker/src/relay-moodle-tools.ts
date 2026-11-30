@@ -31,6 +31,13 @@ export function registerMoodleRelayTools(server: McpServer, forward: DeviceForwa
     annotations: PROVIDER_READ_ONLY,
   });
   registerForwardedTool(server, forward, {
+    name: "moodle_course_grades",
+    title: "Read my Moodle grades for a course",
+    description: "Read the signed-in student's own Moodle user grade report for one enrolled course (from moodle_courses): grade items with their categories, weights, grades, ranges, percentages, contribution to the course total, released feedback, and category/course totals. Call once per course to compare several modules. Read-only; nothing is stored.",
+    inputSchema: z.object({ courseId: z.number().int().positive() }),
+    annotations: PROVIDER_READ_ONLY,
+  });
+  registerForwardedTool(server, forward, {
     name: "moodle_resources",
     title: "List Moodle resources",
     description: "List files and activity links for a course, grouped by section. Downloadable files use opaque, short-lived file IDs rather than authenticated Moodle URLs.",

@@ -26,7 +26,7 @@ function createServer(env: RelayEnv): McpServer {
       instructions: [
         "UCL Study Connector relay exposes a read-only study tool surface.",
         "Normal user grants forward to the always-on cloud connector (or the paired local connector when no cloud runtime is configured); the dedicated reviewer grant serves synthetic deterministic fixtures without UCL credentials.",
-        "Use Moodle tools for enrolled course content, union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
+        "Use Moodle tools for enrolled course content and moodle_course_grades for the student's own published grades and feedback (one call per course; \"not-shown\" is not a zero), union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
         "If a Moodle or Union tool says the student must sign in again, show them the private sign-in link from the error verbatim; they open it on any device, sign in normally, then retry.",
         "For the student's own Union memberships, bookings, tickets, orders, courses/training, submissions, elections or saved items, prefer union_account_section over public Union listings.",
       ].join(" "),
