@@ -33,6 +33,14 @@ Current synthetic/public tests cover:
 - stable-source overwrite/invalidation behavior;
 - BM25-style lexical retrieval and Moodle provenance preservation;
 - cache reset producing an empty searchable store.
+- Moodle quiz results from synthetic quiz view pages (`tests/fixtures/moodle-quiz-view-*.html` and their extracted snapshots):
+  - a pre-4.4 attempts table with a final grade and feedback;
+  - 4.4+ attempt cards with several attempts, a grade so far and an attempt awaiting manual grading;
+  - review settings that hide marks (`not-released`, never zero);
+  - a real zero, in-progress, no-attempts, and a redirect reported as `unavailable`;
+  - score formats; no review links in the output;
+  - visible-quiz and enrolled-course validation, the 10-page cap, and per-quiz versus session-wide failures;
+  - grade-report coverage (activities missing from the report) and the warning for skipped data rows.
 - Moodle user grade report parsing from a synthetic Moodle 4.5 report (`tests/fixtures/moodle-grade-report-4.5.html` and its extracted snapshot): numeric, zero, not-shown, hidden-until-release, scale and error grades; excluded/empty weight hints; nested formative categories with external-tool items; category and course totals; feedback bounding; off-site link rejection; partial/unavailable/empty statuses; enrolled-course refusal; and no Moodle user ID or feedback file URL in output. Set `UCL_TEST_BROWSER_CHANNEL=msedge` (or `chromium`) to also run the production in-page extractor on the fixture HTML in a real browser and compare it with the committed snapshot; regenerate the snapshot with `npx tsx tests/grade-report-browser.ts <fixture.html> <snapshot.json>`.
 - home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path;
 - Pi admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol.

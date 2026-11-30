@@ -1,0 +1,88 @@
+{
+  "path": "/mod/quiz/view.php",
+  "moduleIdParam": "900202",
+  "title": "DEMO0001: Weekly practice quiz (synthetic) | Synthetic Moodle",
+  "isQuizView": true,
+  "resultHeadings": [
+    "Highest grade: 9.00 / 10.00.",
+    "Comment"
+  ],
+  "overallFeedback": null,
+  "teacherComment": "Good progress (synthetic)",
+  "overridden": false,
+  "infoLines": [
+    "Attempts allowed: 3",
+    "Grading method: Highest grade"
+  ],
+  "attemptTable": null,
+  "attemptCards": [
+    {
+      "name": "Attempt 1",
+      "items": [
+        {
+          "title": "Status",
+          "content": "Finished"
+        },
+        {
+          "title": "Started",
+          "content": "Monday, 10 November 2026, 9:00 AM"
+        },
+        {
+          "title": "Completed",
+          "content": "Monday, 10 November 2026, 9:20 AM"
+        },
+        {
+          "title": "Duration",
+          "content": "20 mins"
+        },
+        {
+          "title": "Marks",
+          "content": "6.00/8.00"
+        },
+        {
+          "title": "Grade",
+          "content": "7.50 out of 10.00 (75%)"
+        }
+      ]
+    },
+    {
+      "name": "Attempt 2",
+      "items": [
+        {
+          "title": "Status",
+          "content": "Finished"
+        },
+        {
+          "title": "Completed",
+          "content": "Tuesday, 11 November 2026, 9:20 AM"
+        },
+        {
+          "title": "Marks",
+          "content": "7.20/8.00"
+        },
+        {
+          "title": "Grade",
+          "content": "9.00 out of 10.00 (90%)"
+        }
+      ]
+    },
+    {
+      "name": "Attempt 3",
+      "items": [
+        {
+          "title": "Status",
+          "content": "Finished"
+        },
+        {
+          "title": "Completed",
+          "content": "Wednesday, 12 November 2026, 9:20 AM"
+        },
+        {
+          "title": "Grade",
+          "content": "Not yet graded"
+        }
+      ]
+    }
+  ],
+  "notices": []
+}

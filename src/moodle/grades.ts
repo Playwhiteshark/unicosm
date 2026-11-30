@@ -266,9 +266,65 @@ export interface CourseGradeReport {
     hiddenUntilRelease: number;
     errors: number;
   };
+  /** How the report compares with the course's visible graded-type activities (see computeGradeCoverage). */
+  coverage?: GradeCoverage;
   warnings: string[];
   reason?: string;
   notes: string[];
+}
+
+export interface CourseActivity {
+  moduleId: number;
+  type: string;
+  name: string;
+}
+
+export interface GradeCoverage {
+  status: "all-in-report" | "activities-missing-from-report" | "unavailable";
+  /** Visible activities of types that usually carry grades (assign, quiz, lti, ...). */
+  gradedTypeActivityCount: number;
+  missingFromReport: CourseActivity[];
+  note: string;
+}
+
+/** Activity types that commonly carry a grade. Not every instance is graded. */
+export const GRADED_ACTIVITY_TYPES = new Set([
+  "assign",
+  "quiz",
+  "lti",
+  "workshop",
+  "lesson",
+  "h5pactivity",
+  "scorm",
+  "turnitintooltwo",
+  "coursework",
+]);
+
+/**
+ * Compare the report's activity rows with the course's visible graded-type
+ * activities. Missing activities are usually hidden from students in the
+ * gradebook (their result may still be visible on the activity page, e.g. via
+ * moodle_quiz_results for quizzes); some are simply ungraded (practice quizzes,
+ * recording LTI links).
+ */
+export function computeGradeCoverage(report: CourseGradeReport, activities: CourseActivity[]): GradeCoverage {
+  const reported = new Set<number>();
+  for (const item of report.items) {
+    const id = item.activityUrl ? Number(new URL(item.activityUrl).searchParams.get("id")) : NaN;
+    if (Number.isSafeInteger(id)) reported.add(id);
+  }
+  const graded = activities.filter((activity) => GRADED_ACTIVITY_TYPES.has(activity.type));
+  const missingFromReport = graded.filter((activity) => !reported.has(activity.moduleId));
+  const quizzesMissing = missingFromReport.some((activity) => activity.type === "quiz");
+  return {
+    status: missingFromReport.length === 0 ? "all-in-report" : "activities-missing-from-report",
+    gradedTypeActivityCount: graded.length,
+    missingFromReport,
+    note:
+      missingFromReport.length === 0
+        ? "Every visible activity of a usually-graded type has a row in the grade report."
+        : `${missingFromReport.length} visible activit${missingFromReport.length === 1 ? "y has" : "ies have"} no row in the grade report. The teacher may hide them from the gradebook, or they may be ungraded. A missing row is not a zero.${quizzesMissing ? " For quizzes, call moodle_quiz_results: a quiz page often shows your own result even when the gradebook hides it." : ""}`,
+  };
 }
 
 export const GRADE_REPORT_NOTES = [
@@ -331,10 +387,17 @@ export function buildCourseGradeReport(
   /** Category stack by depth, for markup without usable IDs. */
   const stack: GradeReportCategory[] = [];
   let unparsedRows = 0;
+  let skippedDataRows = 0;
 
   for (const row of snapshot.rows) {
     const nameCell = row.cells.find((cell) => cell.column === "itemname");
-    if (!nameCell) continue; // Spacer/leader rows carry no data.
+    if (!nameCell) {
+      // Spacer/leader rows carry no data. Anything else without an item-name
+      // cell is reported, so a layout change cannot silently drop grades.
+      const hasData = row.cells.some((cell) => cell.column !== "" || cell.lines.length > 0);
+      if (!row.classes.includes("spacer") && hasData) skippedDataRows += 1;
+      continue;
+    }
     const depth = levelOf(nameCell.classes);
     const rowCategoryIds = row.classes
       .map((name) => /^cat_(\d+)$/.exec(name)?.[1])
@@ -451,6 +514,9 @@ export function buildCourseGradeReport(
     items.push(item);
   }
 
+  if (skippedDataRows > 0) {
+    warnings.push(`${skippedDataRows} report row(s) with data had no grade item name cell and were skipped.`);
+  }
   if (unparsedRows > 0) {
     warnings.push(`${unparsedRows} report row(s) did not match Moodle's grade report layout and were skipped.`);
   }

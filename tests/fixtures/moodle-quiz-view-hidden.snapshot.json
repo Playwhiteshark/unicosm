@@ -1,0 +1,33 @@
+{
+  "path": "/mod/quiz/view.php",
+  "moduleIdParam": "900203",
+  "title": "DEMO0001: Practical Exam 2 (synthetic) | Synthetic Moodle",
+  "isQuizView": true,
+  "resultHeadings": [],
+  "overallFeedback": null,
+  "teacherComment": null,
+  "overridden": false,
+  "infoLines": [
+    "Attempts allowed: 1",
+    "Grading method: Highest grade"
+  ],
+  "attemptTable": {
+    "headers": [
+      "State",
+      "Review"
+    ],
+    "rows": [
+      {
+        "classes": [],
+        "cells": [
+          "Finished\nSubmitted Monday, 17 November 2026, 10:05 AM",
+          "Not permitted"
+        ]
+      }
+    ]
+  },
+  "attemptCards": [],
+  "notices": [
+    "Not permitted"
+  ]
+}

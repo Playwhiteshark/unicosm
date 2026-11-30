@@ -56,6 +56,7 @@ moodle_status
 moodle_courses
 moodle_course_outline
 moodle_course_grades
+moodle_quiz_results
 moodle_resources
 moodle_fetch_resource
 moodle_read_resource
@@ -276,7 +277,29 @@ The result lists categories (with their names from the top level down, course ro
 
 Under tsx (local dev and tests) esbuild wraps inner named functions with an `__name` helper that does not exist in the page, so the client evaluates a no-op `__name` shim before the extractor. The tsc build needs no shim.
 
+The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (issue #81, COMP0204 practical exams 1 and 2). So `moodle_course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `moodle_quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
+
 On the token transport the tool returns a clear "not supported on this transport" error. The upstream `moodle-mcp` grade tools stay hidden.
+
+### Moodle quiz results
+
+`moodle_quiz_results(courseId, quizIds?)` checks the course against the enrolled list. It then accepts only quiz activities that are visible in that course's state; any other ID is refused with the list of unknown IDs. Without `quizIds` it reads the course's visible quizzes, at most 10 per call with a warning when there are more. Each quiz is one paced, Cloudflare-aware load of `/mod/quiz/view.php?id=<cmid>` through the same session checks as the grade report. Moodle's student quiz services (`mod_quiz_get_user_attempts`, `mod_quiz_get_user_best_grade`, `mod_quiz_get_quizzes_by_courses`) are mobile-service only, without `ajax`. The tool never follows start, continue, submit or review links. A review page can contain question content, and starting an attempt would change state.
+
+`src/moodle/quiz.ts` uses the same extractor/parser split as the grade report. It reads:
+
+- the `#feedback` result box: "Your final grade for this quiz is X/Y.", or "<grading method>: X / Y." while more attempts are allowed, plus overall feedback, the gradebook comment and any override notice;
+- `.quizinfo` lines: attempts allowed and grading method;
+- the attempt summary, either the pre-4.4 `table.quizattemptsummary`, with columns mapped from header text such as "Marks / 15.00", or the 4.4+ attempt cards with `table.quizreviewsummary` rows (Status, Completed, Marks, Grade).
+
+Each quiz gets one status:
+
+- `graded`: Moodle shows a grade, including a real 0;
+- `not-released`: finished attempts exist, but the grade is withheld or awaits manual grading;
+- `in-progress`;
+- `no-attempts`;
+- `unavailable`: a redirect or restriction, reported with Moodle's notice.
+
+`quizGrade` is the quiz page's own grade under its grading method. The result does not override the gradebook, and it notes that mock and practice quizzes may not count towards the module. A page that fails for a non-session reason marks only that quiz `unavailable`. Authentication and Cloudflare failures abort the call, so the hosted runtime can return its sign-in link. Review links, attempt IDs and question content are never returned.
 
 ### UCL Discovery
 
