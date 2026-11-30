@@ -1,0 +1,44 @@
+{
+  "path": "/mod/quiz/view.php",
+  "moduleIdParam": "900201",
+  "title": "DEMO0001: Practical Exam 1 (synthetic) | Synthetic Moodle",
+  "isQuizView": true,
+  "resultHeadings": [
+    "Your final grade for this quiz is 13.50/15.00.",
+    "Overall feedback"
+  ],
+  "overallFeedback": "Well done (synthetic)",
+  "teacherComment": null,
+  "overridden": false,
+  "infoLines": [
+    "Attempts allowed: 1",
+    "This quiz closed on Monday, 3 November 2026, 11:00 AM",
+    "Time limit: 1 hour",
+    "Grading method: Highest grade"
+  ],
+  "attemptTable": {
+    "headers": [
+      "Attempt",
+      "State",
+      "Marks / 15.00",
+      "Grade / 15.00",
+      "Review",
+      "Feedback"
+    ],
+    "rows": [
+      {
+        "classes": [],
+        "cells": [
+          "1",
+          "Finished\nSubmitted Monday, 3 November 2026, 10:12 AM",
+          "13.50",
+          "13.50",
+          "Review",
+          "Well done (synthetic)"
+        ]
+      }
+    ]
+  },
+  "attemptCards": [],
+  "notices": []
+}

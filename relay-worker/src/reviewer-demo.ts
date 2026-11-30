@@ -152,6 +152,11 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, demoCourseGrades(courseId));
     }
+    case "moodle_quiz_results": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, demoQuizResults(courseId));
+    }
     case "moodle_recordings": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
@@ -199,6 +204,31 @@ function demoCourseGrades(courseId: number) {
     counts: { gradeItems: 3, graded: 2, notShown: 1, hiddenUntilRelease: 0, errors: 0 },
     warnings: [],
     notes: ["Synthetic reviewer fixture; no UCL account is used.", "\"not-shown\" means Moodle displays \"-\": not graded yet or not released. It is not a zero."],
+  };
+}
+
+function demoQuizResults(courseId: number) {
+  return {
+    courseId,
+    source: { provider: "moodle", page: "mod/quiz/view.php", retrievedAt: "2026-11-30T12:00:00.000Z", transport: "synthetic reviewer fixture" },
+    visibleQuizCount: 1,
+    quizzes: [
+      {
+        moduleId: 900101,
+        name: "Practical test 1 (synthetic)",
+        url: "https://demo.invalid/mod/quiz/view.php?id=900101",
+        status: "graded",
+        quizGrade: { label: "Final grade", display: "13.50/15.00", value: 13.5, max: 15, percent: 90 },
+        attempts: [
+          { number: 1, state: "finished", stateText: "Finished Submitted Monday, 3 November 2026, 10:12 AM", completed: "Monday, 3 November 2026, 10:12 AM", marks: { display: "13.50", value: 13.5, max: 15, percent: 90 }, grade: { display: "13.50", value: 13.5, max: 15, percent: 90 } },
+        ],
+        attemptsAllowed: "1",
+        gradingMethod: "Highest grade",
+        warnings: [],
+      },
+    ],
+    warnings: [],
+    notes: ["Synthetic reviewer fixture; no UCL account is used."],
   };
 }
 

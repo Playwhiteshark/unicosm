@@ -36,6 +36,7 @@ moodle_status
 moodle_courses
 moodle_course_outline
 moodle_course_grades
+moodle_quiz_results
 moodle_resources
 moodle_fetch_resource
 moodle_read_resource
@@ -54,7 +55,7 @@ ucl_discovery_record
 ucl_discovery_fetch_open_file
 ```
 
-There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course; it never changes grades, never reads other students, and stores nothing. The local document cache is derived state only; clearing it cannot modify UCL/provider data.
+There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
 ## Install
 
@@ -117,6 +118,9 @@ moodle_course_outline / moodle_resources
 
 moodle_course_grades
   -> /grade/report/user/index.php?id=<enrolled course> (rendered page; Moodle's grade web services are mobile-only)
+
+moodle_quiz_results
+  -> /mod/quiz/view.php?id=<visible quiz in an enrolled course> (rendered page; mod_quiz student services are mobile-only)
 ```
 
 UCL serializes some course/module IDs as numeric strings; the connector normalizes those strictly before mapping ordered sections/modules.

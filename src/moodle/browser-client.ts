@@ -16,13 +16,24 @@ import {
 } from "./panopto.js";
 import {
   buildCourseGradeReport,
+  computeGradeCoverage,
   extractGradeReportSnapshot,
   GRADE_REPORT_MAX_ROWS,
   gradeReportUrl,
   PAGE_FUNCTION_NAME_SHIM,
+  type CourseActivity,
   type CourseGradeReport,
   type GradeReportPageSnapshot,
 } from "./grades.js";
+import {
+  extractQuizPageSnapshot,
+  parseQuizPage,
+  QUIZ_MAX_ATTEMPTS_READ,
+  QUIZ_RESULTS_NOTES,
+  quizViewUrl,
+  type QuizPageSnapshot,
+  type QuizResult,
+} from "./quiz.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 import { browserProxyOptions } from "../browser/proxy.js";
 
@@ -152,6 +163,8 @@ interface BrowserFetchedResponse {
 export type BrowserResourceResponseKind = "file" | "moodle-html" | "reject";
 
 const FILE_ID_TTL_MS = 60 * 60 * 1000;
+/** Quiz view pages read per moodle_quiz_results call (each is one paced page load). */
+const MAX_QUIZZES_PER_CALL = 10;
 const MAX_RAW_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 const TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
 
@@ -495,19 +508,126 @@ export class BrowserMoodleClient {
         );
       }
       const snapshot = await this.gradeReportSnapshot(courseId);
-      return buildCourseGradeReport(snapshot, {
+      const report = buildCourseGradeReport(snapshot, {
         courseId,
         siteUrl: this.config.siteUrl,
         retrievedAt: new Date().toISOString(),
       });
+      if (report.status === "unavailable") return report;
+      try {
+        report.coverage = computeGradeCoverage(report, await this.visibleActivities(courseId));
+      } catch {
+        report.coverage = {
+          status: "unavailable",
+          gradedTypeActivityCount: 0,
+          missingFromReport: [],
+          note: "The course activity list could not be read, so the report was not checked against it.",
+        };
+      }
+      return report;
     });
   }
 
-  private async gradeReportSnapshot(courseId: number): Promise<GradeReportPageSnapshot> {
+  /**
+   * Read the signed-in student's own result from each selected quiz's view page
+   * in an enrolled course. Only visible quiz activities of that course are
+   * accepted; at most MAX_QUIZZES_PER_CALL pages are read per call, paced like
+   * other page reads. Nothing is started, reviewed, cached or persisted.
+   */
+  async quizResults(courseId: number, quizIds?: number[]) {
+    return this.lifecycle.run(async () => {
+      if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
+      const enrolled = await this.courses();
+      if (!enrolled.some((course) => course.id === courseId)) {
+        throw new Error(
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+        );
+      }
+      const quizzes = (await this.visibleActivities(courseId)).filter((activity) => activity.type === "quiz");
+      let selected = quizzes;
+      const warnings: string[] = [];
+      if (quizIds && quizIds.length > 0) {
+        const byId = new Map(quizzes.map((quiz) => [quiz.moduleId, quiz]));
+        const unknown = quizIds.filter((id) => !byId.has(id));
+        if (unknown.length > 0) {
+          throw new Error(
+            `Not visible quiz activities in course ${courseId}: ${unknown.join(", ")}. Call moodle_quiz_results without quizIds, or moodle_course_outline, for this course's quiz IDs.`,
+          );
+        }
+        selected = [...new Set(quizIds)].map((id) => byId.get(id)!);
+      }
+      if (selected.length > MAX_QUIZZES_PER_CALL) {
+        warnings.push(
+          `This course has ${selected.length} visible quizzes; only the first ${MAX_QUIZZES_PER_CALL} were read. Pass quizIds to read others.`,
+        );
+        selected = selected.slice(0, MAX_QUIZZES_PER_CALL);
+      }
+
+      const results: QuizResult[] = [];
+      for (const quiz of selected) {
+        const url = quizViewUrl(this.config.siteUrl, quiz.moduleId);
+        try {
+          const snapshot = await this.quizPageSnapshot(url);
+          results.push(parseQuizPage(snapshot, { moduleId: quiz.moduleId, name: quiz.name, url }));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          // Authentication or Cloudflare failures affect every quiz; surface them.
+          if (/not authenticated|not usable|has expired|cloudflare|browser check/i.test(message)) throw error;
+          results.push({
+            moduleId: quiz.moduleId,
+            name: quiz.name,
+            url,
+            status: "unavailable",
+            quizGrade: null,
+            attempts: [],
+            reason: `The quiz page could not be read: ${message.slice(0, 200)}`,
+            warnings: [],
+          });
+        }
+      }
+
+      return {
+        courseId,
+        source: {
+          provider: "moodle" as const,
+          page: "mod/quiz/view.php",
+          retrievedAt: new Date().toISOString(),
+          transport: "browser-session" as const,
+        },
+        visibleQuizCount: quizzes.length,
+        quizzes: results,
+        warnings,
+        notes: [...QUIZ_RESULTS_NOTES],
+      };
+    });
+  }
+
+  /** Visible activities of an enrolled course, from the course-format state (no label scrape). */
+  private async visibleActivities(courseId: number): Promise<CourseActivity[]> {
+    const state = await this.courseState(courseId, { renderedLabels: false });
+    return state.cm
+      .filter((module) => typeof module.id === "number" && module.uservisible !== false && module.visible !== false)
+      .map((module) => ({
+        moduleId: module.id as number,
+        type: module.module ?? module.modname ?? "unknown",
+        name: module.name ?? "",
+      }));
+  }
+
+  private async quizPageSnapshot(url: string): Promise<QuizPageSnapshot> {
+    const page = await this.openSessionPage(url);
+    await page.evaluate(PAGE_FUNCTION_NAME_SHIM);
+    return page.evaluate(extractQuizPageSnapshot, QUIZ_MAX_ATTEMPTS_READ);
+  }
+
+  /**
+   * One paced, Cloudflare-aware load of a same-site Moodle page in the
+   * dedicated session, with the same authentication checks as other reads.
+   */
+  private async openSessionPage(url: string): Promise<Page> {
     const { page } = await this.ensureAuthenticated();
-    const reportUrl = gradeReportUrl(this.config.siteUrl, courseId);
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      await this.pacedGoto(page, reportUrl, {
+      await this.pacedGoto(page, url, {
         waitUntil: attempt === 0 ? "domcontentloaded" : "load",
         timeout: 60_000,
       });
@@ -519,7 +639,6 @@ export class BrowserMoodleClient {
         "UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.",
       );
     }
-
     const current = new URL(page.url());
     const expected = new URL(this.config.siteUrl);
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
@@ -534,7 +653,12 @@ export class BrowserMoodleClient {
         "UCL Moodle browser session is not usable or has expired. Run `npm run auth:moodle-browser` locally to refresh it, then retry.",
       );
     }
+    return page;
+  }
 
+  private async gradeReportSnapshot(courseId: number): Promise<GradeReportPageSnapshot> {
+    const page = await this.openSessionPage(gradeReportUrl(this.config.siteUrl, courseId));
+    const current = new URL(page.url());
     await page.evaluate(PAGE_FUNCTION_NAME_SHIM);
     const snapshot = await page.evaluate(extractGradeReportSnapshot, GRADE_REPORT_MAX_ROWS);
     if (current.pathname !== "/grade/report/user/index.php") {

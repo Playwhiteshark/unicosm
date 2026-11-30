@@ -27,6 +27,7 @@ test("production allowlist excludes raw and overly broad tools", () => {
   assert.ok(PRODUCTION_TOOL_NAMES.includes("union_status"));
   assert.ok(PRODUCTION_TOOL_NAMES.includes("union_account_section"));
   assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_course_grades"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_quiz_results"));
   assert.deepEqual(expectedProductionToolAnnotations("moodle_course_grades"), {
     readOnlyHint: true,
     destructiveHint: false,

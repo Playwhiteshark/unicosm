@@ -135,8 +135,25 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId }) => {
-        if (this.child) return gradesUnsupportedOnTokenTransport();
+        if (this.child) return gradesUnsupportedOnTokenTransport("moodle_course_grades");
         return this.runBrowser("Moodle course grades", () => this.browser.courseGrades(courseId));
+      },
+    );
+
+    server.registerTool(
+      "moodle_quiz_results",
+      {
+        title: "Read my Moodle quiz results",
+        description: MOODLE_QUIZ_RESULTS_DESCRIPTION,
+        inputSchema: z.object({
+          courseId: z.number().int().positive(),
+          quizIds: z.array(z.number().int().positive()).min(1).max(10).optional(),
+        }),
+        annotations: READ_ONLY,
+      },
+      async ({ courseId, quizIds }) => {
+        if (this.child) return gradesUnsupportedOnTokenTransport("moodle_quiz_results");
+        return this.runBrowser("Moodle quiz results", () => this.browser.quizResults(courseId, quizIds));
       },
     );
 
@@ -391,17 +408,20 @@ export class MoodleProvider {
 }
 
 export const MOODLE_COURSE_GRADES_DESCRIPTION =
-  "Read the signed-in student's own Moodle user grade report for one enrolled course (from moodle_courses): grade items with their categories, weights, grades, ranges, percentages, contribution to the course total, released feedback, and category/course totals. Call once per course to compare several modules. Read-only; nothing is stored.";
+  "Read the signed-in student's own Moodle user grade report for one enrolled course (from moodle_courses): grade items with their categories, weights, grades, ranges, percentages, contribution to the course total, released feedback, and category/course totals. It also lists visible graded-type activities that have no row in the report (coverage.missingFromReport), because teachers often hide items from the gradebook; for quizzes, follow up with moodle_quiz_results. Call once per course to compare several modules. Read-only; nothing is stored.";
 
-function gradesUnsupportedOnTokenTransport() {
+export const MOODLE_QUIZ_RESULTS_DESCRIPTION =
+  "Read the signed-in student's own results from the quiz pages of one enrolled course: the quiz grade Moodle shows (e.g. \"Your final grade for this quiz is 13.50/15.00\"), grading method, each attempt's state, marks, grade and released feedback. Use it when moodle_course_grades lists quizzes as missing from the report. Pass quizIds (module IDs from moodle_course_outline or the grades coverage) to read specific quizzes; otherwise up to 10 visible quizzes are read. Never starts or reviews an attempt. \"not-released\" is not a zero. Read-only; nothing is stored.";
+
+function gradesUnsupportedOnTokenTransport(tool: string) {
   return {
     isError: true,
     content: [
       {
         type: "text" as const,
         text: [
-          "moodle_course_grades is not supported on the Moodle Web Services token transport.",
-          "Grades are read from Moodle's own user report through the dedicated browser session; unset UCL_MOODLE_TOKEN and use `npm run auth:moodle-browser` to enable it.",
+          `${tool} is not supported on the Moodle Web Services token transport.`,
+          "Grades are read from Moodle's own pages through the dedicated browser session; unset UCL_MOODLE_TOKEN and use `npm run auth:moodle-browser` to enable it.",
         ].join("\n"),
       },
     ],

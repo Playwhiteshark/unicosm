@@ -199,6 +199,7 @@ function clientWithCourses(ids: number[]) {
   }) as any;
   const loaded: number[] = [];
   client.courses = async () => ids.map((id) => ({ id }));
+  client.visibleActivities = async () => [];
   client.gradeReportSnapshot = async (courseId: number) => {
     loaded.push(courseId);
     return snapshot();
