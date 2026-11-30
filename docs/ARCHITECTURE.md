@@ -55,9 +55,12 @@ document_search
 moodle_status
 moodle_courses
 moodle_course_outline
+moodle_course_grades
 moodle_resources
 moodle_fetch_resource
 moodle_read_resource
+moodle_recordings
+moodle_recording_transcript
 
 reading_list_for_module
 reading_list_items
@@ -96,6 +99,8 @@ moodle_status / moodle_courses
 moodle_course_outline / moodle_resources
   -> core_courseformat_get_state
 ```
+
+Grades are not available through browser AJAX: Moodle registers `gradereport_user_get_grade_items`, `gradereport_user_get_grades_table` and `gradereport_overview_get_course_grades` for the official mobile service only, without `ajax` enabled. `moodle_course_grades` therefore reads the same rendered user report a student sees (see "Moodle grades" below).
 
 `core_courseformat_get_state` supplies ordered section/course-module state. UCL serializes some IDs as numeric strings, which the connector normalizes strictly.
 
@@ -230,7 +235,7 @@ moodle_fetch_resource  -> moodle_download_file
 moodle_read_resource   -> moodle_download_file -> officeparser
 ```
 
-The upstream package's broader assignment/grade/calendar/forum/etc. tools remain hidden. The current cache deliberately does not infer a persistent source identity from the optional token transport until its real upstream resource identity is verified.
+The upstream package's broader assignment/grade/calendar/forum/etc. tools remain hidden; `moodle_course_grades` is browser-session only and reports an unsupported-transport error here. The current cache deliberately does not infer a persistent source identity from the optional token transport until its real upstream resource identity is verified.
 
 The RSS token visible in UCL Moodle is never accepted as a Web Services token substitute.
 
@@ -260,6 +265,18 @@ The adapter uses public Talis module-to-list linking and selected-list export ag
 ### Panopto recordings
 
 `moodle_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Cloud Run throttles CPU between requests, so the retry is what carries a slow job forward. Stage timings are logged to stderr as `[panopto] ...`.
+
+### Moodle grades
+
+`moodle_course_grades(courseId)` first checks the ID against the enrolled-course list (the same call as `moodle_courses`) and refuses anything else, so it cannot be pointed at an arbitrary course, user or URL. It then makes one paced load of `/grade/report/user/index.php?id=<courseId>` in the dedicated session, waits out a Cloudflare check like other page reads, and treats a redirect to `/login/` or a page without a Moodle session as an authentication failure (the hosted runtime turns that into its usual sign-in link). A redirect away from the report, or a page without `table.user-grade`, returns `status: "unavailable"` with Moodle's own notice text rather than an empty report.
+
+`src/moodle/grades.ts` splits the work in two. A self-contained in-page extractor copies the report table into a plain snapshot: per row, each cell's `column-*` name, classes, `id`/`headers` attributes and visible text lines, plus the item name, type label, icon title and activity link. A pure parser then builds the result from that snapshot, so the interpretation is covered by fixtures without a browser. It relies on Moodle core's user-report markup (4.1–4.5). Each cell carries a `column-<name>` class, and the item-name cell carries `levelN` plus `category`, `item`, or `baggt`/`baggb` (totals). Row IDs have the form `row_<gradeItemId>_<userId>` / `cat_<categoryId>_<userId>`, and value cells have `headers="cat_<categoryId>_…"`.
+
+The result lists categories (with their names from the top level down, course root omitted) and items in report order. Each item has its kind (activity, manual, calculated, outcome, category total, course total), activity type from a same-site `/mod/<type>/view.php` link (rebuilt with only `id`), and these fields where the report shows them: weight (with Moodle's excluded/dropped/empty hint), grade, range, percentage, letter, rank, average, contribution to course total, and released feedback text. Grade state keeps Moodle's distinctions: `graded` (numeric, including a real 0), `graded-text` (scale/letter), `not-shown` (Moodle's "-", which may mean not yet graded or not released), `hidden-until-release` ("Submitted on …") and `error`. Nothing is inferred about formative versus summative items or about running averages. Category names, weights and totals are returned exactly as shown, with fixed interpretation notes. Feedback is text only (bounded to 4,000 characters per item; feedback file links are dropped), and at most 400 rows are read. Truncation or unrecognised rows set `status: "partial"` with warnings. Moodle user IDs are parsed only to be discarded. Grades are never written to the document cache or logs.
+
+Under tsx (local dev and tests) esbuild wraps inner named functions with an `__name` helper that does not exist in the page, so the client evaluates a no-op `__name` shim before the extractor. The tsc build needs no shim.
+
+On the token transport the tool returns a clear "not supported on this transport" error. The upstream `moodle-mcp` grade tools stay hidden.
 
 ### UCL Discovery
 

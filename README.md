@@ -35,9 +35,12 @@ document_search
 moodle_status
 moodle_courses
 moodle_course_outline
+moodle_course_grades
 moodle_resources
 moodle_fetch_resource
 moodle_read_resource
+moodle_recordings
+moodle_recording_transcript
 
 reading_list_for_module
 reading_list_items
@@ -51,7 +54,7 @@ ucl_discovery_record
 ucl_discovery_fetch_open_file
 ```
 
-There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. The local document cache is derived state only; clearing it cannot modify UCL/provider data.
+There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course; it never changes grades, never reads other students, and stores nothing. The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
 ## Install
 
@@ -111,6 +114,9 @@ moodle_status / moodle_courses
 
 moodle_course_outline / moodle_resources
   -> core_courseformat_get_state
+
+moodle_course_grades
+  -> /grade/report/user/index.php?id=<enrolled course> (rendered page; Moodle's grade web services are mobile-only)
 ```
 
 UCL serializes some course/module IDs as numeric strings; the connector normalizes those strictly before mapping ordered sections/modules.

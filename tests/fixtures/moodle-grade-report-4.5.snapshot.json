@@ -1,0 +1,1801 @@
+{
+  "path": "/grade/report/user/index.php",
+  "title": "DEMO0001: User report | Grades | Synthetic Moodle",
+  "tablePresent": true,
+  "headerColumns": [
+    "itemname",
+    "weight",
+    "grade",
+    "range",
+    "percentage",
+    "feedback",
+    "contributiontocoursetotal"
+  ],
+  "rows": [
+    {
+      "classes": [],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level1",
+            "d1",
+            "b2t",
+            "category",
+            "column-itemname"
+          ],
+          "id": "cat_1_4242",
+          "headers": null,
+          "lines": [
+            "DEMO0001 Robotics Foundations (synthetic)"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "spacer"
+      ],
+      "cells": [
+        {
+          "column": "",
+          "classes": [
+            "level1",
+            "d1",
+            "b1t",
+            "b2b",
+            "b1l"
+          ],
+          "id": null,
+          "headers": null,
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level2",
+            "d2",
+            "b2t",
+            "category",
+            "column-itemname"
+          ],
+          "id": "cat_2_4242",
+          "headers": null,
+          "lines": [
+            "Summative coursework"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2",
+        "spacer"
+      ],
+      "cells": [
+        {
+          "column": "",
+          "classes": [
+            "level2",
+            "d2",
+            "b1t",
+            "b2b",
+            "b1l"
+          ],
+          "id": null,
+          "headers": null,
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_101_4242",
+          "headers": null,
+          "lines": [
+            "AssignmentCoursework 1 — Control report (synthetic)"
+          ],
+          "itemName": "Coursework 1 — Control report (synthetic)",
+          "typeLabel": "Assignment",
+          "iconTitle": "Assignment",
+          "link": "https://moodle.ucl.ac.uk/mod/assign/view.php?id=5001&action=grading"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 weight4242",
+          "lines": [
+            "40.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "gradepass",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 grade4242",
+          "lines": [
+            "68.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 percentage4242",
+          "lines": [
+            "68.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 feedback4242",
+          "lines": [
+            "Clear derivation of the controller.",
+            "Justify the gains with a step response; see the marked script."
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_101_4242 contributiontocoursetotal4242",
+          "lines": [
+            "27.20 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_102_4242",
+          "headers": null,
+          "lines": [
+            "QuizLab quiz (synthetic)"
+          ],
+          "itemName": "Lab quiz (synthetic)",
+          "typeLabel": "Quiz",
+          "iconTitle": "Quiz",
+          "link": "https://moodle.ucl.ac.uk/mod/quiz/view.php?id=5002"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 weight4242",
+          "lines": [
+            "10.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "gradefail",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 grade4242",
+          "lines": [
+            "0.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 range4242",
+          "lines": [
+            "0.00–20.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 percentage4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_102_4242 contributiontocoursetotal4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_103_4242",
+          "headers": null,
+          "lines": [
+            "AssignmentFinal exam (synthetic)"
+          ],
+          "itemName": "Final exam (synthetic)",
+          "typeLabel": "Assignment",
+          "iconTitle": "Assignment",
+          "link": "https://moodle.ucl.ac.uk/mod/assign/view.php?id=5003"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 weight4242",
+          "lines": [
+            "50.00 %",
+            "( Empty )"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 grade4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 percentage4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_103_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_104_4242",
+          "headers": null,
+          "lines": [
+            "AssignmentCoursework 2 (synthetic)"
+          ],
+          "itemName": "Coursework 2 (synthetic)",
+          "typeLabel": "Assignment",
+          "iconTitle": "Assignment",
+          "link": "https://moodle.ucl.ac.uk/mod/assign/view.php?id=5004"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 weight4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "datesubmitted",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 grade4242",
+          "lines": [
+            "Submitted on Monday, 10 November 2026, 9:00 AM"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 percentage4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_104_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_105_4242",
+          "headers": null,
+          "lines": [
+            "Manual itemPeer review (synthetic)"
+          ],
+          "itemName": "Peer review (synthetic)",
+          "typeLabel": "Manual item",
+          "iconTitle": "Manual item",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 weight4242",
+          "lines": [
+            "0.00 %",
+            "( Excluded )"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 grade4242",
+          "lines": [
+            "Merit"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 range4242",
+          "lines": [
+            "Fail–Distinction"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 percentage4242",
+          "lines": [
+            "66.67 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 feedback4242",
+          "lines": [
+            "Good structure.",
+            "Cite more sources."
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_105_4242 contributiontocoursetotal4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_106_4242",
+          "headers": null,
+          "lines": [
+            "Calculated gradeModeration adjustment (synthetic)"
+          ],
+          "itemName": "Moderation adjustment (synthetic)",
+          "typeLabel": "Calculated grade",
+          "iconTitle": "Calculated grade",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 weight4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "gradingerror",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 grade4242",
+          "lines": [
+            "Error"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 range4242",
+          "lines": [
+            "0.00–10.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "gradingerror",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 percentage4242",
+          "lines": [
+            "Error"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_106_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_2"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-itemname"
+          ],
+          "id": "row_190_4242",
+          "headers": null,
+          "lines": [
+            "AggregationSummative coursework total"
+          ],
+          "itemName": "Summative coursework total",
+          "typeLabel": "Aggregation",
+          "iconTitle": "Weighted mean of grades",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 weight4242",
+          "lines": [
+            "100.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 grade4242",
+          "lines": [
+            "54.40"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 percentage4242",
+          "lines": [
+            "54.40 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_2_4242 row_190_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level2",
+            "d2",
+            "b2t",
+            "category",
+            "column-itemname"
+          ],
+          "id": "cat_3_4242",
+          "headers": null,
+          "lines": [
+            "Formative (IPAC)"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3",
+        "spacer"
+      ],
+      "cells": [
+        {
+          "column": "",
+          "classes": [
+            "level2",
+            "d2",
+            "b1t",
+            "b2b",
+            "b1l"
+          ],
+          "id": null,
+          "headers": null,
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_201_4242",
+          "headers": null,
+          "lines": [
+            "External toolWeek 1 IPAC quiz (synthetic)"
+          ],
+          "itemName": "Week 1 IPAC quiz (synthetic)",
+          "typeLabel": "External tool",
+          "iconTitle": "External tool",
+          "link": "https://moodle.ucl.ac.uk/mod/lti/view.php?id=6001"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 weight4242",
+          "lines": [
+            "50.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 grade4242",
+          "lines": [
+            "8.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 range4242",
+          "lines": [
+            "0.00–10.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 percentage4242",
+          "lines": [
+            "80.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_201_4242 contributiontocoursetotal4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "d3",
+            "b2t",
+            "category",
+            "column-itemname"
+          ],
+          "id": "cat_4_4242",
+          "headers": null,
+          "lines": [
+            "Week 2 practice"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3",
+        "cat_4",
+        "spacer"
+      ],
+      "cells": [
+        {
+          "column": "",
+          "classes": [
+            "level3",
+            "d3",
+            "b1t",
+            "b2b",
+            "b1l"
+          ],
+          "id": null,
+          "headers": null,
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3",
+        "cat_4"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-itemname"
+          ],
+          "id": "row_301_4242",
+          "headers": null,
+          "lines": [
+            "External toolWeek 2 IPAC quiz (synthetic)"
+          ],
+          "itemName": "Week 2 IPAC quiz (synthetic)",
+          "typeLabel": "External tool",
+          "iconTitle": "External tool",
+          "link": "https://evil.example.invalid/mod/lti/view.php?id=6002"
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 weight4242",
+          "lines": [
+            "-",
+            "( Excluded )"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 grade4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 range4242",
+          "lines": [
+            "0.00–10.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 percentage4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level4",
+            "item",
+            "b1b",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_301_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3",
+        "cat_4"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-itemname"
+          ],
+          "id": "row_390_4242",
+          "headers": null,
+          "lines": [
+            "AggregationWeek 2 practice total"
+          ],
+          "itemName": "Week 2 practice total",
+          "typeLabel": "Aggregation",
+          "iconTitle": "Natural",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 weight4242",
+          "lines": [
+            "50.00 %",
+            "( Empty )"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 grade4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 range4242",
+          "lines": [
+            "0.00–10.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 percentage4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level3",
+            "d3",
+            "baggb",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_4_4242 row_390_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1",
+        "cat_3"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-itemname"
+          ],
+          "id": "row_290_4242",
+          "headers": null,
+          "lines": [
+            "AggregationFormative (IPAC) total"
+          ],
+          "itemName": "Formative (IPAC) total",
+          "typeLabel": "Aggregation",
+          "iconTitle": "Mean of grades",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 weight4242",
+          "lines": [
+            "0.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 grade4242",
+          "lines": [
+            "80.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 percentage4242",
+          "lines": [
+            "80.00 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level2",
+            "d2",
+            "baggb",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_3_4242 row_290_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    },
+    {
+      "classes": [
+        "cat_1"
+      ],
+      "cells": [
+        {
+          "column": "itemname",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-itemname"
+          ],
+          "id": "row_999_4242",
+          "headers": null,
+          "lines": [
+            "AggregationCourse total"
+          ],
+          "itemName": "Course total",
+          "typeLabel": "Aggregation",
+          "iconTitle": "Weighted mean of grades",
+          "link": null
+        },
+        {
+          "column": "weight",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-weight"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 weight4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "grade",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-grade"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 grade4242",
+          "lines": [
+            "54.40"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "range",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-range"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 range4242",
+          "lines": [
+            "0.00–100.00"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "percentage",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-percentage"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 percentage4242",
+          "lines": [
+            "54.40 %"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "feedback",
+          "classes": [
+            "feedbacktext",
+            "column-feedback"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 feedback4242",
+          "lines": [],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        },
+        {
+          "column": "contributiontocoursetotal",
+          "classes": [
+            "level1",
+            "d1",
+            "baggb",
+            "column-contributiontocoursetotal"
+          ],
+          "id": null,
+          "headers": "cat_1_4242 row_999_4242 contributiontocoursetotal4242",
+          "lines": [
+            "-"
+          ],
+          "itemName": null,
+          "typeLabel": null,
+          "iconTitle": null,
+          "link": null
+        }
+      ]
+    }
+  ],
+  "totalRowCount": 20,
+  "notices": []
+}

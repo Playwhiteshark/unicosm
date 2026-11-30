@@ -34,6 +34,8 @@
     "diagnose:moodle-surface": "tsx src/auth/moodle-page-surface-diagnose.ts",
     "diagnose:moodle-state-shape": "tsx src/auth/moodle-state-shape-diagnose.ts",
     "diagnose:moodle-resource-navigation": "tsx src/auth/moodle-resource-navigation-diagnose.ts",
+    "diagnose:moodle-grades": "tsx src/auth/moodle-grades-diagnose.ts",
+    "verify:moodle-grades": "tsx src/auth/moodle-grades-verify.ts",
     "hosted:runtime": "tsx src/hosted/runtime-server.ts",
     "hosted:push-state": "tsx src/hosted/push-state.ts push",
     "hosted:signin-link": "tsx src/hosted/push-state.ts link",

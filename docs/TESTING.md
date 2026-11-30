@@ -33,6 +33,7 @@ Current synthetic/public tests cover:
 - stable-source overwrite/invalidation behavior;
 - BM25-style lexical retrieval and Moodle provenance preservation;
 - cache reset producing an empty searchable store.
+- Moodle user grade report parsing from a synthetic Moodle 4.5 report (`tests/fixtures/moodle-grade-report-4.5.html` and its extracted snapshot): numeric, zero, not-shown, hidden-until-release, scale and error grades; excluded/empty weight hints; nested formative categories with external-tool items; category and course totals; feedback bounding; off-site link rejection; partial/unavailable/empty statuses; enrolled-course refusal; and no Moodle user ID or feedback file URL in output. Set `UCL_TEST_BROWSER_CHANNEL=msedge` (or `chromium`) to also run the production in-page extractor on the fixture HTML in a real browser and compare it with the committed snapshot; regenerate the snapshot with `npx tsx tests/grade-report-browser.ts <fixture.html> <snapshot.json>`.
 - home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path;
 - Pi admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol.
 - Pi Shortcut HTTP request/response framing, route allowlisting, size bounds and the admin agent's exact SSH/HTTP loopback targets.
@@ -77,6 +78,14 @@ Public MCP status/course listing:
 ```powershell
 npm run verify:moodle-mcp
 ```
+
+Grades through the local stdio MCP server. This is opt-in and uses the real account. By default it prints only a redacted shape per course (status, columns, counts, row kinds, grade states) and checks that a non-enrolled course ID is refused. `--details` adds the full parsed report for private comparison with Moodle on this machine; never paste that output into issues, PRs, CI or shared chats.
+
+```powershell
+npm run verify:moodle-grades -- --courses COMP0202,COMP0203,COMP0204,COMP0205
+```
+
+If the real report does not parse, `npm run diagnose:moodle-grades -- <courseId>` prints the report's table structure with names reduced to lengths and values masked.
 
 Metadata-only scan for courses with selectable resource activities:
 

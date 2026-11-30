@@ -147,6 +147,11 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       if (eprintId !== DEMO_DISCOVERY_ID) return fail(call, `Synthetic demo Discovery record ${eprintId} was not found.`);
       return ok(call, { eprintId, title: "Learning Safe Manipulation from Vision (synthetic demo record)", creators: ["D. Demonstrator", "E. Example"], year: "2026", type: "article", abstract: "A synthetic reviewer fixture about vision-based manipulation with uncertainty estimates and conservative fallback behavior.", source: "synthetic reviewer fixture" });
     }
+    case "moodle_course_grades": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, demoCourseGrades(courseId));
+    }
     case "moodle_recordings": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
@@ -170,6 +175,31 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
     default:
       return fail(call, "Tool is not available in reviewer demo mode.");
   }
+}
+
+function demoCourseGrades(courseId: number) {
+  const summative = ["Summative assessment (synthetic)"];
+  const formative = ["Formative practice (synthetic)"];
+  return {
+    courseId,
+    status: "complete",
+    source: { provider: "moodle", report: "grade/report/user", url: "https://demo.invalid/grade/report/user/index.php?id=900001", retrievedAt: "2026-11-30T12:00:00.000Z", transport: "synthetic reviewer fixture" },
+    columns: ["weight", "grade", "range", "percentage", "feedback", "contributiontocoursetotal"],
+    courseTotal: { itemId: 9001, kind: "course-total", name: "Course total", typeLabel: null, aggregation: "Weighted mean of grades", categoryId: 1, categoryPath: [], depth: 1, weight: { display: "-", percent: null }, grade: { state: "graded", display: "68.00", value: 68, unit: "points" }, range: { display: "0.00–100.00", min: 0, max: 100 }, percentage: { display: "68.00 %", value: 68 }, feedback: null, contributionToCourseTotal: { display: "-", value: null } },
+    categories: [
+      { categoryId: 2, name: summative[0], depth: 2, parentCategoryId: 1, path: summative },
+      { categoryId: 3, name: formative[0], depth: 2, parentCategoryId: 1, path: formative },
+    ],
+    items: [
+      { itemId: 9101, kind: "activity", name: "Coursework 1 — PID tuning report (synthetic)", typeLabel: "Assignment", activityType: "assign", categoryId: 2, categoryPath: summative, depth: 3, weight: { display: "40.00 %", percent: 40 }, grade: { state: "graded", display: "68.00", value: 68, unit: "points" }, range: { display: "0.00–100.00", min: 0, max: 100 }, percentage: { display: "68.00 %", value: 68 }, feedback: "Clear derivation of the controller; justify the chosen gains with a step-response plot.", contributionToCourseTotal: { display: "27.20 %", value: 27.2 } },
+      { itemId: 9102, kind: "activity", name: "Final exam (synthetic)", typeLabel: "Assignment", activityType: "assign", categoryId: 2, categoryPath: summative, depth: 3, weight: { display: "60.00 %", percent: 60, aggregationStatus: "empty" }, grade: { state: "not-shown", display: "-", value: null }, range: { display: "0.00–100.00", min: 0, max: 100 }, percentage: { display: "-", value: null }, feedback: null, contributionToCourseTotal: { display: "-", value: null } },
+      { itemId: 9103, kind: "category-total", name: "Summative assessment (synthetic) total", typeLabel: "Category total", aggregation: "Weighted mean of grades", categoryId: 2, categoryPath: summative, depth: 2, weight: { display: "100.00 %", percent: 100 }, grade: { state: "graded", display: "68.00", value: 68, unit: "points" }, range: { display: "0.00–100.00", min: 0, max: 100 }, percentage: { display: "68.00 %", value: 68 }, feedback: null, contributionToCourseTotal: { display: "-", value: null } },
+      { itemId: 9201, kind: "activity", name: "Weekly quiz (synthetic)", typeLabel: "External tool", activityType: "lti", categoryId: 3, categoryPath: formative, depth: 3, weight: { display: "0.00 %", percent: 0 }, grade: { state: "graded", display: "8.00", value: 8, unit: "points" }, range: { display: "0.00–10.00", min: 0, max: 10 }, percentage: { display: "80.00 %", value: 80 }, feedback: null, contributionToCourseTotal: { display: "0.00 %", value: 0 } },
+    ],
+    counts: { gradeItems: 3, graded: 2, notShown: 1, hiddenUntilRelease: 0, errors: 0 },
+    warnings: [],
+    notes: ["Synthetic reviewer fixture; no UCL account is used.", "\"not-shown\" means Moodle displays \"-\": not graded yet or not released. It is not a zero."],
+  };
 }
 
 function ok(call: DeviceToolCall, value: unknown): DeviceToolResult {

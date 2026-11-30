@@ -105,6 +105,8 @@ async function verifyReviewerTools(
     assertArrayHasItems(courses.courses, "moodle_courses");
     await callJson(client, "moodle_course_outline", { courseId: DEMO_COURSE_ID });
     await callJson(client, "moodle_resources", { courseId: DEMO_COURSE_ID });
+    const grades = await callJson(client, "moodle_course_grades", { courseId: DEMO_COURSE_ID });
+    assertArrayHasItems(grades.items, "moodle_course_grades");
     const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
     if (typeof resource.content !== "string" || !resource.content.includes("PID")) {
       throw new Error("Reviewer Moodle resource fixture did not return expected synthetic content.");
@@ -129,6 +131,7 @@ async function verifyReviewerTools(
     await callJson(client, "ucl_discovery_record", { eprintId: DEMO_DISCOVERY_ID });
 
     await expectToolError(client, "moodle_course_outline", { courseId: 999999 });
+    await expectToolError(client, "moodle_course_grades", { courseId: 999999 });
     await expectToolError(client, "moodle_read_resource", { fileId: "demo:moodle:missing", format: "text" });
     await expectToolError(client, "library_record", { recordId: "demo-primo-missing" });
 

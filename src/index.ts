@@ -35,7 +35,7 @@ export function createServer(): McpServer {
     {
       instructions: [
         "UCL Study Connector is read-only with respect to authoritative UCL/provider data.",
-        "Use Moodle tools for the student's enrolled course content, Students' Union tools for the student's authenticated Union account state, ReadingLists tools for lecturer-curated lists, library_* for broad UCL Explore discovery, and ucl_discovery_* for a known UCL Discovery open-access record/file.",
+        "Use Moodle tools for the student's enrolled course content and moodle_course_grades for their own published grades and feedback (one call per course; \"not-shown\" is not a zero), Students' Union tools for the student's authenticated Union account state, ReadingLists tools for lecturer-curated lists, library_* for broad UCL Explore discovery, and ucl_discovery_* for a known UCL Discovery open-access record/file.",
         "For the student's own Union memberships, bookings, tickets, orders, elections or account state, prefer authenticated union_* data over public Union listings when both exist.",
         "Use document_search only for local extracted text from documents the user explicitly read earlier; it never crawls providers.",
         "Prefer metadata/search first and fetch a document only when its contents are actually needed.",

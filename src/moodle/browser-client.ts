@@ -14,6 +14,15 @@ import {
   type PanoptoSessionRow,
   type RecordingSummary,
 } from "./panopto.js";
+import {
+  buildCourseGradeReport,
+  extractGradeReportSnapshot,
+  GRADE_REPORT_MAX_ROWS,
+  gradeReportUrl,
+  PAGE_FUNCTION_NAME_SHIM,
+  type CourseGradeReport,
+  type GradeReportPageSnapshot,
+} from "./grades.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 import { browserProxyOptions } from "../browser/proxy.js";
 
@@ -470,6 +479,70 @@ export class BrowserMoodleClient {
         note: "Automatic Panopto captions; speaker labels and wording may be inaccurate.",
       };
     });
+  }
+
+  /**
+   * Read the signed-in student's own Moodle user grade report for one enrolled
+   * course. Read-only: one paced page load, nothing cached or persisted.
+   */
+  async courseGrades(courseId: number): Promise<CourseGradeReport> {
+    return this.lifecycle.run(async () => {
+      if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
+      const enrolled = await this.courses();
+      if (!enrolled.some((course) => course.id === courseId)) {
+        throw new Error(
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+        );
+      }
+      const snapshot = await this.gradeReportSnapshot(courseId);
+      return buildCourseGradeReport(snapshot, {
+        courseId,
+        siteUrl: this.config.siteUrl,
+        retrievedAt: new Date().toISOString(),
+      });
+    });
+  }
+
+  private async gradeReportSnapshot(courseId: number): Promise<GradeReportPageSnapshot> {
+    const { page } = await this.ensureAuthenticated();
+    const reportUrl = gradeReportUrl(this.config.siteUrl, courseId);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await this.pacedGoto(page, reportUrl, {
+        waitUntil: attempt === 0 ? "domcontentloaded" : "load",
+        timeout: 60_000,
+      });
+      await waitForBrowserCheck(page);
+      if (!isBrowserCheckTitle(await page.title().catch(() => ""))) break;
+    }
+    if (isBrowserCheckTitle(await page.title().catch(() => ""))) {
+      throw new Error(
+        "UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.",
+      );
+    }
+
+    const current = new URL(page.url());
+    const expected = new URL(this.config.siteUrl);
+    if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
+      this.lastVerifiedAt = 0;
+      throw new Error(
+        "UCL Moodle browser session is not authenticated. Run `npm run auth:moodle-browser` locally, complete UCL SSO, then retry.",
+      );
+    }
+    if (!(await this.pageHasMoodleSession(page))) {
+      this.lastVerifiedAt = 0;
+      throw new Error(
+        "UCL Moodle browser session is not usable or has expired. Run `npm run auth:moodle-browser` locally to refresh it, then retry.",
+      );
+    }
+
+    await page.evaluate(PAGE_FUNCTION_NAME_SHIM);
+    const snapshot = await page.evaluate(extractGradeReportSnapshot, GRADE_REPORT_MAX_ROWS);
+    if (current.pathname !== "/grade/report/user/index.php") {
+      // Moodle redirected away from the report (for example when the gradebook
+      // is hidden from students). Report that instead of parsing another page.
+      return { ...snapshot, tablePresent: false, headerColumns: [], rows: [], totalRowCount: 0 };
+    }
+    return snapshot;
   }
 
   async fetchResource(fileId: string) {
