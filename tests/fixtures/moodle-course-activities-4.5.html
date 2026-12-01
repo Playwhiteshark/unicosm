@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!-- Synthetic Moodle 4.5-style course section markup (no real course data). -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Section: Week 9 | DEMO1001 | UCL Moodle</title></head>
+<body id="page-course-view-topics" class="path-course path-course-view">
+<div id="region-main">
+<ul class="topics">
+<li id="section-9" class="section course-section main" data-for="section" data-id="91009" data-number="9">
+  <h3 class="sectionname" data-for="section_title">Week 9</h3>
+  <ul class="section" data-for="cmlist">
+
+    <!-- Automatic completion, all conditions done, with opens/closes dates (assign). -->
+    <li class="activity activity-wrapper assign modtype_assign" id="module-900201" data-for="cmitem" data-id="900201">
+      <div class="activity-item focus-control" data-activityname="Coursework 2 (synthetic)" data-region="activity-card">
+        <div class="activity-basis d-flex align-items-center">
+          <div class="activity-instance d-flex flex-column">
+            <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/assign/view.php?id=900201" class="aalink stretched-link"><span class="instancename">Coursework 2 (synthetic) <span class="accesshide"> Assignment</span></span></a></div>
+          </div>
+          <div class="activity-completion d-flex justify-content-end">
+            <div data-region="completion-info">
+              <div class="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="icon fa fa-check"></i> Done</button>
+                <div class="dropdown-menu completion-dialog">
+                  <div class="automatic-completion-conditions" data-region="completionrequirements" role="list">
+                    <div role="listitem" class="d-flex"><span class="sr-only">The following is complete:</span> Done: View</div>
+                    <div role="listitem" class="d-flex"><span class="sr-only">The following is complete:</span> Done: Make a submission</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="activity-information" data-region="activity-information">
+          <div data-region="activity-dates" class="activity-dates">
+            <div><strong>Opened:</strong> Monday, 17 November 2026, 9:00 AM</div>
+            <div><strong>Due:</strong> Friday, 28 November 2026, 4:00 PM</div>
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- Automatic completion with a condition still to do (lti survey). -->
+    <li class="activity activity-wrapper lti modtype_lti" id="module-900202" data-for="cmitem" data-id="900202">
+      <div class="activity-item focus-control" data-activityname="Peer assessment survey 2 (synthetic)">
+        <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/lti/view.php?id=900202"><span class="instancename">Peer assessment survey 2 (synthetic)<span class="accesshide"> External tool</span></span></a></div>
+        <div data-region="completion-info">
+          <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">To do</button>
+            <div class="dropdown-menu completion-dialog">
+              <div class="automatic-completion-conditions" data-region="completionrequirements" role="list">
+                <div role="listitem"><span class="sr-only">The following is not complete:</span> To do: View</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- Manual completion, not yet marked done. -->
+    <li class="activity activity-wrapper resource modtype_resource" id="module-900203" data-for="cmitem" data-id="900203">
+      <div class="activity-item focus-control" data-activityname="Lecture 9 slides (synthetic)">
+        <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/resource/view.php?id=900203"><span class="instancename">Lecture 9 slides (synthetic)</span></a></div>
+        <div data-region="completion-info">
+          <button class="btn btn-outline-secondary btn-sm text-nowrap" data-action="toggle-manual-completion" data-toggletype="manual:mark-done" data-cmid="900203" data-activityname="Lecture 9 slides (synthetic)">Mark as done</button>
+        </div>
+      </div>
+    </li>
+
+    <!-- Manual completion, already marked done. -->
+    <li class="activity activity-wrapper page modtype_page" id="module-900204" data-for="cmitem" data-id="900204">
+      <div class="activity-item focus-control" data-activityname="Reading guide (synthetic)">
+        <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/page/view.php?id=900204"><span class="instancename">Reading guide (synthetic)</span></a></div>
+        <div data-region="completion-info">
+          <button class="btn btn-success btn-sm text-nowrap" data-action="toggle-manual-completion" data-toggletype="manual:undo" data-cmid="900204"><i class="icon fa fa-check"></i> Done</button>
+        </div>
+      </div>
+    </li>
+
+    <!-- No completion tracking, but a quiz close date. -->
+    <li class="activity activity-wrapper quiz modtype_quiz" id="module-900205" data-for="cmitem" data-id="900205">
+      <div class="activity-item focus-control" data-activityname="Practice quiz (synthetic)">
+        <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/quiz/view.php?id=900205"><span class="instancename">Practice quiz (synthetic)</span></a></div>
+        <div data-region="activity-dates" class="activity-dates">
+          <div><strong>Opens:</strong> Monday, 1 December 2026, 9:00 AM</div>
+          <div><strong>Closes:</strong> Monday, 8 December 2026, 9:00 AM</div>
+        </div>
+      </div>
+    </li>
+
+    <!-- Failed automatic condition (passing grade not reached). -->
+    <li class="activity activity-wrapper quiz modtype_quiz" id="module-900206" data-for="cmitem" data-id="900206">
+      <div class="activity-item focus-control" data-activityname="Safety quiz (synthetic)">
+        <div class="activityname"><a href="https://moodle.ucl.ac.uk/mod/quiz/view.php?id=900206"><span class="instancename">Safety quiz (synthetic)</span></a></div>
+        <div data-region="completion-info">
+          <div class="automatic-completion-conditions" data-region="completionrequirements" role="list">
+            <span class="badge rounded-pill bg-success" role="listitem">Done: Receive a grade</span>
+            <span class="badge rounded-pill bg-danger" role="listitem">Failed: Receive a passing grade</span>
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <!-- Label: never carries completion. -->
+    <li class="activity activity-wrapper label modtype_label" id="module-900207" data-for="cmitem" data-id="900207">
+      <div class="activity-item focus-control">
+        <div class="activity-altcontent"><div class="no-overflow"><p>Week 9 covers the IPAC peer assessment; see the survey above.</p></div></div>
+      </div>
+    </li>
+  </ul>
+</li>
+</ul>
+</div>
+</body>
+</html>

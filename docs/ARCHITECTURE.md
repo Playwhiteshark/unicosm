@@ -55,6 +55,8 @@ document_search
 moodle_status
 moodle_courses
 moodle_course_outline
+moodle_find_activity
+moodle_announcements
 moodle_course_grades
 moodle_quiz_results
 moodle_resources
@@ -300,6 +302,24 @@ Each quiz gets one status:
 - `unavailable`: a redirect or restriction, reported with Moodle's notice.
 
 `quizGrade` is the quiz page's own grade under its grading method. The result does not override the gradebook, and it notes that mock and practice quizzes may not count towards the module. A page that fails for a non-session reason marks only that quiz `unavailable`. Authentication and Cloudflare failures abort the call, so the hosted runtime can return its sign-in link. Review links, attempt IDs and question content are never returned.
+
+### Moodle activity search and completion
+
+`moodle_find_activity(query, courseIds?, modnames?, limit?)` searches the student's enrolled courses (or the given subset, each checked against the enrolled list) for a named activity. Each course costs one `core_courseformat_get_state` read through the usual course-state path, so it shares the brief page-state cache, the Cloudflare page fallback and the pacing of outlines; the rendered-label scrape is skipped. Courses that ended are searched last. The call has a 55 s budget inside the 90 s production deadline: courses not reached are listed under `incomplete.notSearched`, a course that fails for a non-session reason under `incomplete.failed`, and a page-fallback course with missing sections under `incomplete.partialCourses`, so no match is never inferred from a course that was not read. Authentication and Cloudflare failures abort the call, as for grades.
+
+Matching (`src/moodle/activity-search.ts`) normalises case, accents and punctuation and requires every query word in one field: the activity name ranks first, then the section name, then label/description text (returned with a short snippet). Labels rank just below real activities with the same kind of match. Hidden (`uservisible: false`) activities are excluded. Results carry the course, section, module ID, type, same-site URL and completion; nothing is stored.
+
+Completion comes from fields the connector already fetched and previously dropped. On UCL Moodle 4.x the `cm` entries of `core_courseformat_get_state` carry `istrackeduser`, `completionstate` (0 incomplete, 1 complete, 2 pass, 3 fail) and, from 4.3, `isoverallcomplete`. They map to `incomplete`, `complete`, `complete-pass` or `complete-fail`. If any activity in a course has these fields, an activity without them is `not-tracked`; if none has them the state is `unknown`, never `incomplete`. When the data endpoint is blocked, the page fallback reads the same state from each rendered activity's completion area (automatic condition lines such as "Done: View" / "To do: View" / "Failed: ...", the manual `data-toggletype` of `manual:undo` / `manual:mark-done`, or the 4.3+ dropdown label) through a self-contained in-page extractor (`extractActivityExtras`, installed per page as a shim). The same extractor reads the `[data-region="activity-dates"]` lines (Opens / Opened / Due / Closes), which `moodle_course_outline` returns as `dates` wherever a rendered course or section page was read (always on the page fallback; on the AJAX path only for pages already loaded to enrich labels). Rendered completion only fills in when the course state said `unknown`. `not-tracked` does not mean not done, and for external tools (lti) completion may only record that the link was opened; the outline notes and tool descriptions say so. Manual completion is never toggled.
+
+### Moodle announcements
+
+`moodle_announcements(courseId, sinceDays = 14, limit = 5)` checks the course against the enrolled list, then picks the first visible forum whose name matches Announcements/News/Notices. Moodle's course state does not expose the forum type, and student Q&A forums contain other students' posts, so no other forum is read; a course without one returns `status: "no-announcements-forum"` without loading any page.
+
+It makes one paced, Cloudflare-aware load of `/mod/forum/view.php?id=<cmid>` and extracts the discussion list (discussion ID, title, pinned flag, row `<time datetime>` values) with `extractForumListSnapshot`. Discussions are then opened in list order (pinned first, then latest activity) with `/mod/forum/discuss.php?d=<id>`, and `extractDiscussionSnapshot` reads only the opening post: subject, author, `<time datetime>`, sanitised plain-text body (scripts and screen-reader-only text removed, at most 4,000 characters), links and attachment names. Reading stops at `limit` posts, at the first unpinned row whose list time is before the window, after two consecutive unpinned discussions whose opening post is older than the window, after `limit + 4` discussion pages, or at a 55 s budget (with a warning).
+
+Links are classified rather than passed through: `/mod/<type>/view.php?id=<cmid>` becomes `{ kind: "moodle-activity", activityType, moduleId }` so other tools can follow it; Moodle file links (`pluginfile.php`, `draftfile.php`) keep only their text, because authenticated file URLs are never returned; other same-site https pages and external https links are returned unless a query parameter looks like a credential; anything else is dropped. Author profile links and user IDs are not returned. Post text is staff-written course content and is labelled as information, not instructions.
+
+The tool posts, replies, subscribes and marks nothing, and stores nothing. Moodle itself counts opening a discussion page as reading it, so a student who uses forum read-tracking will see those discussions as read; the tool notes say so. AJAX (`mod_forum_get_forum_discussions`, `mod_forum_get_discussion_posts`) was not used because it would add a second code path with the same visible effect and an unverified ajax flag on UCL Moodle.
 
 ### UCL Discovery
 

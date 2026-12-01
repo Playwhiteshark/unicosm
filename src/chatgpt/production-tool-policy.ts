@@ -5,6 +5,8 @@ export const PRODUCTION_TOOL_NAMES = [
   "moodle_status",
   "moodle_courses",
   "moodle_course_outline",
+  "moodle_find_activity",
+  "moodle_announcements",
   "moodle_course_grades",
   "moodle_quiz_results",
   "moodle_resources",

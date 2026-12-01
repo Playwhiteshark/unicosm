@@ -12,7 +12,7 @@ export const FIXTURE_QUIZ_URL = (moduleId: number) => `https://moodle.ucl.ac.uk/
  * Serve a fixture HTML file at a real Moodle URL (intercepted; no network) and
  * run a production in-page extractor on it in a real browser.
  */
-async function extractFromFixture<T, A>(
+export async function extractFromFixture<T, A>(
   htmlPath: string,
   channel: string,
   url: string,

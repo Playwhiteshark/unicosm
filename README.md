@@ -35,6 +35,8 @@ document_search
 moodle_status
 moodle_courses
 moodle_course_outline
+moodle_find_activity
+moodle_announcements
 moodle_course_grades
 moodle_quiz_results
 moodle_resources
@@ -55,7 +57,7 @@ ucl_discovery_record
 ucl_discovery_fetch_open_file
 ```
 
-There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. The local document cache is derived state only; clearing it cannot modify UCL/provider data.
+There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `moodle_find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`moodle_course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `moodle_announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
 ## Install
 
@@ -113,8 +115,11 @@ Proven structure calls:
 moodle_status / moodle_courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
-moodle_course_outline / moodle_resources
-  -> core_courseformat_get_state
+moodle_course_outline / moodle_resources / moodle_find_activity
+  -> core_courseformat_get_state (including the student's completion fields)
+
+moodle_announcements
+  -> /mod/forum/view.php?id=<announcements forum> then /mod/forum/discuss.php?d=<discussion> (rendered pages)
 
 moodle_course_grades
   -> /grade/report/user/index.php?id=<enrolled course> (rendered page; Moodle's grade web services are mobile-only)

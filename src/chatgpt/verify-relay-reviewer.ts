@@ -109,6 +109,10 @@ async function verifyReviewerTools(
     assertArrayHasItems(grades.items, "moodle_course_grades");
     const quizResults = await callJson(client, "moodle_quiz_results", { courseId: DEMO_COURSE_ID });
     assertArrayHasItems(quizResults.quizzes, "moodle_quiz_results");
+    const found = await callJson(client, "moodle_find_activity", { query: "peer assessment" });
+    assertArrayHasItems(found.results, "moodle_find_activity");
+    const announcements = await callJson(client, "moodle_announcements", { courseId: DEMO_COURSE_ID });
+    assertArrayHasItems(announcements.announcements, "moodle_announcements");
     const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
     if (typeof resource.content !== "string" || !resource.content.includes("PID")) {
       throw new Error("Reviewer Moodle resource fixture did not return expected synthetic content.");
