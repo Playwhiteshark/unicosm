@@ -147,6 +147,41 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       if (eprintId !== DEMO_DISCOVERY_ID) return fail(call, `Synthetic demo Discovery record ${eprintId} was not found.`);
       return ok(call, { eprintId, title: "Learning Safe Manipulation from Vision (synthetic demo record)", creators: ["D. Demonstrator", "E. Example"], year: "2026", type: "article", abstract: "A synthetic reviewer fixture about vision-based manipulation with uncertainty estimates and conservative fallback behavior.", source: "synthetic reviewer fixture" });
     }
+    case "moodle_find_activity": {
+      const query = text(args, "query").toLowerCase();
+      const activities = [
+        { courseId: DEMO_COURSE_ID, courseShortname: "DEMO1001", sectionNumber: 1, sectionName: "Week 1 — Feedback control", moduleId: 900102, name: "Peer assessment survey (synthetic)", type: "lti", url: "https://demo.invalid/mod/lti/view.php?id=900102", matchedIn: "name", completion: { state: "incomplete", conditions: ["To do: View"] } },
+        { courseId: DEMO_COURSE_ID, courseShortname: "DEMO1001", sectionNumber: 1, sectionName: "Week 1 — Feedback control", moduleId: 900101, name: "Practical test 1 (synthetic)", type: "quiz", url: "https://demo.invalid/mod/quiz/view.php?id=900101", matchedIn: "name", completion: { state: "complete" } },
+      ];
+      const results = activities.filter((activity) => query.split(/\s+/).every((word) => activity.name.toLowerCase().includes(word)));
+      return ok(call, { query, searchedCourses: 1, totalCourses: 1, resultCount: results.length, results, notes: ["Synthetic reviewer fixture; no UCL account is used."] });
+    }
+    case "moodle_announcements": {
+      const courseId = number(args, "courseId");
+      if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
+      return ok(call, {
+        courseId,
+        forum: { moduleId: 900100, name: "Announcements", url: "https://demo.invalid/mod/forum/view.php?id=900100" },
+        status: "ok",
+        sinceDays: 14,
+        announcements: [
+          {
+            discussionId: 900001,
+            title: "Peer assessment survey open (synthetic)",
+            author: "Demo Lecturer",
+            postedAt: "2026-11-24T09:00:00.000Z",
+            pinned: false,
+            url: "https://demo.invalid/mod/forum/discuss.php?d=900001",
+            body: "The synthetic peer assessment survey is open until Friday 23:45. Complete it from the Week 1 section.",
+            links: [{ text: "Peer assessment survey", kind: "moodle-activity", activityType: "lti", moduleId: 900102, url: "https://demo.invalid/mod/lti/view.php?id=900102" }],
+            attachments: [],
+            replyCount: 0,
+          },
+        ],
+        warnings: [],
+        notes: ["Synthetic reviewer fixture; no UCL account is used."],
+      });
+    }
     case "moodle_course_grades": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);

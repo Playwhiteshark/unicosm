@@ -34,6 +34,29 @@ import {
   type QuizPageSnapshot,
   type QuizResult,
 } from "./quiz.js";
+import {
+  ACTIVITY_EXTRAS_SHIM,
+  completionFromRendered,
+  completionFromState,
+  rawStateCompletion,
+  searchActivities,
+  type ActivityCompletion,
+  type RenderedActivityExtras,
+  type SearchableActivity,
+} from "./activity-search.js";
+import {
+  ANNOUNCEMENT_BODY_MAX_CHARS,
+  ANNOUNCEMENT_FORUM_NAME,
+  ANNOUNCEMENT_NOTES,
+  buildAnnouncement,
+  extractDiscussionSnapshot,
+  extractForumListSnapshot,
+  FORUM_LIST_MAX_DISCUSSIONS,
+  listRowTime,
+  type Announcement,
+  type DiscussionSnapshot,
+  type ForumListSnapshot,
+} from "./announcements.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 import { browserProxyOptions } from "../browser/proxy.js";
 
@@ -93,6 +116,8 @@ interface CourseModule {
   url?: string | undefined;
   visible?: number | boolean | undefined;
   description?: string | undefined;
+  completion?: ActivityCompletion | undefined;
+  dates?: string[] | undefined;
 }
 
 interface CourseSection {
@@ -127,6 +152,9 @@ interface CourseStateModule {
   url?: string | undefined;
   description?: string | undefined;
   embeddedLinks?: EmbeddedModuleLink[] | undefined;
+  completion?: ActivityCompletion | undefined;
+  /** Moodle's rendered activity dates ("Opens: …", "Due: …"), when a page was read. */
+  dates?: string[] | undefined;
 }
 
 interface EmbeddedModuleLink {
@@ -141,6 +169,7 @@ interface RenderedModuleDetail {
   name: string;
   description: string;
   links: Array<{ name: string; href: string }>;
+  extras?: RenderedActivityExtras | undefined;
 }
 
 interface CourseState {
@@ -165,6 +194,12 @@ export type BrowserResourceResponseKind = "file" | "moodle-html" | "reject";
 const FILE_ID_TTL_MS = 60 * 60 * 1000;
 /** Quiz view pages read per moodle_quiz_results call (each is one paced page load). */
 const MAX_QUIZZES_PER_CALL = 10;
+/** Wall-clock budget for one moodle_find_activity call, inside the 90 s production deadline. */
+const FIND_ACTIVITY_BUDGET_MS = 55_000;
+/** Wall-clock budget for one moodle_announcements call. */
+const ANNOUNCEMENTS_BUDGET_MS = 55_000;
+/** Errors that affect every page in the session; surface them instead of skipping a course. */
+const SESSION_FAILURE = /not authenticated|not usable|has expired|cloudflare|browser check/i;
 const MAX_RAW_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 const TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
 
@@ -282,9 +317,12 @@ export class BrowserMoodleClient {
             visible: booleanish(module.visible),
             url: safeSameSiteUrl(module.url, this.config.siteUrl),
             description: module.description ?? "",
+            ...(module.modname !== "label" && module.completion ? { completion: outlineCompletion(module.completion) } : {}),
+            ...(module.dates && module.dates.length > 0 ? { dates: module.dates } : {}),
           })),
         })),
         ...(state.incomplete ? { incomplete: state.incomplete } : {}),
+        notes: [COMPLETION_NOTE],
       };
     });
   }
@@ -602,6 +640,225 @@ export class BrowserMoodleClient {
     });
   }
 
+  /**
+   * Search activity names, section names and label text across the student's
+   * enrolled courses (or the given subset) in one call. Each course costs one
+   * course-state read, reusing the same cache and pacing as outlines. Courses
+   * not reached within the time budget, or that fail, are reported rather than
+   * silently treated as having no matches.
+   */
+  async findActivity(input: { query: string; courseIds?: number[] | undefined; modnames?: string[] | undefined; limit: number }) {
+    return this.lifecycle.run(async () => {
+      const query = input.query.trim();
+      if (!query) throw new Error("query must not be empty.");
+      const enrolled = (await this.courses()).filter((course): course is typeof course & { id: number } => typeof course.id === "number");
+      let targets = enrolled;
+      if (input.courseIds && input.courseIds.length > 0) {
+        const known = new Set(enrolled.map((course) => course.id));
+        const unknown = input.courseIds.filter((id) => !known.has(id));
+        if (unknown.length > 0) {
+          throw new Error(
+            `Not enrolled Moodle courses: ${unknown.join(", ")}. Call moodle_courses for valid course IDs, or omit courseIds to search all of them.`,
+          );
+        }
+        const wanted = new Set(input.courseIds);
+        targets = enrolled.filter((course) => wanted.has(course.id));
+      }
+      // Search current courses first so a time budget never skips them.
+      const nowSeconds = Date.now() / 1000;
+      const ended = (course: object) => {
+        const endDate = (course as { endDate?: unknown }).endDate;
+        return typeof endDate === "number" && endDate > 0 && endDate < nowSeconds;
+      };
+      targets = [...targets].sort((a, b) => Number(ended(a)) - Number(ended(b)));
+
+      const started = Date.now();
+      const activities: SearchableActivity[] = [];
+      const skipped: Array<{ courseId: number; shortname: string }> = [];
+      const failed: Array<{ courseId: number; shortname: string; reason: string }> = [];
+      const partial: Array<{ courseId: number; shortname: string; missingSections: number[] }> = [];
+      let searched = 0;
+      for (const course of targets) {
+        const shortname = course.shortname ?? String(course.id);
+        if (Date.now() - started > FIND_ACTIVITY_BUDGET_MS) {
+          skipped.push({ courseId: course.id, shortname });
+          continue;
+        }
+        let state: CourseState;
+        try {
+          state = await this.courseState(course.id, { renderedLabels: false });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (SESSION_FAILURE.test(message)) throw error;
+          failed.push({ courseId: course.id, shortname, reason: message.slice(0, 200) });
+          continue;
+        }
+        searched += 1;
+        if (state.incomplete) partial.push({ courseId: course.id, shortname, missingSections: state.incomplete.missingSections });
+        const sectionsById = new Map<number, CourseStateSection>();
+        const sectionsByNumber = new Map<number, CourseStateSection>();
+        for (const section of state.section) {
+          if (section.id !== undefined) sectionsById.set(section.id, section);
+          const number = section.section ?? section.number;
+          if (number !== undefined) sectionsByNumber.set(number, section);
+        }
+        for (const module of state.cm) {
+          if (typeof module.id !== "number" || module.uservisible === false || module.visible === false) continue;
+          const section = (module.sectionid !== undefined ? sectionsById.get(module.sectionid) : undefined)
+            ?? (module.sectionnumber !== undefined ? sectionsByNumber.get(module.sectionnumber) : undefined);
+          const type = module.module ?? module.modname ?? "unknown";
+          activities.push({
+            courseId: course.id,
+            courseShortname: shortname,
+            courseName: course.fullname ?? shortname,
+            sectionNumber: module.sectionnumber ?? section?.section ?? section?.number,
+            sectionName: section?.title ?? section?.rawtitle ?? "",
+            moduleId: module.id,
+            name: module.name ?? "",
+            type,
+            url: safeSameSiteUrl(module.url, this.config.siteUrl),
+            text: type === "label" ? `${module.name ?? ""} ${module.description ?? ""}` : module.description ?? "",
+            completion: module.completion ?? UNKNOWN_COMPLETION,
+          });
+        }
+      }
+
+      const results = searchActivities(activities, query, { modnames: input.modnames, limit: input.limit })
+        .map(({ score: _score, completion, ...match }) => ({
+          ...match,
+          ...(match.type !== "label" ? { completion: outlineCompletion(completion) } : {}),
+        }));
+      const incomplete = skipped.length > 0 || failed.length > 0 || partial.length > 0;
+      return {
+        query,
+        searchedCourses: searched,
+        totalCourses: targets.length,
+        resultCount: results.length,
+        results,
+        ...(incomplete
+          ? {
+              incomplete: {
+                ...(skipped.length > 0 ? { notSearched: skipped, reason: "Time budget reached; pass courseIds to search these." } : {}),
+                ...(failed.length > 0 ? { failed } : {}),
+                ...(partial.length > 0 ? { partialCourses: partial } : {}),
+              },
+            }
+          : {}),
+        notes: [
+          "Matches activity names first, then section names, then label text. No matches in a searched course means none of its visible activities, sections or labels contain every query word.",
+          COMPLETION_NOTE,
+        ],
+      };
+    });
+  }
+
+  /**
+   * Read recent posts from one enrolled course's Announcements forum: the
+   * discussion list page, then the opening post of each recent discussion, all
+   * paced like other page reads. Only forums named as announcements/news are
+   * read. Nothing is posted, subscribed, marked or stored.
+   */
+  async announcements(courseId: number, options: { sinceDays: number; limit: number }) {
+    return this.lifecycle.run(async () => {
+      if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
+      const enrolled = await this.courses();
+      if (!enrolled.some((course) => course.id === courseId)) {
+        throw new Error(
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+        );
+      }
+      const forums = (await this.visibleActivities(courseId)).filter((activity) => activity.type === "forum");
+      const forum = forums.find((candidate) => ANNOUNCEMENT_FORUM_NAME.test(candidate.name));
+      const retrievedAt = new Date().toISOString();
+      if (!forum) {
+        return {
+          courseId,
+          status: "no-announcements-forum" as const,
+          announcements: [] as Announcement[],
+          note: forums.length > 0
+            ? "This course has forums, but none is named as an Announcements/News forum, so none was read."
+            : "This course has no visible forum.",
+        };
+      }
+
+      const site = new URL(this.config.siteUrl).origin;
+      const forumUrl = `${site}/mod/forum/view.php?id=${forum.moduleId}`;
+      const listPage = await this.openSessionPage(forumUrl);
+      await listPage.evaluate(PAGE_FUNCTION_NAME_SHIM);
+      const list: ForumListSnapshot = await listPage.evaluate(extractForumListSnapshot, FORUM_LIST_MAX_DISCUSSIONS);
+      const forumInfo = { moduleId: forum.moduleId, name: forum.name, url: forumUrl };
+      if (new URL(listPage.url()).pathname !== "/mod/forum/view.php") {
+        return {
+          courseId,
+          forum: forumInfo,
+          status: "unavailable" as const,
+          announcements: [] as Announcement[],
+          note: list.notices[0] ?? "Moodle did not show the forum's discussion list.",
+        };
+      }
+
+      const cutoff = Date.now() - options.sinceDays * 86_400_000;
+      const started = Date.now();
+      const announcements: Announcement[] = [];
+      const warnings: string[] = [];
+      let opened = 0;
+      let olderInARow = 0;
+      let undated = 0;
+      for (const discussion of list.discussions) {
+        if (announcements.length >= options.limit) break;
+        if (opened >= options.limit + 4 || Date.now() - started > ANNOUNCEMENTS_BUDGET_MS) {
+          warnings.push(`Stopped after reading ${opened} discussion pages; ask for fewer days or a smaller limit to see the rest.`);
+          break;
+        }
+        // The list is ordered by latest activity, after any pinned discussions.
+        const rowTime = listRowTime(discussion.times);
+        if (!discussion.pinned && rowTime !== undefined && rowTime < cutoff) break;
+
+        opened += 1;
+        const discussionUrl = `${site}/mod/forum/discuss.php?d=${discussion.discussionId}`;
+        let snapshot: DiscussionSnapshot;
+        try {
+          const page = await this.openSessionPage(discussionUrl);
+          await page.evaluate(PAGE_FUNCTION_NAME_SHIM);
+          snapshot = await page.evaluate(extractDiscussionSnapshot, ANNOUNCEMENT_BODY_MAX_CHARS);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (SESSION_FAILURE.test(message)) throw error;
+          warnings.push(`Discussion ${discussion.discussionId} could not be read: ${message.slice(0, 150)}`);
+          continue;
+        }
+        const announcement = buildAnnouncement(discussion, snapshot, this.config.siteUrl);
+        if (!announcement) {
+          warnings.push(`Discussion ${discussion.discussionId} showed no readable post.`);
+          continue;
+        }
+        const postedMs = announcement.postedAt ? Date.parse(announcement.postedAt) : undefined;
+        if (postedMs === undefined) {
+          undated += 1;
+        } else if (postedMs < cutoff) {
+          if (!discussion.pinned && ++olderInARow >= 2) break;
+          continue;
+        }
+        olderInARow = 0;
+        announcements.push(announcement);
+      }
+      if (undated > 0) warnings.push(`${undated} post(s) had no machine-readable date and were included without date filtering.`);
+      announcements.sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""));
+
+      return {
+        courseId,
+        forum: forumInfo,
+        status: "ok" as const,
+        sinceDays: options.sinceDays,
+        source: { provider: "moodle" as const, pages: ["mod/forum/view.php", "mod/forum/discuss.php"], retrievedAt, transport: "browser-session" as const },
+        discussionsListed: list.discussions.length,
+        announcements,
+        warnings,
+        notes: [...ANNOUNCEMENT_NOTES],
+      };
+    });
+  }
+
   /** Visible activities of an enrolled course, from the course-format state (no label scrape). */
   private async visibleActivities(courseId: number): Promise<CourseActivity[]> {
     const state = await this.courseState(courseId, { renderedLabels: false });
@@ -794,6 +1051,8 @@ export class BrowserMoodleClient {
     if (!isRecord(parsed)) throw new Error("Moodle course-format state returned an invalid payload.");
     const sections = Array.isArray(parsed.section) ? parsed.section.filter(isRecord) : [];
     const modules = Array.isArray(parsed.cm) ? parsed.cm.filter(isRecord) : [];
+    const rawCompletion = modules.map((module) => rawStateCompletion(module));
+    const courseHasCompletionData = rawCompletion.some((entry) => entry !== undefined);
 
     const state: CourseState = {
       course: isRecord(parsed.course) ? parsed.course : undefined,
@@ -807,7 +1066,7 @@ export class BrowserMoodleClient {
         visible: booleanField(section, "visible"),
         sectionurl: safeSameSiteUrl(stringField(section, "sectionurl"), this.config.siteUrl),
       })),
-      cm: modules.map((module) => ({
+      cm: modules.map((module, index) => ({
         id: numberField(module, "id"),
         name: stringField(module, "name"),
         visible: booleanField(module, "visible"),
@@ -818,6 +1077,7 @@ export class BrowserMoodleClient {
         modname: stringField(module, "modname"),
         url: safeSameSiteUrl(stringField(module, "url"), this.config.siteUrl),
         description: boundedText(stringField(module, "description") ?? "", MAX_LABEL_DESCRIPTION_CHARS),
+        completion: completionFromState(rawCompletion[index], courseHasCompletionData),
       })),
     };
     // Internal lookups that only need the activity list (such as finding the
@@ -847,6 +1107,8 @@ export class BrowserMoodleClient {
           visible: module.visible,
           url: safeSameSiteUrl(module.url, this.config.siteUrl),
           description: module.description ?? "",
+          completion: module.completion,
+          ...(module.dates && module.dates.length > 0 ? { dates: module.dates } : {}),
         })),
     }));
   }
@@ -905,6 +1167,7 @@ export class BrowserMoodleClient {
       .filter((module) => !applyDetail(module))
       .map((module) => module.sectionnumber)
       .filter((number): number is number => number !== undefined);
+    applyRenderedExtras(state.cm, details);
     if (missingSections.length > 0) {
       return markCourseStateIncomplete(
         state,
@@ -1007,14 +1270,24 @@ export class BrowserMoodleClient {
     details: Map<number, RenderedModuleDetail>;
     sections: Array<{ id?: number | undefined; number?: number | undefined }>;
   }> {
+    await installActivityExtras(page);
     const snapshot = await page.evaluate(() => {
+      const extrasOf = (globalThis as unknown as {
+        __uclActivityExtras?: (item: Element) => { completion: unknown; dates: string[] };
+      }).__uclActivityExtras;
       const clean = (element: Element | null) => {
         if (!element) return "";
         const copy = element.cloneNode(true) as Element;
         copy.querySelectorAll("script, style, .accesshide, .sr-only, .visually-hidden").forEach((hidden) => hidden.remove());
         return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
       };
-      const details = new Map<number, { id: number; name: string; description: string; links: Array<{ name: string; href: string }> }>();
+      const details = new Map<number, {
+        id: number;
+        name: string;
+        description: string;
+        links: Array<{ name: string; href: string }>;
+        extras?: { completion: unknown; dates: string[] } | undefined;
+      }>();
       const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity, .activity-item[data-id]'));
       for (const item of nodes) {
         const id = Number(item.getAttribute("data-id") ?? (item.id.match(/\d+$/)?.[0] ?? ""));
@@ -1032,8 +1305,18 @@ export class BrowserMoodleClient {
           : clean(item.querySelector(".instancename, .activityname, [data-activityname]"));
         const links = Array.from((content ?? item).querySelectorAll<HTMLAnchorElement>("a[href]"))
           .map((anchor) => ({ name: clean(anchor) || anchor.getAttribute("title") || "Link", href: anchor.href }));
+        let extras: { completion: unknown; dates: string[] } | undefined;
+        try {
+          extras = type === "label" || !extrasOf ? undefined : extrasOf(item);
+        } catch {
+          extras = undefined;
+        }
         const current = details.get(id);
-        if (!current || description.length > current.description.length) details.set(id, { id, name, description, links });
+        if (!current || description.length > current.description.length) {
+          details.set(id, { id, name, description, links, extras: extras ?? current?.extras });
+        } else if (!current.extras && extras) {
+          current.extras = extras;
+        }
       }
       const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-for="section"], li.section'))
         .map((section) => {
@@ -1054,6 +1337,7 @@ export class BrowserMoodleClient {
         name: boundedText(detail.name, MAX_LABEL_NAME_CHARS),
         description: boundedText(detail.description, MAX_LABEL_DESCRIPTION_CHARS),
         links: detail.links,
+        ...(detail.extras ? { extras: detail.extras as RenderedActivityExtras } : {}),
       });
     }
     return { details, sections: snapshot.sections };
@@ -1570,6 +1854,9 @@ export class BrowserMoodleClient {
           return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
         };
         // Section pages title themselves "Section: <name> | <course> | UCL Moodle".
+        const extrasOf = (globalThis as unknown as {
+          __uclActivityExtras?: (item: Element) => { completion: unknown; dates: string[] };
+        }).__uclActivityExtras;
         const fromDocument = document.title.match(/^Section:\s*(.+?)\s*\|/)?.[1]?.trim();
         const title = fromDocument || clean(node.querySelector('[data-for="section_title"], .sectionname'));
         const items = Array.from(node.querySelectorAll<HTMLElement>('[data-for="cmitem"], li.activity, .activity-item[data-id]')).map((item) => {
@@ -1592,6 +1879,12 @@ export class BrowserMoodleClient {
             : clean(item.querySelector(".instancename, .activityname, [data-activityname]"));
           const links = Array.from((content ?? item).querySelectorAll<HTMLAnchorElement>("a[href]"))
             .map((link) => ({ name: clean(link) || link.getAttribute("title") || "Link", href: link.href }));
+          let extras: { completion: unknown; dates: string[] } | null = null;
+          try {
+            extras = type === "label" || !extrasOf ? null : extrasOf(item);
+          } catch {
+            extras = null;
+          }
           return {
             id: Number(item.getAttribute("data-id") ?? (item.id.match(/\d+$/)?.[0] ?? "")),
             type,
@@ -1599,6 +1892,7 @@ export class BrowserMoodleClient {
             description,
             links,
             href: type === "label" ? "" : anchor?.href ?? "",
+            extras,
           };
         }).filter((item, index, all) =>
           !Number.isSafeInteger(item.id) || all.findIndex((candidate) => candidate.id === item.id) === index,
@@ -1620,6 +1914,7 @@ export class BrowserMoodleClient {
         });
         await waitForBrowserCheck(page);
         browserCheck = isBrowserCheckTitle(await page.title().catch(() => ""));
+        if (!browserCheck) await installActivityExtras(page);
         parsed = browserCheck ? null : await readSection();
         if (parsed && parsed.number !== number) break;
         // An empty section page may still be rendering. It is accepted only as
@@ -1659,6 +1954,7 @@ export class BrowserMoodleClient {
           url: safeSameSiteUrl(item.href, this.config.siteUrl),
           description: boundedText(item.description, MAX_LABEL_DESCRIPTION_CHARS),
           embeddedLinks: normalizeEmbeddedLinks(item.links, this.config.siteUrl),
+          ...renderedModuleExtras(item.type, item.extras as RenderedActivityExtras | null),
         });
       }
       sections.push({
@@ -1671,6 +1967,7 @@ export class BrowserMoodleClient {
       });
     }
     if (sections.length === 0) throw new Error("Could not read this Moodle course's pages.");
+    finalizeRenderedCompletion(modules);
     const missingSections = [...incompleteSections].sort((a, b) => a - b);
     return {
       course: { id: courseId },
@@ -1981,6 +2278,67 @@ export class BrowserMoodleClient {
       if (ref.expiresAt <= now) this.fileRefs.delete(id);
     }
   }
+}
+
+const COMPLETION_NOTE =
+  "completion is the student's own Moodle activity completion: \"not-tracked\" means the teacher did not enable tracking (not that it is undone), \"unknown\" means Moodle did not say. For external tools (lti), complete may only mean the link was opened. dates are Moodle's own Opens/Due/Closes lines, shown when the rendered course page was read.";
+
+const UNKNOWN_COMPLETION: ActivityCompletion = { tracked: null, state: "unknown", source: "none" };
+
+async function installActivityExtras(page: Page): Promise<void> {
+  try {
+    await page.evaluate(PAGE_FUNCTION_NAME_SHIM);
+    await page.evaluate(ACTIVITY_EXTRAS_SHIM);
+  } catch {
+    // Dates/completion are optional enrichment; structure reads still work without them.
+  }
+}
+
+function renderedModuleExtras(
+  type: string,
+  extras: RenderedActivityExtras | null | undefined,
+): Pick<CourseStateModule, "completion" | "dates"> {
+  if (type === "label") return {};
+  return {
+    completion: completionFromRendered(extras?.completion) ?? UNKNOWN_COMPLETION,
+    ...(extras?.dates && extras.dates.length > 0 ? { dates: extras.dates } : {}),
+  };
+}
+
+/**
+ * When a rendered page showed completion for some activities, the others in the
+ * same course have no tracking. If none showed any, leave them "unknown".
+ */
+export function finalizeRenderedCompletion(modules: CourseStateModule[]): void {
+  const anyRendered = modules.some((module) => module.completion?.source === "rendered-page");
+  if (!anyRendered) return;
+  for (const module of modules) {
+    if ((module.module ?? module.modname) === "label") continue;
+    if (!module.completion || module.completion.source === "none") {
+      module.completion = { tracked: false, state: "not-tracked", source: "rendered-page" };
+    }
+  }
+}
+
+/** Add rendered dates to every activity, and rendered completion where the course state had none. */
+function applyRenderedExtras(modules: CourseStateModule[], details: Map<number, RenderedModuleDetail>): void {
+  for (const module of modules) {
+    if (module.id === undefined || (module.module ?? module.modname) === "label") continue;
+    const extras = details.get(module.id)?.extras;
+    if (!extras) continue;
+    if (extras.dates.length > 0) module.dates = extras.dates;
+    if (!module.completion || module.completion.state === "unknown") {
+      const rendered = completionFromRendered(extras.completion);
+      if (rendered) module.completion = rendered;
+    }
+  }
+}
+
+function outlineCompletion(completion: ActivityCompletion) {
+  return {
+    state: completion.state,
+    ...(completion.conditions && completion.conditions.length > 0 ? { conditions: completion.conditions } : {}),
+  };
 }
 
 function markCourseStateIncomplete(state: CourseState, sections: number[], reason: string): CourseState {

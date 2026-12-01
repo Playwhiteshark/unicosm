@@ -1,0 +1,31 @@
+{
+  "path": "/mod/forum/discuss.php",
+  "discussionIdParam": "900042",
+  "isDiscussionView": true,
+  "postCount": 2,
+  "firstPost": {
+    "subject": "Peer assessment survey 2 is open (synthetic)",
+    "header": "Peer assessment survey 2 is open (synthetic) By Demo Lecturer - Monday, 24 November 2026, 9:15 AM",
+    "author": "Demo Lecturer",
+    "datetime": "2026-11-24T09:15:00+00:00",
+    "body": "Dear all,\nThe second peer assessment survey is now open. It closes on Monday 1 December at 23:45. If you do not complete it you will receive zero marks for the seminar.\nOpen it from the Week 9 section: Peer assessment survey 2.\n- Rate each teammate honestly.\n- Comments are optional.\nThe marking guide is attached and also on the department site. Slides: guide.pdf",
+    "links": [
+      {
+        "text": "Peer assessment survey 2",
+        "href": "https://moodle.ucl.ac.uk/mod/lti/view.php?id=900202"
+      },
+      {
+        "text": "department site",
+        "href": "https://example.org/marking-guide"
+      },
+      {
+        "text": "guide.pdf",
+        "href": "https://moodle.ucl.ac.uk/pluginfile.php/123/mod_forum/attachment/900420/guide.pdf?token=abc"
+      }
+    ],
+    "attachments": [
+      "marking-guide.pdf"
+    ]
+  },
+  "notices": []
+}

@@ -1,0 +1,49 @@
+{
+  "path": "/mod/forum/view.php",
+  "moduleIdParam": "900100",
+  "isForumView": true,
+  "forumName": "Robotics Foundations (synthetic)",
+  "discussions": [
+    {
+      "discussionId": 900031,
+      "title": "Module handbook and assessment schedule (synthetic)",
+      "pinned": true,
+      "times": [
+        "2026-09-29T08:00:00+01:00",
+        "2026-09-29T08:00:00+01:00"
+      ],
+      "rowText": "Module handbook and assessment schedule (synthetic) Demo Lecturer29 Sep 2026 29 Sep 2026 0"
+    },
+    {
+      "discussionId": 900042,
+      "title": "Peer assessment survey 2 is open (synthetic)",
+      "pinned": false,
+      "times": [
+        "2026-11-24T09:15:00+00:00",
+        "2026-11-24T09:15:00+00:00"
+      ],
+      "rowText": "Peer assessment survey 2 is open (synthetic) Demo Lecturer24 Nov 2026 24 Nov 2026 0"
+    },
+    {
+      "discussionId": 900041,
+      "title": "Room change for Thursday's lab (synthetic)",
+      "pinned": false,
+      "times": [
+        "2026-11-18T14:00:00+00:00",
+        "2026-11-18T14:00:00+00:00"
+      ],
+      "rowText": "Room change for Thursday's lab (synthetic) Demo TA18 Nov 2026 18 Nov 2026 1"
+    },
+    {
+      "discussionId": 900012,
+      "title": "Welcome to the module (synthetic)",
+      "pinned": false,
+      "times": [
+        "2026-09-22T09:00:00+01:00",
+        "2026-09-22T09:00:00+01:00"
+      ],
+      "rowText": "Welcome to the module (synthetic) Demo Lecturer22 Sep 2026 22 Sep 2026 0"
+    }
+  ],
+  "notices": []
+}

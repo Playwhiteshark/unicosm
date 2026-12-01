@@ -35,14 +35,15 @@ Desired narrow tools:
 
 ```text
 moodle_courses()
-moodle_course_outline(course_id)
+moodle_course_outline(course_id)        # implemented, with own completion state and rendered activity dates
 moodle_course_grades(course_id)        # implemented: own user grade report, read-only
 moodle_quiz_results(course_id, quiz_ids?)  # implemented: own quiz-page results, read-only
+moodle_find_activity(query, course_ids?, modnames?)  # implemented: cross-course activity search with own completion
 moodle_search(query, course_id?)
 moodle_resource_metadata(resource_id)
 moodle_fetch_resource(resource_id)
 moodle_recent_activity(course_id?, since?)
-moodle_announcements(course_id?)
+moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
 ```
 
 ### ReadingLists@UCL / Talis Aspire

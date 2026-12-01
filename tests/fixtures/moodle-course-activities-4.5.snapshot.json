@@ -1,0 +1,64 @@
+{
+  "900201": {
+    "completion": {
+      "conditions": [
+        "Done: View",
+        "Done: Make a submission"
+      ],
+      "manualToggle": null,
+      "dropdownLabel": "Done"
+    },
+    "dates": [
+      "Opened: Monday, 17 November 2026, 9:00 AM",
+      "Due: Friday, 28 November 2026, 4:00 PM"
+    ]
+  },
+  "900202": {
+    "completion": {
+      "conditions": [
+        "To do: View"
+      ],
+      "manualToggle": null,
+      "dropdownLabel": "To do"
+    },
+    "dates": []
+  },
+  "900203": {
+    "completion": {
+      "conditions": [],
+      "manualToggle": "manual:mark-done",
+      "dropdownLabel": null
+    },
+    "dates": []
+  },
+  "900204": {
+    "completion": {
+      "conditions": [],
+      "manualToggle": "manual:undo",
+      "dropdownLabel": null
+    },
+    "dates": []
+  },
+  "900205": {
+    "completion": null,
+    "dates": [
+      "Opens: Monday, 1 December 2026, 9:00 AM",
+      "Closes: Monday, 8 December 2026, 9:00 AM"
+    ]
+  },
+  "900206": {
+    "completion": {
+      "conditions": [
+        "Done: Receive a grade",
+        "Failed: Receive a passing grade"
+      ],
+      "manualToggle": null,
+      "dropdownLabel": null
+    },
+    "dates": []
+  },
+  "900207": {
+    "completion": null,
+    "dates": []
+  }
+}
