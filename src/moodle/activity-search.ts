@@ -2,10 +2,10 @@
  * Pure helpers for activity completion state and cross-course activity search.
  *
  * Completion comes from data Moodle already gives the connector:
- * - `core_courseformat_get_state` cm entries carry `istrackeduser`,
- *   `completionstate` (0 incomplete, 1 complete, 2 complete-pass, 3 complete-fail)
- *   and, from Moodle 4.3, `isoverallcomplete` when completion is enabled for the
- *   activity and the student is tracked;
+ * - `core_courseformat_get_state` cm entries carry `istrackeduser` for every
+ *   activity, plus `completionstate` (0 incomplete, 1 complete, 2 complete-pass,
+ *   3 complete-fail) and, from Moodle 4.3, `isoverallcomplete` only when
+ *   completion is enabled for that activity (verified on UCL Moodle, Dec 2026);
  * - rendered course/section pages show the same state as completion badges
  *   ("Done: View", "To do: Make a submission", "Failed: ...") or a manual
  *   "Mark as done" / "Done" toggle, used when the data endpoint is blocked.
@@ -81,7 +81,10 @@ export function completionFromState(
   if (state === 3) return { tracked: true, state: "complete-fail", source: "course-state" };
   if (raw.isoverallcomplete === true || state === 1) return { tracked: true, state: "complete", source: "course-state" };
   if (state === 0 || raw.isoverallcomplete === false) return { tracked: true, state: "incomplete", source: "course-state" };
-  return { tracked: raw.istrackeduser ?? null, state: "unknown", source: "course-state" };
+  // Moodle exports completionstate only for activities with completion enabled;
+  // a tracked student on an activity without it has no tracking for that activity.
+  if (raw.istrackeduser === true) return { tracked: false, state: "not-tracked", source: "course-state" };
+  return { tracked: null, state: "unknown", source: "course-state" };
 }
 
 /** What the in-page extractor reads from one rendered activity's completion area. */

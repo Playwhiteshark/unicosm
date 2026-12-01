@@ -37,6 +37,12 @@ test("missing completion is not-tracked only when the course carries completion 
   assert.deepEqual(completionFromState(undefined, true), { tracked: false, state: "not-tracked", source: "course-state" });
   assert.deepEqual(completionFromState(undefined, false), { tracked: null, state: "unknown", source: "none" });
   assert.equal(completionFromState(rawStateCompletion({ istrackeduser: false }), true).state, "not-tracked");
+  // UCL Moodle: a tracked student, activity without completion enabled -> no completionstate.
+  assert.deepEqual(completionFromState(rawStateCompletion({ istrackeduser: true, hascmrestrictions: false }), true), {
+    tracked: false,
+    state: "not-tracked",
+    source: "course-state",
+  });
   assert.equal(rawStateCompletion({ name: "x" }), undefined);
 });
 

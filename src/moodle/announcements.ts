@@ -139,11 +139,14 @@ export function extractDiscussionSnapshot(maxBodyChars: number): DiscussionSnaps
     copy.querySelectorAll("br").forEach((node) => node.replaceWith("\n"));
     copy.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, tr").forEach((node) => node.append("\n"));
     copy.querySelectorAll("li").forEach((node) => node.prepend("- "));
-    return (copy.textContent ?? "")
-      .split("\n")
-      .map((line) => line.replace(/\s+/g, " ").trim())
-      .filter((line) => line.length > 0)
-      .join("\n");
+    const out: string[] = [];
+    for (const line of (copy.textContent ?? "").split("\n").map((value) => value.replace(/\s+/g, " ").trim())) {
+      if (!line) continue;
+      // A list item whose text sits in a block child renders its bullet on its own line.
+      if (out.length > 0 && out[out.length - 1] === "-") out[out.length - 1] = `- ${line}`;
+      else out.push(line);
+    }
+    return out.join("\n");
   }
   function text(element: Element | null): string {
     return lines(element).replace(/\n/g, " ").trim();
