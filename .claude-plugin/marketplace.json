@@ -9,7 +9,7 @@
     {
       "name": "unicosm",
       "source": "./plugin",
-      "description": "Unicosm MCP server (read-only Moodle, recordings, reading lists, library) plus a skill for setup, using the tools well and adding your university. The npm package unicosm-mcp is not published yet.",
+      "description": "Unicosm MCP server (read-only Moodle, recordings, reading lists, library) plus a skill for setup, using the tools well and adding your university.",
       "category": "education",
       "tags": ["moodle", "university", "study", "mcp"]
     }

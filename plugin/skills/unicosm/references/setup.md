@@ -4,15 +4,7 @@ Work through these steps with the student. Explain what each step does before yo
 
 ## 0. Before you start
 
-- **Status of the package.** `unicosm-mcp` is not on npm yet. Until it is, use a clone:
-  ```sh
-  git clone https://github.com/Playwhiteshark/unicosm
-  cd unicosm
-  npm install
-  npm run build
-  node dist/cli.js setup
-  ```
-  Below, `npx -y unicosm-mcp <command>` means `node dist/cli.js <command>` in that clone.
+- **The package.** Unicosm is on npm as `unicosm-mcp`, so `npx -y unicosm-mcp <command>` needs no install. To work from a clone instead (`git clone https://github.com/Playwhiteshark/unicosm`, `npm ci`, `npm run build`), use `node dist/cli.js <command>` wherever this guide says `npx -y unicosm-mcp <command>`.
 - **Node.js 22 or newer.** Check with `node --version`. If it is missing or older, point the student to https://nodejs.org (the LTS installer) or their package manager. Don't install system software without asking.
 - **Optional extras.** A Chromium-family browser (Edge, Chrome, Brave or Chromium) is needed only for lecture recordings and the Students' Union. `uv` (https://docs.astral.sh/uv/) is needed only for library search. Setup checks both and says what is missing.
 

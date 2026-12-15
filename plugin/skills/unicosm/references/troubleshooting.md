@@ -12,7 +12,7 @@ Sign-in commands open a visible browser window and wait for the student. Run the
 
 ## The server doesn't start or the tools don't appear
 
-- **Package not published yet.** `npx -y unicosm-mcp` fails with a 404 / "not found in the npm registry" until the package is published. Use a clone and `node <clone>/dist/cli.js serve` as the server command (see [setup.md](setup.md), step 0).
+- **npx can't fetch the package.** Check the network and `npm config get registry` (it should be https://registry.npmjs.org/). As a fallback, use a clone and `node <clone>/dist/cli.js serve` as the server command (see [setup.md](setup.md), step 0).
 - **Node too old.** `node --version` must be 22 or newer.
 - **First start is slow.** `npx` downloads the package the first time, and the assistant may give up before it finishes. Run `npx -y unicosm-mcp status` once in a terminal to fill the cache, then reconnect the server (Claude Code: `/mcp`, then reconnect; other apps: restart).
 - **Server started but nothing printed.** That's correct: in `serve` mode stdout is the MCP channel. Errors go to stderr, which the assistant's MCP log shows.
