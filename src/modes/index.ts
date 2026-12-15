@@ -18,12 +18,12 @@
  * 3. server - "Always on". The same relay, but calls go to a computer that is
  *             always on instead of this one. Two shapes:
  *               - run `unicosm helper` on any always-on machine
- *                 (Dockerfile.hosted: a home server, a Pi, a rented box);
+ *                 (Dockerfile.hosted: a home server, a rented box, any Linux machine);
  *               - or run `unicosm server` behind HTTPS
  *                 (Dockerfile.cloudrun), which adds remote sign-in links
  *                 so UCL sign-ins can be renewed from a phone.
  *             How you get that machine is up to you; deploy/ holds worked
- *             examples (Google Cloud Run, a Raspberry Pi), not requirements.
+ *             examples (Google Cloud Run, a home Linux box), not requirements.
  */
 export const RUN_MODES = ["local", "helper", "server"] as const;
 export type RunMode = (typeof RUN_MODES)[number];

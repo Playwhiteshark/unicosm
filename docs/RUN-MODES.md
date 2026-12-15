@@ -72,6 +72,6 @@ This setup adds **sign-in links**. When the university asks you to sign in again
 
 - [`deploy/cloud-run`](../deploy/cloud-run) and [`docs/CLOUD-RUN.md`](CLOUD-RUN.md): Google Cloud Run (scale-to-zero, within the free tier) with Secret Manager and a Cloud Storage bucket.
 - [`deploy/oci`](../deploy/oci) and [`docs/history/OCI-HOSTED-SPIKE.md`](history/OCI-HOSTED-SPIKE.md): an Oracle Cloud VM running the helper container.
-- [`deploy/pi-egress`](../deploy/pi-egress) and [`docs/HOME-EGRESS.md`](HOME-EGRESS.md): a Raspberry Pi that lends a home internet connection when the university's sign-in blocks cloud addresses. It allows only the university's domains (`UNICOSM_EGRESS_HOSTS`, UCL by default).
+- [`deploy/home-egress`](../deploy/home-egress) and [`docs/HOME-EGRESS.md`](HOME-EGRESS.md): any always-on Linux machine at home (a Raspberry Pi works) that lends its internet connection when the university's sign-in blocks cloud addresses. It allows only the university's domains (`UNICOSM_EGRESS_HOSTS`, UCL by default).
 
 Server setup itself (accounts, billing, CLIs and DNS) belongs to whichever host you pick. These examples show one way to do it.

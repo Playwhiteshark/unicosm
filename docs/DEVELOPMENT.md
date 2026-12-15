@@ -119,7 +119,7 @@ src/
 ├── hosted/                server runtime, sign-in links, egress SOCKS
 └── chatgpt/               relay/ChatGPT app verifiers and companion
 relay-worker/              Cloudflare relay (OAuth, device/runtime routing)
-deploy/                    Cloud Run, OCI and Pi egress deployment scripts (parameterised)
+deploy/                    Cloud Run, OCI and home-egress examples (parameterised)
 ```
 
 ## Reuse and dependencies

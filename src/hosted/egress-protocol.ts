@@ -23,7 +23,7 @@ const UTF8_ENCODER = new TextEncoder();
 /**
  * The university's own sites. Default: UCL. Another university sets
  * UNICOSM_EGRESS_HOSTS to its domains (comma-separated; a domain
- * covers its subdomains). The home agent (deploy/pi-egress) keeps its own copy
+ * covers its subdomains). The home agent (deploy/home-egress) keeps its own copy
  * of this list and must be given the same domains.
  */
 export const DEFAULT_INSTITUTION_HOSTS = ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"] as const;

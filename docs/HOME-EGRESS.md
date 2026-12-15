@@ -39,7 +39,7 @@ The hosted runtime uses its existing `UCL_RUNTIME_TOKEN` for the tunnel handshak
 
 ## Egress agent
 
-The agent is `deploy/pi-egress/egress_agent.py`. It runs on any always-on Linux device with Python 3.11 or newer (a Raspberry Pi is enough) and needs a network from which the university's sites are reachable. Create `/etc/ucl-egress/agent.env` before installation:
+The agent is `deploy/home-egress/egress_agent.py`. It runs on any always-on Linux device with Python 3.11 or newer (a Raspberry Pi is enough) and needs a network from which the university's sites are reachable. Create `/etc/ucl-egress/agent.env` before installation:
 
 ```text
 UCL_EGRESS_AGENT_URL=wss://<relay>/egress/agent
@@ -51,7 +51,7 @@ Protect it, then install from this repository checkout:
 ```sh
 sudo chown root:root /etc/ucl-egress/agent.env
 sudo chmod 600 /etc/ucl-egress/agent.env
-sudo sh deploy/pi-egress/install.sh
+sudo sh deploy/home-egress/install.sh
 ```
 
 Keep the deployment scripts and related Linux runtime files LF-terminated because the device runs them directly.
@@ -104,12 +104,12 @@ UCL_ADMIN_URL=wss://<relay>/admin/client
 UCL_ADMIN_TOKEN=<same random ADMIN_CLIENT_TOKEN Worker secret>
 ```
 
-`tools/pi-ssh-proxy.mjs` is a Node.js OpenSSH `ProxyCommand` (on Windows use the `tools/pi-ssh-proxy.cmd` wrapper, which finds the adjacent `.mjs` without relying on the working directory or on paths without spaces). It writes diagnostics only to stderr, leaving stdout for SSH tunnel bytes. Example SSH config:
+`tools/server-ssh-proxy.mjs` is a Node.js OpenSSH `ProxyCommand` (on Windows use the `tools/server-ssh-proxy.cmd` wrapper, which finds the adjacent `.mjs` without relying on the working directory or on paths without spaces). It writes diagnostics only to stderr, leaving stdout for SSH tunnel bytes. Example SSH config:
 
 ```sshconfig
 Host <agent-host>
   User <agent-user>
-  ProxyCommand node "<repo>/tools/pi-ssh-proxy.mjs"
+  ProxyCommand node "<repo>/tools/server-ssh-proxy.mjs"
 ```
 
 SSH key authentication stays end-to-end between OpenSSH and the device; the relay only sees encrypted SSH bytes.

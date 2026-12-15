@@ -67,13 +67,9 @@ async def wait_until(predicate):
 
 
 class AgentSessionTests(unittest.IsolatedAsyncioTestCase):
-    def test_admin_allowlist_is_unchanged(self):
+    def test_admin_allows_only_local_ssh(self):
         self.assertEqual(agent.parse_target(b"127.0.0.1:22", "admin"), ("127.0.0.1", 22))
-        self.assertEqual(
-            agent.parse_target(b"127.0.0.1:8765", "admin"),
-            ("127.0.0.1", 8765),
-        )
-        for target in (b"localhost:22", b"127.0.0.1:2222", b"moodle.ucl.ac.uk:443"):
+        for target in (b"127.0.0.1:8765", b"localhost:22", b"127.0.0.1:2222", b"moodle.ucl.ac.uk:443"):
             with self.assertRaises(ValueError):
                 agent.parse_target(target, "admin")
 

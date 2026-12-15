@@ -24,7 +24,6 @@
     "relay-worker/oauth-env.d.ts",
     "relay-worker/env.d.ts",
     "src/hosted/egress-protocol.ts",
-    "src/hosted/pi-shortcut-http.ts",
     "THIRD_PARTY.md",
     "SECURITY.md"
   ],
@@ -87,7 +86,7 @@
     "hosted:status": "tsx src/hosted/push-state.ts status",
     "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
     "hosted:call": "tsx src/hosted/push-state.ts call",
-    "pi:ssh-proxy": "node tools/pi-ssh-proxy.mjs",
+    "ssh-proxy": "node tools/server-ssh-proxy.mjs",
     "relay:accounts": "tsx tools/relay-accounts.ts",
     "prepublishOnly": "npm run check && npm run build",
     "build:mcpb": "node scripts/build-mcpb.mjs"

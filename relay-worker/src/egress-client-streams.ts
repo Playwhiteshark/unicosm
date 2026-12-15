@@ -17,8 +17,8 @@ export { CLIENT_STREAM_ID_MAX, CLIENT_STREAM_ID_MIN };
  * rewrites OPEN/DATA/CLOSE frames in both directions, so two runtimes that
  * both open local stream 7 never collide and agent responses reach only the
  * socket that owns the stream. Mappings live in each socket's hibernation
- * attachment, so they survive Durable Object hibernation. Relay-owned /pi/*
- * streams keep the disjoint high range and never appear here.
+ * attachment, so they survive Durable Object hibernation. Stream IDs above
+ * CLIENT_STREAM_ID_MAX stay reserved for the relay itself.
  */
 
 export const MAX_STREAMS_PER_CLIENT = 128;

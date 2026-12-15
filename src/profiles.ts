@@ -35,7 +35,7 @@ export interface UniversityProfile {
   library?: LibraryProfile;
   discoveryUrl?: string;
   unionUrl?: string;
-  /** University domains for the always-on home connection (deploy/pi-egress). */
+  /** University domains for the always-on home connection (deploy/home-egress). */
   egressHosts?: string[];
 }
 
