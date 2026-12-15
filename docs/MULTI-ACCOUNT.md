@@ -123,7 +123,7 @@ ChatGPT plan that allows custom connectors (developer mode).
 1. In ChatGPT, open **Settings → Apps & Connectors → Advanced** and turn on
    **Developer mode** if your plan requires it.
 2. **Create** a connector. Use name `UCL Study`, MCP server URL
-   `https://your-relay.your-account.workers.dev/mcp` and
+   `https://<relay-host>/mcp` and
    authentication **OAuth**.
 3. ChatGPT opens the relay's **Connect UCL Study Connector** page. Paste the
    invitation code into **Pairing code** and choose **Authorize paired

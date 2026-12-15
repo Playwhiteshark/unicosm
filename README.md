@@ -1,17 +1,20 @@
 # UCL Study Connector
 
-A local MCP connector for conversational access to UCL study resources across Moodle, ReadingLists@UCL, UCL Explore/Primo and UCL Discovery.
+A read-only MCP connector for conversational access to UCL study resources: Moodle as the core, plus optional modules for Panopto lecture recordings, the Students' Union, ReadingLists@UCL, UCL Explore/Primo and UCL Discovery.
 
 ## Status
 
-**The UCL Moodle browser-session path is proven end to end on the real account.** Normal UCL/Microsoft SSO, saved-session reuse, course listing/structure, explicit selected-file fetch, PDF extraction, clean auth failure after local state removal and successful re-authentication have all been exercised through the public MCP surface.
+**Moodle runs on the Moodle app API (15 December 2026).** `npm run auth:moodle-app` signs in with normal UCL/Microsoft SSO through Moodle's own app-launch page and keeps the same token the official Moodle app gets. Every Moodle tool except lecture recordings then calls Moodle's REST and file endpoints directly, with no browser, cookies or Pi. It has been verified on the real account: 14 courses, 500 activities, files, grades, quizzes, announcements and PDF reads, through the public MCP surface. See [`docs/AUTH.md`](docs/AUTH.md) and [#92](https://github.com/Playwhiteshark/UCL-Study-Connector/issues/92).
+
+The earlier browser-session path is unchanged. It is the Moodle fallback when no token is configured, and the route for Panopto recordings and the Students' Union.
 
 The connector remains read-only against authoritative academic/library systems. Local session state and the extracted-document cache are disposable machine-local state.
 
 Current components:
 
-- **UCL Moodle browser session — preferred/current path.** Normal UCL/Microsoft SSO in a dedicated visible auth flow; no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb.
-- **Moodle Web Services token — optional compatibility path.** `moodle-mcp@0.2.0` remains available if UCL later exposes a genuine Web Services/mobile token. The RSS token visible in Moodle is not such a token.
+- **Moodle app token: the default Moodle transport.** It uses a strict read-only allowlist of web service functions, honest identification, and opaque file IDs, so no token ever reaches the model. The code is in `src/moodle/ws-client.ts` and `src/moodle/token-client.ts`.
+- **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb. The RSS token visible in Moodle is not an API token.
+- **Optional modules.** `STUDY_CONNECTOR_PROVIDERS` chooses which modules register their tools: `recordings,union,readinglists,library,discovery` (default `all`; `none` for Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
 - **UCL Explore / Primo.** Pinned `geheharidas/primo-mcp-server` through `uvx` against UCL's public Primo endpoint.
@@ -79,6 +82,16 @@ npm run build
 `.env`, browser profiles, auth-state files, reports, caches and session state are local-only and gitignored.
 
 ## UCL Moodle authentication
+
+Sign in once with:
+
+```powershell
+npm run auth:moodle-app
+```
+
+A browser opens at UCL Moodle's own Moodle app sign-in page. Sign in normally; when Moodle hands the app token back, the browser closes and the token is saved to the gitignored `.local/moodle-app-token.json`. Run it again when tools say the token was rejected. `npm run auth:moodle-app -- --status` checks it and `-- --forget` deletes it. See [`docs/AUTH.md`](docs/AUTH.md).
+
+### Browser session (Panopto recordings, or Moodle without a token)
 
 Authenticate or refresh with:
 
@@ -193,6 +206,13 @@ Sanitized structural smoke test, with no document download:
 npm run smoke:moodle-browser
 ```
 
+Moodle app token transport (counts only):
+
+```powershell
+npm run auth:moodle-app
+npm run verify:moodle-app
+```
+
 Actual public MCP verification:
 
 ```powershell
@@ -288,8 +308,8 @@ MCP client / assistant
         v
 UCL Study Connector (MCP v2 policy/composition layer)
         |
-        +-- Moodle --+-- saved browser session -> proven Moodle AJAX/state calls
-        |            +-- token -> moodle-mcp@0.2.0 (optional)
+        +-- Moodle --+-- Moodle app token -> REST + pluginfile (default, read-only allowlist)
+        |            +-- saved browser session -> Moodle AJAX/pages (fallback; Panopto recordings)
         |            +-- explicit document -> officeparser -> disposable local cache
         |
         +-- local document_search -> cached extracted text only (no provider request)

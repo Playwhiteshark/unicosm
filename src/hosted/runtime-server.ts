@@ -33,7 +33,6 @@ import {
   type StateStore,
 } from "./state-store.js";
 
-const DEFAULT_RELAY_ORIGIN = "https://your-relay.your-account.workers.dev";
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_ERROR_CHARS = 900;
 const REFRESH_COOLDOWN_MS = 2 * 60_000;
@@ -49,10 +48,13 @@ export function authProviderForError(tool: string, message: string): SigninProvi
 
 /** Remove local-laptop instructions that make no sense for the hosted runtime. */
 export function hostedErrorText(message: string): string {
-  return message
+  const text = message
     .replace(/\s*Run `npm run auth:[a-z-]+`[^.]*(\.[^.]*retry)?\.?/gi, "")
     .replace(/[\r\n\t]+/g, " ")
     .trim();
+  return /Moodle app token/i.test(text)
+    ? `${text} The connector's owner renews it from their computer (sign in with the Moodle app sign-in, then update the hosted secret; see docs/CLOUD-RUN.md).`
+    : text;
 }
 
 /**
@@ -424,11 +426,15 @@ async function main(): Promise<void> {
   if (Boolean(accountId) !== (signinPath !== "/signin")) {
     throw new Error("UCL_ACCOUNT_ID and an account-specific UCL_SIGNIN_PATH must be set together.");
   }
+  const relayOrigin = process.env.UCL_PUBLIC_RELAY_ORIGIN?.trim();
+  if (!relayOrigin || !/^https:\/\/[^/]+$/.test(relayOrigin)) {
+    throw new Error("UCL_PUBLIC_RELAY_ORIGIN must be set to the relay's https origin (deploy.ps1 sets it).");
+  }
   const runtime = new HostedRuntime({
     runtimeToken,
     accountId,
     signinPath,
-    relayOrigin: process.env.UCL_PUBLIC_RELAY_ORIGIN?.trim() || DEFAULT_RELAY_ORIGIN,
+    relayOrigin,
     store: stateStoreFromEnv(),
     config,
     channel: config.moodle.browserChannel,

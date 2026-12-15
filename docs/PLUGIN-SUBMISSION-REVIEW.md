@@ -5,7 +5,7 @@ This document is the source of truth for the reviewer-safe path and submission f
 ## Production MCP endpoint
 
 ```text
-https://your-relay.your-account.workers.dev/mcp
+https://<relay-host>/mcp
 ```
 
 The same endpoint serves two isolated OAuth identities:
@@ -95,7 +95,7 @@ The automated reviewer verifier is stricter: on its full pass it calls all 17 to
 
 ```powershell
 $env:UCL_RELAY_REVIEWER_PAIRING_SECRET = $reviewerPassword
-$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+$env:UCL_RELAY_MCP_URL = "https://<relay-host>/mcp"
 npm run verify:relay-reviewer
 ```
 
@@ -107,8 +107,8 @@ Acceptance requires `ok: true`, username/password authentication, wrong-credenti
 $env:UCL_RELAY_ACCOUNT_ID = "local_account"
 $env:UCL_RELAY_DEVICE_TOKEN = $prodDeviceToken
 $env:UCL_RELAY_PAIRING_SECRET = $prodPairingSecret
-$env:UCL_RELAY_WS_URL = "wss://your-relay.your-account.workers.dev/device"
-$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+$env:UCL_RELAY_WS_URL = "wss://<relay-host>/device"
+$env:UCL_RELAY_MCP_URL = "https://<relay-host>/mcp"
 npm run verify:relay-oauth
 ```
 
@@ -156,10 +156,10 @@ Name: Study Connector for UCL
 Short description: Read your UCL study resources and selected Students' Union account information from ChatGPT through a secure, read-only connector.
 Long description: Study Connector for UCL is an independent read-only connector for UCL students. It lets ChatGPT read course information from Moodle; selected private Students' Union UCL account sections such as memberships, bookings and tickets; ReadingLists@UCL; UCL Library discovery; UCL Discovery; and a local cache of documents explicitly read by the user. Authenticated Moodle and Students' Union browser state and the local extracted-document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or provider browser sessions.
 Category: Education
-Website: https://your-relay.your-account.workers.dev/
-Support: https://your-relay.your-account.workers.dev/support
-Privacy: https://your-relay.your-account.workers.dev/privacy
-Terms: https://your-relay.your-account.workers.dev/terms
+Website: https://<relay-host>/
+Support: https://<relay-host>/support
+Privacy: https://<relay-host>/privacy
+Terms: https://<relay-host>/terms
 Developer: publish under the verified individual or business identity selected in the OpenAI Platform Dashboard.
 ```
 
@@ -201,7 +201,7 @@ Do not claim broader collection, logging or retention than the implementation ac
 The submission portal provides the exact domain-verification token. The Worker exposes the token verbatim at:
 
 ```text
-https://your-relay.your-account.workers.dev/.well-known/openai-apps-challenge
+https://<relay-host>/.well-known/openai-apps-challenge
 ```
 
 The endpoint must return only the single challenge token, not JSON. Do not invent or pre-populate the token before the portal generates it.

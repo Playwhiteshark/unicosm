@@ -20,7 +20,6 @@ import {
   type RelayOAuthTokens,
 } from "./relay-oauth-client.js";
 
-const DEFAULT_MCP_URL = "https://your-relay.your-account.workers.dev/mcp";
 const REVIEWER_USERNAME = "reviewer_demo";
 const DEMO_COURSE_ID = 900001;
 const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
@@ -29,7 +28,7 @@ const DEMO_LIBRARY_RECORD_ID = "demo-primo-001";
 const DEMO_DISCOVERY_ID = "990001";
 
 async function main(): Promise<void> {
-  const mcpUrl = new URL(process.env.UCL_RELAY_MCP_URL?.trim() || DEFAULT_MCP_URL);
+  const mcpUrl = new URL(requiredRelayMcpUrl());
   const reviewerPassword = process.env.UCL_RELAY_REVIEWER_PAIRING_SECRET?.trim();
   if (!reviewerPassword) throw new Error("UCL_RELAY_REVIEWER_PAIRING_SECRET is required.");
 
@@ -211,3 +210,9 @@ main().catch((error: unknown) => {
   console.error(`Reviewer relay verification failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
   process.exitCode = 1;
 });
+
+function requiredRelayMcpUrl(): string {
+  const value = process.env.UCL_RELAY_MCP_URL?.trim();
+  if (!value) throw new Error("Set UCL_RELAY_MCP_URL to the deployed relay's /mcp URL (see docs/PUBLIC-RELAY-DEPLOYMENT.md).");
+  return value;
+}

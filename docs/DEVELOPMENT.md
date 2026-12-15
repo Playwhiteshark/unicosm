@@ -25,6 +25,17 @@ Preferred editable source checkout:
 
 Do not hard-code a username and do not commit the machine's absolute checkout path.
 
+### GitHub versus local
+
+GitHub holds the plain product only. A machine adds its own setup without changing tracked files:
+
+- `.env` (gitignored): per-machine settings such as `UCL_MOODLE_URL`, `STUDY_CONNECTOR_PROVIDERS`, `UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`, `UCL_RUNTIME_URL`/`UCL_RUNTIME_TOKEN`;
+- `.local/` (gitignored): `moodle-app-token.json`, browser profiles, `relay-accounts.json`, caches;
+- Secret Manager and Cloudflare secrets: everything the hosted runtime and relay need;
+- the owner's private operations records: the deployment's non-secret facts (project ID, relay hostname, Pi SSH alias, accounts), so that any agent can find them without them being in this repository.
+
+Several checkouts can exist at once, for example `git worktree add ..\UCL-Study-Connector-<topic> -b feature/<topic> origin/main` for a parallel session. Each worktree has its own `.local/` and `.env`. Copy only what the task needs, and never commit either.
+
 Ordinary disposable generated state should remain inside the project/runtime and be ignored:
 
 - `node_modules` and package caches;
@@ -97,22 +108,23 @@ Do not write normal application logs to stdout while using stdio MCP; stdout is 
 
 ## Source tree
 
-Current code is intentionally small:
-
 ```text
 src/
-├── index.ts
-├── config.ts
-├── mcp/
-│   └── child.ts
-└── providers/
-    ├── moodle.ts
-    ├── primo.ts
-    ├── talis.ts
-    └── discovery.ts
+├── index.ts               MCP server (stdio); registers Moodle + enabled optional modules
+├── config.ts              environment → AppConfig (STUDY_CONNECTOR_PROVIDERS, Moodle token source, Primo)
+├── moodle/
+│   ├── ws-client.ts       Moodle app API client: read-only allowlist, honest UA, pluginfile-only downloads
+│   ├── token-client.ts    Moodle tools over the app API (same result shapes as browser-client)
+│   ├── browser-client.ts  Moodle tools over the browser session; Panopto recordings
+│   └── grades.ts, quiz.ts, announcements.ts, activity-search.ts   shared shapes and parsers
+├── auth/                  sign-in commands (moodle-app, moodle-browser, union-browser) and verifiers
+├── providers/             MCP tool registration per provider (moodle, union, talis, primo, discovery)
+├── documents/, cache/     extraction and the disposable local document cache
+├── hosted/                Cloud Run runtime, sign-in links, home-egress SOCKS
+└── chatgpt/               relay/ChatGPT app verifiers and companion
+relay-worker/              Cloudflare relay (OAuth, device/runtime routing)
+deploy/                    Cloud Run, OCI and Pi egress deployment scripts (parameterised)
 ```
-
-Add `documents/`, `cache/`, `retrieval/`, shared models, etc. only when implementing those functions. Empty architectural folders do not improve maintainability.
 
 ## Reuse and dependencies
 
@@ -120,7 +132,6 @@ The project policy is **reuse before rewrite**, but only after review.
 
 Current approved provider reuse is recorded in `THIRD_PARTY.md`:
 
-- `moodle-mcp@0.2.0` as an installed local child MCP;
 - a pinned `primo-mcp-server` Git commit through `uvx`.
 
 Before adopting or upgrading a provider dependency, review:
@@ -144,13 +155,19 @@ Current local configuration includes:
 
 ```text
 UCL_MOODLE_URL
-UCL_MOODLE_TOKEN
+UCL_MOODLE_TOKEN / MOODLE_TOKEN
+UCL_MOODLE_APP_TOKEN_FILE
+MOODLE_TIMEZONE
+STUDY_CONNECTOR_PROVIDERS
 UCL_STUDY_DISABLE_PRIMO
+PRIMO_BASE_URL / PRIMO_VID / PRIMO_INSTITUTION_NAME / PRIMO_TAB_EVERYTHING / PRIMO_SCOPE_COMBINED
+UCL_PUBLIC_RELAY_ORIGIN
+UCL_RELAY_MCP_URL
 UCL_READING_LISTS_BASE_URL
 UCL_DISCOVERY_BASE_URL
 ```
 
-Never commit a real Moodle token, cookie/session state, browser profile or private signed URL. CI must not require the user's UCL credentials.
+`.env.example` documents each one. Never commit a real Moodle token, cookie/session state, browser profile or private signed URL. CI must not require the user's UCL credentials.
 
 The connector must remain useful in a clear partially configured state: public ReadingLists/Primo/Discovery functionality can exist while Moodle reports that authentication is not configured.
 
@@ -181,3 +198,16 @@ A change is not complete when it materially alters any of these without updating
 - cache/index behavior;
 - local setup or test procedure;
 - supported/unsupported provider actions.
+
+## Publishing
+
+The plan is to make this repository public as the product (issue to be opened when work starts). In order:
+
+1. Keep code and docs free of one deployment's facts (see "GitHub versus local" and `AGENTS.md`).
+2. Clean the history with `git filter-repo --replace-text` on a fresh mirror clone. Replace the relay hostname, Pi SSH aliases and other deployment facts with placeholders, then review the full rewritten log.
+3. Push the cleaned history to a **new** public repository. GitHub keeps every PR's original commits (`refs/pull/*`), so a cleaned force-push to this repository would still expose them once public.
+4. Rename this repository to `<name>-archive`, archive it, and move open issues with `gh issue transfer`.
+5. Point Cloud Run, the relay deploy and local clones at the new repository.
+
+Nothing is made public without the owner's explicit approval.
+

@@ -70,7 +70,7 @@ gcloud auth login
 From the repository root (wrangler must already be logged in for the relay step):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\deploy.ps1 -ProjectId <project-id> -BillingAccount <billing-account-id>
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\deploy.ps1 -ProjectId <project-id> -BillingAccount <billing-account-id> -RelayOrigin https://<relay-host>
 ```
 
 The script is idempotent. It creates and configures:
@@ -92,6 +92,15 @@ npm run auth:moodle-browser     # only if the dedicated profile is signed out
 npm run hosted:push-state
 npm run hosted:status
 ```
+
+Then give the runtime the Moodle app token, so Moodle runs on the app API instead of the hosted browser (recordings and the Union still use the browser state):
+
+```powershell
+npm run auth:moodle-app
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\set-moodle-token.ps1 -ProjectId <project>
+```
+
+The token goes into the Secret Manager secret `ucl-moodle-token` (`ucl-moodle-token-<account>` with `-AccountId`) and the service gets it as `UCL_MOODLE_TOKEN`. Later `deploy.ps1` runs pick the secret up automatically. Rerun both commands when the token expires.
 
 `hosted:push-state` copies cookies for UCL, Students' Union and Microsoft sign-in hosts from the connector's own dedicated profiles, never the normal browser profile. It prints counts and domains only.
 

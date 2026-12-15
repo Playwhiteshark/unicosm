@@ -250,10 +250,10 @@ export interface CourseGradeReport {
   status: "complete" | "partial" | "empty" | "unavailable";
   source: {
     provider: "moodle";
-    report: "grade/report/user";
+    report: "grade/report/user" | "gradereport_user_get_grade_items";
     url: string;
     retrievedAt: string;
-    transport: "browser-session";
+    transport: "browser-session" | "app-token";
   };
   columns: string[];
   courseTotal: GradeReportItem | null;

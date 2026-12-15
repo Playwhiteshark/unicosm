@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
 
 export const PRIMO_MCP_CONSTRAINT = "mcp>=1.2,<2";
@@ -6,8 +6,11 @@ export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
 
 export interface MoodleConfig {
   siteUrl: string;
+  /** Moodle app (mobile web service) token; see docs/AUTH.md. */
   token?: string;
-  entrypoint: string;
+  tokenSource?: "environment" | "token-file";
+  /** Time zone used to show Moodle activity dates. */
+  timeZone: string;
   browserProfile: string;
   browserChannel: string;
   browserHeadless: boolean;
@@ -29,7 +32,21 @@ export interface PrimoConfig {
   env: Record<string, string>;
 }
 
+/** Optional modules. Moodle is the core and is always on. */
+export const OPTIONAL_PROVIDERS = ["recordings", "union", "readinglists", "library", "discovery"] as const;
+export type OptionalProvider = (typeof OPTIONAL_PROVIDERS)[number];
+
+export interface MoodleAppTokenFile {
+  version: 1;
+  siteUrl: string;
+  token: string;
+  privateToken?: string;
+  obtainedAt: string;
+}
+
 export interface AppConfig {
+  /** Which optional modules are switched on (STUDY_CONNECTOR_PROVIDERS; default all). */
+  providers: Set<OptionalProvider>;
   moodle: MoodleConfig;
   union: UnionConfig;
   primo: PrimoConfig;
@@ -63,15 +80,38 @@ function optionalBoolean(name: string): boolean | undefined {
   throw new Error(`${name} must be 1 or 0 when set.`);
 }
 
-export function resolveMoodleEntrypoint(): string {
-  const require = createRequire(import.meta.url);
-  const packageJson = require.resolve("moodle-mcp/package.json");
-  return path.join(path.dirname(packageJson), "dist", "server.js");
+export function moodleAppTokenFile(): string {
+  return path.resolve(trimmed("UCL_MOODLE_APP_TOKEN_FILE") ?? ".local/moodle-app-token.json");
+}
+
+/** The token written by `npm run auth:moodle-app`, if it is for this site. */
+function readTokenFile(siteUrl: string): string | undefined {
+  try {
+    const saved = JSON.parse(fs.readFileSync(moodleAppTokenFile(), "utf8")) as Partial<MoodleAppTokenFile>;
+    if (saved.version !== 1 || typeof saved.token !== "string" || !saved.token) return undefined;
+    if (saved.siteUrl && saved.siteUrl.replace(/\/+$/, "") !== siteUrl) return undefined;
+    return saved.token;
+  } catch {
+    return undefined;
+  }
+}
+
+export function enabledProviders(raw = trimmed("STUDY_CONNECTOR_PROVIDERS")): Set<OptionalProvider> {
+  if (!raw || raw.toLowerCase() === "all") return new Set(OPTIONAL_PROVIDERS);
+  const wanted = raw.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (wanted.includes("none")) return new Set();
+  const unknown = wanted.filter((name) => name !== "moodle" && !(OPTIONAL_PROVIDERS as readonly string[]).includes(name));
+  if (unknown.length > 0) {
+    throw new Error(`STUDY_CONNECTOR_PROVIDERS has unknown module(s): ${unknown.join(", ")}. Known: ${OPTIONAL_PROVIDERS.join(", ")}, or all/none.`);
+  }
+  return new Set(wanted.filter((name): name is OptionalProvider => (OPTIONAL_PROVIDERS as readonly string[]).includes(name)));
 }
 
 export function loadConfig(): AppConfig {
-  const moodleSite = trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk";
-  const moodleToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
+  const moodleSite = (trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk").replace(/\/+$/, "");
+  const envToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
+  const fileToken = envToken ? undefined : readTokenFile(moodleSite);
+  const moodleToken = envToken ?? fileToken;
   const browserProfile = path.resolve(trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile");
   const browserChannel =
     trimmed("UCL_MOODLE_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
@@ -79,11 +119,15 @@ export function loadConfig(): AppConfig {
   const unionProfile = path.resolve(trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile");
   const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
 
+  const providers = enabledProviders();
+  if (trimmed("UCL_STUDY_DISABLE_PRIMO") === "1") providers.delete("library");
+
   return {
+    providers,
     moodle: {
-      siteUrl: moodleSite.replace(/\/+$/, ""),
-      ...(moodleToken ? { token: moodleToken } : {}),
-      entrypoint: resolveMoodleEntrypoint(),
+      siteUrl: moodleSite,
+      ...(moodleToken ? { token: moodleToken, tokenSource: envToken ? "environment" as const : "token-file" as const } : {}),
+      timeZone: trimmed("MOODLE_TIMEZONE") ?? "Europe/London",
       browserProfile,
       browserChannel,
       // Windows assistant calls must not create visible browser windows. The
@@ -103,7 +147,7 @@ export function loadConfig(): AppConfig {
       idleTimeoutMs: browserIdleTimeoutMs("UCL_UNION_BROWSER_IDLE_TIMEOUT_MS"),
     },
     primo: {
-      enabled: trimmed("UCL_STUDY_DISABLE_PRIMO") !== "1",
+      enabled: providers.has("library"),
       command: "uvx",
       args: [
         // Upstream does not bound its `mcp` dependency; mcp 2.x removed
@@ -115,11 +159,11 @@ export function loadConfig(): AppConfig {
         "primo-mcp-server",
       ],
       env: {
-        PRIMO_BASE_URL: "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
-        PRIMO_VID: "44UCL_INST:UCL_VU2",
-        PRIMO_INSTITUTION_NAME: "UCL",
-        PRIMO_TAB_EVERYTHING: "Everything",
-        PRIMO_SCOPE_COMBINED: "MyInst_and_CI",
+        PRIMO_BASE_URL: trimmed("PRIMO_BASE_URL") ?? "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
+        PRIMO_VID: trimmed("PRIMO_VID") ?? "44UCL_INST:UCL_VU2",
+        PRIMO_INSTITUTION_NAME: trimmed("PRIMO_INSTITUTION_NAME") ?? "UCL",
+        PRIMO_TAB_EVERYTHING: trimmed("PRIMO_TAB_EVERYTHING") ?? "Everything",
+        PRIMO_SCOPE_COMBINED: trimmed("PRIMO_SCOPE_COMBINED") ?? "MyInst_and_CI",
       },
     },
     readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://ucl.rl.talis.com").replace(

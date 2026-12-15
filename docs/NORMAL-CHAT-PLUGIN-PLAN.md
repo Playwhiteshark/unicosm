@@ -77,7 +77,7 @@ The companion is the only component allowed to reach local Moodle and Students' 
 The internet-facing MCP endpoint is:
 
 ```text
-https://your-relay.your-account.workers.dev/mcp
+https://<relay-host>/mcp
 ```
 
 Responsibilities:
