@@ -2,9 +2,9 @@
 
 ## Goal
 
-Add a very small authenticated Students' Union UCL provider so the connector can answer questions about the student's **actual Union account state** instead of inferring bookings, memberships or other personal state from public pages that may be stale or incomplete.
+The Union provider is a very small authenticated Students' Union UCL reader so the connector can answer questions about the student's **actual Union account state** instead of inferring bookings, memberships or other personal state from public pages that may be stale or incomplete.
 
-The integration is read-only.
+The integration is read-only. It is available in the UCL profile only.
 
 ## Research findings
 
@@ -26,11 +26,11 @@ Useful official pages:
 - https://studentsunionucl.org/how-to/clubs-and-societies/managing-your-membership
 - https://studentsunionucl.org/data-protection-and-privacy-policy
 
-No documented public API for the student's private Union account was found. V1 therefore treats the authenticated, server-rendered My account surface as authoritative for the user's own state.
+No documented public API for the student's private Union account exists, so the provider treats the authenticated, server-rendered My account surface as authoritative for the user's own state.
 
-## Real-account surface acceptance
+## Account surface
 
-Interactive UCL sign-in succeeded on 16 September 2026 and the sanitized account-surface probe confirmed a private account route under `/user/:id` with these live tabs:
+After interactive UCL sign-in, a sanitized probe of the account route (`/user/:id`) showed these tabs (a given student may see fewer):
 
 ```text
 Profile
@@ -53,7 +53,7 @@ Saved
 Log hours
 ```
 
-The sanitized probe deliberately omitted the numeric user ID, account contents, memberships, tickets, orders, names, usernames, UPI values, cookies and browser state.
+The sanitized probe deliberately omits the numeric user ID, account contents, memberships, tickets, orders, names, usernames, UPI values, cookies and browser state.
 
 For assistant access we intentionally expose only the study/activity-relevant read-only sections:
 
@@ -70,20 +70,16 @@ saved
 
 Profile editing, bank details, contact preferences, self-definition and other higher-sensitivity/account-management sections are not exposed through the connector.
 
-The reusable-session verifier passed on 16 September 2026. All eight allowed sections were reachable through the saved Union-only browser state, returned bounded text, and reported only redacted paths/length metadata. The verifier printed no private section content.
-
-The end-to-end local MCP verifier also passed on 16 September 2026. `union_status` confirmed the saved session and `union_account_section` successfully read all eight allowed sections through the actual local stdio MCP server, again printing only redacted paths and content lengths.
-
-The public OAuth relay verifier then passed the full real-user Union path on 16 September 2026. Through the live production MCP endpoint it called `union_status` plus all eight allowed `union_account_section` values via Worker -> Durable Object -> companion WebSocket -> local stdio MCP -> Students' Union UCL, then rechecked Union authentication after OAuth refresh. The verifier reported `providerReadsPerformed.union: true`, `unionSections: 8`, and `privateUnionContentPrinted: false`.
+The verifiers (`npm run verify:union-account` for the saved session, `verify:union-mcp` for the local stdio MCP path) read all eight allowed sections and print only redacted paths and length metadata, never private section content.
 
 ## Smallest architecture
 
 Reuse the successful Moodle pattern without coupling the two sessions:
 
 ```text
-one-time headed Edge login
+one-time headed browser login
   -> UCL SSO handled interactively by the user
-  -> save only studentsunionucl.org cookies/storage under .local/
+  -> save only studentsunionucl.org cookies/storage under the settings folder
   -> normal connector calls restore that Union-only session
   -> read My account through a headless browser
 ```
@@ -109,16 +105,16 @@ union_account_section
 The authentication command is:
 
 ```powershell
-npm run auth:union-browser
+unicosm signin union       # developers: npm run auth:union-browser
 ```
 
-The reusable-session reachability verifier is:
+The reusable-session reachability verifier (developers) is:
 
 ```powershell
 npm run verify:union-account
 ```
 
-The end-to-end local MCP verifier is:
+The end-to-end local MCP verifier (developers) is:
 
 ```powershell
 npm run verify:union-mcp
@@ -129,14 +125,14 @@ Both local verifiers deliberately print only redacted paths, content lengths and
 The authentication probe writes a sanitized shape report to:
 
 ```text
-.local/union-browser-report.json
+<settings folder>/union-browser-report.json
 ```
 
 The report contains no names, usernames, UPI values, ticket/order data, memberships or cookies.
 
 ## Production boundary
 
-The public ChatGPT surface is deliberately narrower than the local provider. The production 17-tool relay exposes only these Union tools:
+The public relay surface is deliberately narrower than the local provider. It exposes only these Union tools:
 
 ```text
 union_status
@@ -145,14 +141,4 @@ union_account_section
 
 The broader `union_account_overview` tool is blocked by the production tool policy.
 
-Production gates:
-
-1. real Union login succeeds — **passed**;
-2. sanitized private-account surface discovery — **passed**;
-3. all eight allowed sections are reachable through the reusable Union-only session — **passed**;
-4. local MCP tool path — **passed**;
-5. production allowlist + relay schema + reviewer fixtures + privacy/submission docs — **implemented and merged**;
-6. updated Worker reviewer acceptance — **passed**;
-7. real-user public OAuth relay reads for `union_status` + all eight allowed account sections — **passed**.
-
-The Students' Union integration is therefore production-accepted at the connector/relay layer. Remaining work is plugin publication and ordinary-Chat acceptance, not Union backend engineering.
+The relay's real-user verifier (`npm run verify:relay-oauth`) exercises `union_status` plus all eight allowed `union_account_section` values end to end and rechecks Union authentication after OAuth refresh, printing only counts (for example `unionSections: 8`, `privateUnionContentPrinted: false`).

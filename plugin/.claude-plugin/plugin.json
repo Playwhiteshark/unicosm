@@ -1,0 +1,13 @@
+{
+  "name": "unicosm",
+  "displayName": "Unicosm",
+  "version": "0.1.0",
+  "description": "Read-only access to your own university study material: Moodle courses, deadlines, grades and files, plus optional lecture recordings, reading lists, library search and (UCL only) Students' Union account. Bundles the Unicosm MCP server (npx -y unicosm-mcp serve) and a skill for setup, good tool use and adding your university. Not affiliated with UCL or Students' Union UCL. The npm package is not published yet.",
+  "author": {
+    "name": "Playwhiteshark",
+    "url": "https://github.com/Playwhiteshark"
+  },
+  "homepage": "https://github.com/Playwhiteshark/unicosm#readme",
+  "repository": "https://github.com/Playwhiteshark/unicosm",
+  "keywords": ["moodle", "university", "students", "study", "panopto", "reading-lists", "library", "mcp", "read-only"]
+}

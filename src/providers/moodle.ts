@@ -427,8 +427,8 @@ export class MoodleProvider {
           type: "text" as const,
           text: [
             "Moodle is not authenticated locally.",
-            "Run `study-connector signin moodle` and sign in to Moodle as you normally would (this gets a Moodle app token), then restart/retry the connector.",
-            "Lecture recordings additionally need `study-connector signin recordings`.",
+            "Run `unicosm signin moodle` and sign in to Moodle as you normally would (this gets a Moodle app token), then restart/retry the connector.",
+            "Lecture recordings additionally need `unicosm signin recordings`.",
           ].join("\n"),
         },
       ],
@@ -463,7 +463,7 @@ export class MoodleProvider {
         isError: true,
         content: [{
           type: "text" as const,
-          text: "Lecture recordings (Panopto) need the Moodle browser sign-in: run `study-connector signin recordings`, complete normal SSO, then retry.",
+          text: "Lecture recordings (Panopto) need the Moodle browser sign-in: run `unicosm signin recordings`, complete normal SSO, then retry.",
         }],
       };
     }

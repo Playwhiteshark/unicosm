@@ -1,0 +1,17 @@
+{
+  "name": "unicosm",
+  "description": "Unicosm: a read-only connector that lets AI assistants read a student's own university material (Moodle, lecture recordings, reading lists, library). Not affiliated with UCL or Students' Union UCL.",
+  "owner": {
+    "name": "Playwhiteshark",
+    "url": "https://github.com/Playwhiteshark"
+  },
+  "plugins": [
+    {
+      "name": "unicosm",
+      "source": "./plugin",
+      "description": "Unicosm MCP server (read-only Moodle, recordings, reading lists, library) plus a skill for setup, using the tools well and adding your university. The npm package unicosm-mcp is not published yet.",
+      "category": "education",
+      "tags": ["moodle", "university", "study", "mcp"]
+    }
+  ]
+}

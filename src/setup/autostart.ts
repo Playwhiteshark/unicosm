@@ -1,5 +1,5 @@
 /**
- * Start `study-connector helper` when you log in, using each system's own
+ * Start `unicosm helper` when you log in, using each system's own
  * mechanism: a Task Scheduler task (Windows), a LaunchAgent (macOS) or a
  * systemd user service (Linux). Setup only does this when you say yes.
  */
@@ -10,7 +10,7 @@ import path from "node:path";
 
 import type { LaunchCommand } from "./assistants.js";
 
-export const AUTOSTART_NAME = "study-connector-helper";
+export const AUTOSTART_NAME = "unicosm-helper";
 
 export function launchAgentPlist(launch: LaunchCommand, logDir: string): string {
   const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -34,7 +34,7 @@ ${[launch.command, ...launch.args].map((part) => `    <string>${esc(part)}</stri
 export function systemdUnit(launch: LaunchCommand): string {
   const quoted = [launch.command, ...launch.args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(" ");
   return `[Unit]
-Description=Study Connector helper (connects this computer to your relay)
+Description=Unicosm helper (connects this computer to your relay)
 After=network-online.target
 
 [Service]

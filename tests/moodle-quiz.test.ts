@@ -275,7 +275,7 @@ test("quizResults marks one broken quiz unavailable but propagates session failu
 
   const expired = client({
     activities,
-    quizPage: () => new Error("UCL Moodle browser session is not usable or has expired. Run `study-connector signin recordings` locally to refresh it, then retry."),
+    quizPage: () => new Error("UCL Moodle browser session is not usable or has expired. Run `unicosm signin recordings` locally to refresh it, then retry."),
   });
   await assert.rejects(() => expired.client.quizResults(900001), /has expired/);
   await expired.client.close();

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Deploy (or update) the always-on UCL Study Connector runtime on Google Cloud Run.
+  Deploy (or update) the always-on Unicosm runtime on Google Cloud Run.
 
 .DESCRIPTION
   Idempotent. Creates, if missing: required APIs, an Artifact Registry repo that
@@ -78,6 +78,8 @@ function Invoke-Wrangler {
   $previous = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
+    # Your own relay settings (written by `unicosm setup relay`) win over the template.
+    if (Test-Path "wrangler.local.jsonc") { $Arguments = @($Arguments + @("--config", "wrangler.local.jsonc")) }
     if ($InputText) { $InputText | & npx wrangler @Arguments 2>&1 | ForEach-Object { "$_" } }
     else { & npx wrangler @Arguments 2>&1 | ForEach-Object { "$_" } }
   } finally { $ErrorActionPreference = $previous }
@@ -138,7 +140,7 @@ Invoke-Gcloud services enable run.googleapis.com cloudbuild.googleapis.com artif
 if (-not (Test-Gcloud artifacts repositories describe $repo --location $Region)) {
   Write-Host "Creating Artifact Registry repository $repo..."
   Invoke-Gcloud artifacts repositories create $repo --repository-format docker --location $Region `
-    --description "UCL Study Connector runtime image"
+    --description "Unicosm runtime image"
 }
 # Keep only the newest image so storage stays inside the 0.5 GB free tier.
 $policy = Join-Path ([System.IO.Path]::GetTempPath()) "ucl-ar-cleanup.json"
@@ -160,7 +162,7 @@ if (-not (Test-Gcloud storage buckets describe "gs://$bucket")) {
 
 if (-not (Test-Gcloud iam service-accounts describe $serviceAccount)) {
   Write-Host "Creating runtime service account..."
-  Invoke-Gcloud iam service-accounts create $Service --display-name "UCL Study Connector runtime"
+  Invoke-Gcloud iam service-accounts create $Service --display-name "Unicosm runtime"
 }
 Invoke-Gcloud storage buckets add-iam-policy-binding "gs://$bucket" --member "serviceAccount:$serviceAccount" --role roles/storage.objectAdmin --quiet | Out-Null
 
@@ -240,7 +242,7 @@ Write-Host "Runtime health: ok=$($health.ok)"
 
 if ($accountMode) {
   if ($BillingAccount) {
-    Invoke-Gcloud billing budgets create --billing-account $BillingAccount --display-name "UCL Study Connector $AccountId guard" `
+    Invoke-Gcloud billing budgets create --billing-account $BillingAccount --display-name "Unicosm $AccountId guard" `
       --budget-amount 1 --threshold-rule percent=0.01 --threshold-rule percent=1.0 --filter-projects "projects/$ProjectId"
   }
   Write-Host ""
@@ -276,7 +278,7 @@ $token = $null
 
 if ($BillingAccount) {
   Write-Host "Creating a 1 GBP/USD budget alert so any accidental spend is visible..."
-  Invoke-Gcloud billing budgets create --billing-account $BillingAccount --display-name "UCL Study Connector guard" `
+  Invoke-Gcloud billing budgets create --billing-account $BillingAccount --display-name "Unicosm guard" `
     --budget-amount 1 --threshold-rule percent=0.01 --threshold-rule percent=1.0 --filter-projects "projects/$ProjectId"
 }
 

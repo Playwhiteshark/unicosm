@@ -46,7 +46,7 @@ export function createRelayOAuthProvider(
       ...authorizationServers,
       scopes_supported: ["mcp:read"],
       bearer_methods_supported: ["header"],
-      resource_name: "UCL Study Connector",
+      resource_name: "Unicosm",
     },
     clientIdMetadataDocumentEnabled: true,
     // Refreshing a grant re-checks that its account is still enabled, so a

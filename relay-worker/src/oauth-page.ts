@@ -25,14 +25,14 @@ export function pairingPage(clientName: string, error?: string, reviewerEnabled 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect UCL Study Connector</title>
+<title>Connect Unicosm</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}input,button{font:inherit;padding:.7rem;width:100%;box-sizing:border-box;margin:.25rem 0 .75rem}button{margin-top:.5rem}.error{font-weight:600}hr{margin:2rem 0}
 </style>
 </head>
 <body>
-<h1>Connect UCL Study Connector</h1>
-<p><strong>${safeClient}</strong> is requesting read-only access to UCL Study Connector.</p>
+<h1>Connect Unicosm</h1>
+<p><strong>${safeClient}</strong> is requesting read-only access to Unicosm.</p>
 <p>For normal use, enter your private pairing code. Your UCL password is never stored; sign-in sessions stay in your own connector runtime.</p>
 ${errorMarkup}
 <form method="post">

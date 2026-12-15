@@ -8,13 +8,14 @@ COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
 
 COPY src ./src
+COPY profiles ./profiles
 RUN npm run build \
     && npm prune --omit=dev \
     && install -d -m 0700 /data /data/union-browser-profile /data/document-cache
 
 ENV NODE_ENV=production \
-    STUDY_CONNECTOR_HOME=/data \
-    STUDY_CONNECTOR_BROWSER=chromium \
+    UNICOSM_HOME=/data \
+    UNICOSM_BROWSER=chromium \
     UCL_MOODLE_BROWSER_HEADLESS=0 \
     UCL_MOODLE_BROWSER_PROFILE=/data/moodle-browser-profile \
     UCL_UNION_BROWSER_PROFILE=/data/union-browser-profile \

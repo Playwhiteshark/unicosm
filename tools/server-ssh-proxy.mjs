@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import WebSocket from "ws";
 
-export const PI_SSH_FRAME_TYPE = Object.freeze({
+export const SSH_FRAME_TYPE = Object.freeze({
   OPEN: 1,
   OPEN_OK: 2,
   OPEN_FAIL: 3,
@@ -17,7 +17,7 @@ export const PI_SSH_FRAME_TYPE = Object.freeze({
 });
 
 const HEADER_BYTES = 5;
-// Relay-owned /pi/* shortcuts use 0x80000000..0xffffffff.
+// 0x80000000..0xffffffff is reserved for the relay itself.
 // Pick a fresh low-range ID for every ProxyCommand process.
 export function createProxyStreamId() {
   return randomInt(1, 0x8000_0000);
@@ -30,7 +30,7 @@ const OPEN_TIMEOUT_MS = 15_000;
 // OpenSSH ProxyCommand works before dist/ has been built. A deterministic test
 // verifies both codecs produce and consume identical bytes.
 export function encodeProxyFrame(type, streamId, payload = new Uint8Array()) {
-  if (!Number.isInteger(type) || type < PI_SSH_FRAME_TYPE.OPEN || type > PI_SSH_FRAME_TYPE.CLOSE) {
+  if (!Number.isInteger(type) || type < SSH_FRAME_TYPE.OPEN || type > SSH_FRAME_TYPE.CLOSE) {
     throw new Error(`Unknown tunnel frame type: ${String(type)}.`);
   }
   if (!Number.isInteger(streamId) || streamId < 0 || streamId > 0xffff_ffff) {
@@ -48,7 +48,7 @@ export function decodeProxyFrame(data) {
   const bytes = toUint8Array(data);
   if (bytes.byteLength < HEADER_BYTES) throw new Error("Tunnel frame is shorter than its header.");
   const type = bytes[0];
-  if (!Number.isInteger(type) || type < PI_SSH_FRAME_TYPE.OPEN || type > PI_SSH_FRAME_TYPE.CLOSE) {
+  if (!Number.isInteger(type) || type < SSH_FRAME_TYPE.OPEN || type > SSH_FRAME_TYPE.CLOSE) {
     throw new Error(`Unknown tunnel frame type: ${String(type)}.`);
   }
   return {
@@ -160,7 +160,7 @@ export function runProxyCommand() {
 
   websocket.once("open", () => {
     websocket.send(
-      encodeProxyFrame(PI_SSH_FRAME_TYPE.OPEN, STREAM_ID, "127.0.0.1:22"),
+      encodeProxyFrame(SSH_FRAME_TYPE.OPEN, STREAM_ID, "127.0.0.1:22"),
       { binary: true },
       (error) => {
         if (error) finish(1, `Could not request the SSH tunnel: ${error.message}`);
@@ -185,12 +185,12 @@ export function runProxyCommand() {
     if (frame.streamId !== STREAM_ID) return;
 
     if (!opened) {
-      if (frame.type === PI_SSH_FRAME_TYPE.OPEN_FAIL) {
+      if (frame.type === SSH_FRAME_TYPE.OPEN_FAIL) {
         const reason = new TextDecoder().decode(frame.payload).slice(0, 200) || "request rejected";
         finish(1, `Admin tunnel could not open SSH: ${reason}`);
         return;
       }
-      if (frame.type !== PI_SSH_FRAME_TYPE.OPEN_OK) {
+      if (frame.type !== SSH_FRAME_TYPE.OPEN_OK) {
         finish(1, "Admin tunnel returned data before OPEN_OK.");
         return;
       }
@@ -200,7 +200,7 @@ export function runProxyCommand() {
       process.stdin.on("data", (chunk) => {
         process.stdin.pause();
         websocket.send(
-          encodeProxyFrame(PI_SSH_FRAME_TYPE.DATA, STREAM_ID, chunk),
+          encodeProxyFrame(SSH_FRAME_TYPE.DATA, STREAM_ID, chunk),
           { binary: true },
           (error) => {
             if (error) finish(1, `Admin tunnel write failed: ${error.message}`);
@@ -211,7 +211,7 @@ export function runProxyCommand() {
       process.stdin.once("end", () => {
         if (websocket.readyState !== WebSocket.OPEN) return;
         websocket.send(
-          encodeProxyFrame(PI_SSH_FRAME_TYPE.CLOSE, STREAM_ID),
+          encodeProxyFrame(SSH_FRAME_TYPE.CLOSE, STREAM_ID),
           { binary: true },
           (error) => {
             if (error) finish(1, `Admin tunnel close failed: ${error.message}`);
@@ -224,14 +224,14 @@ export function runProxyCommand() {
       return;
     }
 
-    if (frame.type === PI_SSH_FRAME_TYPE.DATA) {
+    if (frame.type === SSH_FRAME_TYPE.DATA) {
       if (!process.stdout.write(frame.payload)) {
         websocket.pause();
         process.stdout.once("drain", () => websocket.resume());
       }
       return;
     }
-    if (frame.type === PI_SSH_FRAME_TYPE.CLOSE) finish(0);
+    if (frame.type === SSH_FRAME_TYPE.CLOSE) finish(0);
   });
 
   websocket.once("error", (error) => finish(1, `Admin tunnel WebSocket failed: ${error.message}`));

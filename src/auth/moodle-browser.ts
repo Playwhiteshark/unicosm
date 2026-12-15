@@ -296,7 +296,7 @@ async function saveReusableMoodleState(
 
 async function main(): Promise<void> {
   const site = normalizeSite(env("UCL_MOODLE_URL") ?? DEFAULT_SITE);
-  const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? resolveBrowser(env("STUDY_CONNECTOR_BROWSER"));
+  const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? resolveBrowser(env("UNICOSM_BROWSER"));
   const profileDirectory = path.resolve(env("UCL_MOODLE_BROWSER_PROFILE") ?? dataPath("moodle-browser-profile"));
   const storageStatePath = browserStorageStatePath(profileDirectory);
   const reportPath = dataPath("moodle-browser-report.json");
@@ -382,7 +382,7 @@ async function main(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     if (/channel|executable|browser/i.test(message)) {
       console.error(`Browser launch failed using channel '${channel}'.`);
-      console.error("The connector uses an installed Edge, Chrome, Brave or Chromium. Choose one with STUDY_CONNECTOR_BROWSER (edge, chrome, brave, chromium or a full path).");
+      console.error("The connector uses an installed Edge, Chrome, Brave or Chromium. Choose one with UNICOSM_BROWSER (edge, chrome, brave, chromium or a full path).");
     }
     throw error;
   } finally {

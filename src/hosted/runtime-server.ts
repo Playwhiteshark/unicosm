@@ -49,7 +49,7 @@ export function authProviderForError(tool: string, message: string): SigninProvi
 /** Remove local-laptop instructions that make no sense for the hosted runtime. */
 export function hostedErrorText(message: string): string {
   const text = message
-    .replace(/\s*Run `(?:npm run auth:[a-z-]+|study-connector signin [a-z]+)`[^.]*(\.[^.]*retry)?\.?/gi, "")
+    .replace(/\s*Run `(?:npm run auth:[a-z-]+|(?:unicosm|study-connector) signin [a-z]+)`[^.]*(\.[^.]*retry)?\.?/gi, "")
     .replace(/[\r\n\t]+/g, " ")
     .trim();
   return /Moodle app token/i.test(text)

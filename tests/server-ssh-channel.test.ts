@@ -13,10 +13,10 @@ import {
   createProxyStreamId,
   decodeProxyFrame,
   encodeProxyFrame,
-  PI_SSH_FRAME_TYPE,
-} from "../tools/pi-ssh-proxy.mjs";
+  SSH_FRAME_TYPE,
+} from "../tools/server-ssh-proxy.mjs";
 
-test("Pi SSH proxy uses only the client-owned low stream ID range", () => {
+test("server SSH proxy uses only the client-owned low stream ID range", () => {
   for (let index = 0; index < 100; index += 1) {
     const streamId = createProxyStreamId();
     assert.ok(streamId >= 1);
@@ -24,8 +24,8 @@ test("Pi SSH proxy uses only the client-owned low stream ID range", () => {
   }
 });
 
-test("Pi SSH proxy frame codec matches the hosted egress protocol", () => {
-  assert.deepEqual(PI_SSH_FRAME_TYPE, EGRESS_FRAME_TYPE);
+test("server SSH proxy frame codec matches the hosted egress protocol", () => {
+  assert.deepEqual(SSH_FRAME_TYPE, EGRESS_FRAME_TYPE);
   const payload = new Uint8Array([0, 1, 127, 128, 255]);
   for (const type of Object.values(EGRESS_FRAME_TYPE)) {
     const canonical = encodeEgressFrame(type, 0xfedc_ba98, payload);
@@ -35,8 +35,8 @@ test("Pi SSH proxy frame codec matches the hosted egress protocol", () => {
   }
 });
 
-test("Pi admin mode permits only the exact loopback SSH and Shortcut targets", () => {
-  const agentPath = fileURLToPath(new URL("../deploy/pi-egress/egress_agent.py", import.meta.url));
+test("admin mode permits only the server's own SSH port", () => {
+  const agentPath = fileURLToPath(new URL("../deploy/home-egress/egress_agent.py", import.meta.url));
   const python = String.raw`
 import importlib.util
 import sys
@@ -55,8 +55,8 @@ sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 
 assert module.parse_target(b"127.0.0.1:22", "admin") == ("127.0.0.1", 22)
-assert module.parse_target(b"127.0.0.1:8765", "admin") == ("127.0.0.1", 8765)
 for target in (
+    b"127.0.0.1:8765",
     b"localhost:22",
     b"127.0.0.1:2222",
     b"127.0.0.1:022",

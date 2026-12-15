@@ -21,7 +21,7 @@ export type ProductionMcpLaunch = {
   env?: Record<string, string>;
 };
 
-const SETTING_PREFIXES = ["UCL_", "STUDY_CONNECTOR_", "MOODLE_", "PRIMO_", "PLAYWRIGHT_", "XDG_"];
+const SETTING_PREFIXES = ["UCL_", "UNICOSM_", "MOODLE_", "PRIMO_", "PLAYWRIGHT_", "XDG_"];
 const EXTRA_SYSTEM_KEYS = ["DISPLAY", "XAUTHORITY", "PROGRAMFILES(X86)", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"];
 /** Secrets the helper or server needs but the connector itself never does. */
 const WITHHELD = /^(UCL_RELAY_|UCL_RUNTIME_TOKEN$|UCL_EGRESS_|UCL_ADMIN_)/;
@@ -29,7 +29,7 @@ const WITHHELD = /^(UCL_RELAY_|UCL_RUNTIME_TOKEN$|UCL_EGRESS_|UCL_ADMIN_)/;
 /**
  * Environment for the connector process the helper starts: the SDK's minimal
  * system set, plus the connector's own settings (so container ENV and
- * STUDY_CONNECTOR_HOME reach it), minus the relay's secrets.
+ * UNICOSM_HOME reach it), minus the relay's secrets.
  */
 export function connectorChildEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = { ...getDefaultEnvironment() };

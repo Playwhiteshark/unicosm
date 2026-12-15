@@ -1,100 +1,107 @@
-# Study Connector (UCL)
+# Unicosm
 
-A read-only connector that lets AI assistants (Claude, ChatGPT, Codex, Cursor and other MCP clients) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus optional lecture recordings, reading lists, library search and your Students' Union account. It was built for UCL and works with any Moodle site for the Moodle parts.
+**All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Codex, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, reading lists, library search and your students' union account.
 
-It never submits, posts, enrols or changes anything, and it only ever sees what your own account can see.
+It is read-only: it never submits, posts, enrols or changes anything, and it only sees what your own account can see. It comes set up for **UCL**; any other university's Moodle works too, and an assistant can add the rest of your university's systems for you (see [Other universities](#other-universities)).
 
-> **Not affiliated with UCL or Students' Union UCL.** This is an independent student project. It signs in as you through your university's normal login page and reads only your own pages. The Students' Union module works only with Students' Union UCL.
+> **Not affiliated with UCL or Students' Union UCL.** Unicosm is an independent student project. It signs in as you through your university's normal login page and reads only your own pages. The Students' Union module works only with Students' Union UCL.
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22 or newer. The npm package `unicosm-mcp` is not published yet; until it is, run it from a clone:
 
 ```powershell
-git clone https://github.com/Playwhiteshark/UCL-Study-Connector.git
-cd UCL-Study-Connector
+git clone https://github.com/Playwhiteshark/unicosm.git
+cd unicosm
 npm ci
 npm run setup
 ```
 
-`npm run setup` (the same as `study-connector setup` once linked with `npm link`) asks one thing at a time:
+Once published, that becomes `npx -y unicosm-mcp setup`. Setup asks one thing at a time:
 
-1. your Moodle address (UCL by default) and time zone;
-2. which modules to include;
+1. your university (UCL, or any other Moodle);
+2. which parts to include;
 3. which installed browser to use for recordings and the Union (see [Browser](#browser));
-4. how you'll use it (see [Ways to run it](#ways-to-run-it));
+4. which assistants should reach it (see [Ways to run it](#ways-to-run-it));
 5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored;
-6. offers to add the connector to Claude Desktop, Claude Code, Codex or Cursor on this computer (each one only if you say yes, with a backup of its config), and prints a snippet for anything else;
-7. for web and phone use, sets up your relay.
+6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (each only if you say yes, with a backup of its config), and prints a snippet for anything else;
+7. for web and phone use, sets up your own relay.
 
-`study-connector status` shows what is set up at any time, without showing any secrets.
+`unicosm status` shows what is set up at any time, without showing any secrets.
+
+### With an assistant
+
+- **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`. The plugin adds the connector and the Unicosm skill, which can run setup with you, fix sign-in problems and add your university.
+- **Codex and other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
+- **Claude Desktop:** a one-click extension is built with `npm run build:mcpb` (see [`mcpb/`](mcpb)).
 
 ## Ways to run it
 
 | | Who can use it | What runs where | Extra you need |
 |---|---|---|---|
-| **1. Just this computer** | Assistants installed on this computer | They start `study-connector serve` themselves | Nothing |
-| **2. Web and phone, while this computer is on** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `study-connector helper` on this computer | A free Cloudflare account |
-| **3. Always on** | The same, with this computer off | The same relay + the connector on a machine that is always on | A machine you run |
+| **1. Just this computer** | Assistants installed on this computer | They start `unicosm serve` themselves | Nothing |
+| **2. Web and phone, while this computer is on** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `unicosm helper` on this computer | A free Cloudflare account |
+| **3. Always on** | The same, with this computer off | The same relay + Unicosm on a machine that is always on | A machine you run |
 
-Each way adds to the one before. Modes 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. It stores no university passwords or files. `study-connector setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. See [docs/RUN-MODES.md](docs/RUN-MODES.md) for details.
+Each way adds to the one before. Ways 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. It stores no university passwords or files. `unicosm setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. Details: [docs/RUN-MODES.md](docs/RUN-MODES.md).
 
-**Always on.** The connector does not care what machine it runs on. It needs:
-
-- Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both);
-- a display for the browser when signing in, or Xvfb (the container images include it);
-- an outbound internet connection. No inbound port is needed if it runs `study-connector helper`.
-
-Setting that machine up is up to you. `deploy/` holds worked examples, not requirements: Google Cloud Run (`deploy/cloud-run`, which also adds phone-friendly sign-in links through `study-connector server`), Oracle Cloud (`deploy/oci`) and a Raspberry Pi that lends a home connection (`deploy/pi-egress`).
+**Always on.** Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection).
 
 ## Browser
 
 Moodle itself needs no browser: it uses Moodle's own app sign-in and API. Lecture recordings and the Students' Union need one, because those sites have no API for students.
 
-- The connector **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another, and never changes your default browser.
-- It always runs **hidden**, with **its own separate profile**. Your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
-- `STUDY_CONNECTOR_BROWSER` chooses: `auto` (default: Edge on Windows, Chrome on macOS and Linux, then whatever else is installed), `edge`, `chrome`, `brave`, `chromium`, or the full path to a Chromium-based browser.
+- Unicosm **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another and never changes your default browser.
+- It always runs **hidden**, with **its own separate profile**: your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
+- `UNICOSM_BROWSER` chooses: `auto` (default: Edge on Windows, Chrome on macOS and Linux, then whatever else is installed), `edge`, `chrome`, `brave`, `chromium`, or the full path to a Chromium-based browser.
 - Only if none is installed does setup offer to download a private copy of Chromium (about 150 MB, no shortcut, not your default browser), and only after you say yes.
 - Firefox and Safari can't be used: the browser automation works with Chromium-family browsers.
 
 ## Settings
 
-Settings live in one file in your user folder, written by setup and safe to edit:
+Settings live in one folder in your user account, written by setup and safe to edit:
 
 | System | Folder |
 |---|---|
-| Windows | `%APPDATA%\study-connector` |
-| macOS | `~/Library/Application Support/study-connector` |
-| Linux | `~/.local/share/study-connector` (or `$XDG_DATA_HOME`) |
+| Windows | `%APPDATA%\unicosm` |
+| macOS | `~/Library/Application Support/unicosm` |
+| Linux | `~/.local/share/unicosm` (or `$XDG_DATA_HOME`) |
 
-The folder holds `settings.env`, the saved sign-ins (the Moodle app token and the separate browser profiles) and the document cache. Treat it like a password: never share or commit it. `STUDY_CONNECTOR_HOME` moves the whole folder. A `.env` in the project folder is also read and wins over `settings.env` (handy for development). A clone that already has a `.local` folder keeps using it. Every setting is listed in [`examples/settings.example.env`](examples/settings.example.env).
+It holds `settings.env`, your own university profiles, the saved sign-ins (the Moodle app token and the separate browser profiles) and the document cache. Treat it like a password: never share or commit it. `UNICOSM_HOME` moves the whole folder. A `.env` in the project folder is also read and wins over `settings.env` (handy for development). Folders and `STUDY_CONNECTOR_*` settings from before the rename keep working. Every setting is listed in [`examples/settings.example.env`](examples/settings.example.env).
 
-**Another university.** Set `UCL_MOODLE_URL` to your Moodle. Moodle and recordings (if your Moodle uses Panopto) work as they are. Reading lists, the library and Discovery point at UCL's services unless you change their addresses (`UCL_READING_LISTS_BASE_URL`, `PRIMO_*`, `UCL_DISCOVERY_BASE_URL`), and the Union module is UCL-only. For always-on use through a home connection, set `STUDY_CONNECTOR_EGRESS_HOSTS` to your university's domains.
+## Other universities
+
+Everything specific to one university lives in a **profile**: a small JSON file with the Moodle address, time zone, which parts apply, and the addresses of the reading-list, library and repository systems. [`profiles/ucl.json`](profiles/ucl.json) is built in; your own go in `<settings folder>/profiles/`, and `UNICOSM_PROFILE` picks one.
+
+- **Moodle** works at any university: choose "Somewhere else" in setup and give your Moodle address.
+- **Lecture recordings** work wherever Moodle links Panopto.
+- **Reading lists (Talis) and library search (Primo)** are used by many universities and only need their addresses in your profile.
+- **Anything else** (a different students' union, a timetable, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests.
 
 ## Commands
 
 ```text
-study-connector setup | setup relay | status
-study-connector serve | helper | server | start
-study-connector signin moodle | recordings | union     (--status, --forget for moodle)
-study-connector server-push | server-link <moodle|union> | server-status
+unicosm setup | setup relay | status
+unicosm serve | helper | server | start
+unicosm signin moodle | recordings | union     (--status, --forget for moodle)
+unicosm server-push | server-link <moodle|union> | server-status
 ```
 
-From a clone without `npm link`, use `npm run cli -- <command>`. The older `npm run auth:*`, `chatgpt:companion` and `hosted:*` scripts still work.
+From a clone, use `npm run cli -- <command>` (or `npm link` once to get `unicosm`). The older `npm run auth:*`, `chatgpt:companion` and `hosted:*` scripts still work, and `study-connector` is kept as an alias of `unicosm`.
 
-## How it works today
+## How it works
 
-**Moodle runs on the Moodle app API (15 December 2026).** `npm run auth:moodle-app` signs in with normal UCL/Microsoft SSO through Moodle's own app-launch page and keeps the same token the official Moodle app gets. Every Moodle tool except lecture recordings then calls Moodle's REST and file endpoints directly, with no browser, cookies or Pi. It has been verified on the real account: 14 courses, 500 activities, files, grades, quizzes, announcements and PDF reads, through the public MCP surface. See [`docs/AUTH.md`](docs/AUTH.md) and [#92](https://github.com/Playwhiteshark/UCL-Study-Connector/issues/92).
+Moodle runs on the Moodle app API: `unicosm signin moodle` signs in through your university's normal login on Moodle's own app-launch page and keeps the same kind of token the official Moodle app gets. Every Moodle tool except lecture recordings then calls Moodle's web services and file endpoints directly, with no browser or cookies. See [`docs/AUTH.md`](docs/AUTH.md).
 
-The earlier browser-session path is unchanged. It is the Moodle fallback when no token is configured, and the route for Panopto recordings and the Students' Union.
+The browser-session path is the Moodle fallback when no token is configured, and the route for Panopto recordings and the Students' Union.
 
-The connector remains read-only against authoritative academic/library systems. Local session state and the extracted-document cache are disposable machine-local state.
+Unicosm stays read-only against the university's systems. Local session state and the extracted-document cache are disposable state on your own computer.
 
-Current components:
+Components:
 
 - **Moodle app token: the default Moodle transport.** It uses a strict read-only allowlist of web service functions, honest identification, and opaque file IDs, so no token ever reaches the model. The code is in `src/moodle/ws-client.ts` and `src/moodle/token-client.ts`.
 - **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb. The RSS token visible in Moodle is not an API token.
-- **Optional modules.** `STUDY_CONNECTOR_PROVIDERS` chooses which modules register their tools: `recordings,union,readinglists,library,discovery` (default `all`; `none` for Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables.
+- **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
 - **UCL Explore / Primo.** Pinned `geheharidas/primo-mcp-server` through `uvx` against UCL's public Primo endpoint.
@@ -141,17 +148,17 @@ There are no assignment-submission, grade, enrolment, completion-state or librar
 Sign in once with:
 
 ```powershell
-study-connector signin moodle      # or: npm run auth:moodle-app
+unicosm signin moodle      # or: npm run auth:moodle-app
 ```
 
-A browser opens at UCL Moodle's own Moodle app sign-in page. Sign in normally; when Moodle hands the app token back, the browser closes and the token is saved as `moodle-app-token.json` in your settings folder. Run it again when tools say the token was rejected. `study-connector signin moodle --status` checks it and `--forget` deletes it. See [`docs/AUTH.md`](docs/AUTH.md).
+A browser opens at UCL Moodle's own Moodle app sign-in page. Sign in normally; when Moodle hands the app token back, the browser closes and the token is saved as `moodle-app-token.json` in your settings folder. Run it again when tools say the token was rejected. `unicosm signin moodle --status` checks it and `--forget` deletes it. See [`docs/AUTH.md`](docs/AUTH.md).
 
 ### Browser session (Panopto recordings, or Moodle without a token)
 
 Authenticate or refresh with:
 
 ```powershell
-study-connector signin recordings      # or: npm run auth:moodle-browser
+unicosm signin recordings      # or: npm run auth:moodle-browser
 ```
 
 This opens UCL Moodle visibly in the chosen browser with a dedicated profile, `moodle-browser-profile` in your settings folder.
@@ -332,27 +339,13 @@ npx @modelcontextprotocol/inspector npm run dev
 
 The process is an MCP stdio server. Operational messages use stderr; stdout is reserved for protocol traffic.
 
-## Windows companion controls
-
-Projects Index reads `.local-windows-tools.json` and launches `tools/windows-companion.ps1`. Its menu provides explicit Start, Stop and Status actions; there is no startup-scheduled companion. The launcher runs the compiled companion hidden, records only its PID/start time, and validates ownership before stopping the full child tree.
-
-Direct commands are also available:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Start
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Status
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\windows-companion.ps1 -Action Stop
-```
-
-Local mode is on-demand. For zero laptop usage, keep it stopped and use the single hosted companion after that host has passed the private-provider and laptop-off acceptance.
-
 ## Architecture
 
 ```text
 MCP client / assistant
         |
         v
-UCL Study Connector (MCP v2 policy/composition layer)
+Unicosm (MCP v2 policy/composition layer)
         |
         +-- Moodle --+-- Moodle app token -> REST + pluginfile (default, read-only allowlist)
         |            +-- saved browser session -> Moodle AJAX/pages (fallback; Panopto recordings)
@@ -364,7 +357,7 @@ UCL Study Connector (MCP v2 policy/composition layer)
         +-- Discovery - public UCL Discovery record/OA-file HTTP
 ```
 
-UCL Study Connector remains the policy boundary. Playwright is not exposed as a generic browser tool and upstream child tools outside the approved surface are not proxied.
+Unicosm remains the policy boundary. Playwright is not exposed as a generic browser tool and upstream child tools outside the approved surface are not proxied.
 
 ## Core rules
 
@@ -378,32 +371,18 @@ UCL Study Connector remains the policy boundary. Playwright is not exposed as a 
 8. **Client agnostic.** ChatGPT may be one client; the backend is ordinary MCP.
 9. **Reuse before rewrite.** Prefer maintained provider/browser/document libraries over rebuilding stable infrastructure.
 
-## Current work
-
-Issue #1 (real-account Moodle browser-session acceptance) is complete and closed.
-
-Issue #3 tracks the disposable extracted-document cache and lexical retrieval layer. The implementation starts with local file-backed cache records and BM25-style search over explicitly read browser-session Moodle documents; vectors/background ingestion remain non-goals unless real usage demonstrates a need.
-
-## Source of truth
-
-This repository owns UCL Study Connector implementation, architecture, documentation, issues and lifecycle. `Playwhiteshark/personal-ops` contains only portable standalone-project registration plus broader UCL context.
-
-Preferred local checkout:
-
-```text
-%USERPROFILE%\CODING STUFF\UCL-Study-Connector
-```
-
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) — contributor/agent operating contract.
+- [`docs/RUN-MODES.md`](docs/RUN-MODES.md) — the three ways to run it.
 - [`docs/SPEC.md`](docs/SPEC.md) — product scope and acceptance criteria.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — boundaries and data flow.
 - [`docs/AUTH.md`](docs/AUTH.md) — Moodle authentication decision record.
-- [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md) — always-on Cloud Run runtime, hosted sign-in and cutover.
-- [`docs/HOME-EGRESS.md`](docs/HOME-EGRESS.md) — allowlisted outbound Pi tunnel for hosted browser traffic.
+- [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md) — worked example: always-on Google Cloud Run runtime with hosted sign-in.
+- [`docs/HOME-EGRESS.md`](docs/HOME-EGRESS.md) — allowlisted outbound home-connection tunnel for hosted browser traffic.
 - [`docs/CACHE.md`](docs/CACHE.md) — local extracted-document cache/retrieval lifecycle.
 - [`SECURITY.md`](SECURITY.md) — security/privacy/content handling.
 - [`docs/TESTING.md`](docs/TESTING.md) — verification strategy.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — branching/local development conventions.
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — reused upstream components and pinning/licence notes.
+- [`docs/history/`](docs/history) — past design notes, kept for reference.

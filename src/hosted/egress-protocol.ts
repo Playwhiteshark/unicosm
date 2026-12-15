@@ -22,8 +22,8 @@ const UTF8_ENCODER = new TextEncoder();
 
 /**
  * The university's own sites. Default: UCL. Another university sets
- * STUDY_CONNECTOR_EGRESS_HOSTS to its domains (comma-separated; a domain
- * covers its subdomains). The home agent (deploy/pi-egress) keeps its own copy
+ * UNICOSM_EGRESS_HOSTS to its domains (comma-separated; a domain
+ * covers its subdomains). The home agent (deploy/home-egress) keeps its own copy
  * of this list and must be given the same domains.
  */
 export const DEFAULT_INSTITUTION_HOSTS = ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"] as const;
@@ -34,12 +34,12 @@ const processEnv = (): Record<string, string | undefined> =>
   (typeof process === "undefined" ? {} : process.env);
 
 export function institutionHosts(env: Record<string, string | undefined> = processEnv()): string[] {
-  const configured = env.STUDY_CONNECTOR_EGRESS_HOSTS?.split(",").map((host) => host.trim().toLowerCase().replace(/^\.+|\.+$/g, "")).filter(Boolean);
+  const configured = env.UNICOSM_EGRESS_HOSTS?.split(",").map((host) => host.trim().toLowerCase().replace(/^\.+|\.+$/g, "")).filter(Boolean);
   return configured?.length ? configured : [...DEFAULT_INSTITUTION_HOSTS];
 }
 
 function usesDefaultInstitution(env: Record<string, string | undefined> = processEnv()): boolean {
-  return !env.STUDY_CONNECTOR_EGRESS_HOSTS?.trim();
+  return !env.UNICOSM_EGRESS_HOSTS?.trim();
 }
 
 /** Shared sign-in and bot-check hosts any Microsoft-signed-in university needs. */

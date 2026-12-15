@@ -10,7 +10,7 @@ https://<relay-host>/mcp
 
 The same endpoint serves two isolated OAuth identities:
 
-- `local_account` — the real single-user path. Tool calls are forwarded to the paired Windows companion and execute against the local UCL Study Connector.
+- `local_account` — the real single-user path. Tool calls are forwarded to the paired Windows companion and execute against the local Unicosm.
 - `reviewer_demo` — the review path. Tool calls are answered from deterministic synthetic fixtures inside the Worker and never contact UCL, Students' Union UCL, or a paired device.
 
 The production surface contains 17 MCP tools with OAuth `mcp:read` security schemes. All are read-only with respect to authoritative UCL, Students' Union and other provider data. Sixteen advertise `readOnlyHint: true`; `moodle_read_resource` advertises `readOnlyHint: false` and `idempotentHint: false` because a successful read may update or rewrite extracted text in the disposable local document cache. Every tool advertises `destructiveHint: false`. The Students' Union additions are deliberately narrow:
@@ -116,7 +116,7 @@ The strengthened real-user verifier also calls `union_status` and all eight allo
 
 ## Production acceptance status
 
-The current 17-tool production build passed both identity paths on 16 September 2026.
+The current 17-tool production build passed both identity paths .
 
 `reviewer_demo` passed:
 
@@ -152,9 +152,9 @@ The listing must not imply that the project is an official UCL or Students' Unio
 Working public-facing draft:
 
 ```text
-Name: Study Connector for UCL
+Name: Unicosm
 Short description: Read your UCL study resources and selected Students' Union account information from ChatGPT through a secure, read-only connector.
-Long description: Study Connector for UCL is an independent read-only connector for UCL students. It lets ChatGPT read course information from Moodle; selected private Students' Union UCL account sections such as memberships, bookings and tickets; ReadingLists@UCL; UCL Library discovery; UCL Discovery; and a local cache of documents explicitly read by the user. Authenticated Moodle and Students' Union browser state and the local extracted-document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or provider browser sessions.
+Long description: Unicosm is an independent read-only connector for UCL students. It lets ChatGPT read course information from Moodle; selected private Students' Union UCL account sections such as memberships, bookings and tickets; ReadingLists@UCL; UCL Library discovery; UCL Discovery; and a local cache of documents explicitly read by the user. Authenticated Moodle and Students' Union browser state and the local extracted-document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or provider browser sessions.
 Category: Education
 Website: https://<relay-host>/
 Support: https://<relay-host>/support
@@ -178,7 +178,7 @@ The MCP-only plugin has no custom UI, so do not submit UI screenshots.
 ## Release notes draft
 
 ```text
-Initial public submission. Provides a read-only UCL study connector for Moodle, selected authenticated Students' Union UCL account sections, ReadingLists@UCL, UCL Library discovery, UCL Discovery and a local cache of explicitly read documents. Includes OAuth authentication, a paired local companion for private provider access, and an isolated synthetic reviewer account for plugin review.
+Initial public submission. Provides a read-only Unicosm connector for Moodle, selected authenticated Students' Union UCL account sections, ReadingLists@UCL, UCL Library discovery, UCL Discovery and a local cache of explicitly read documents. Includes OAuth authentication, a paired local companion for private provider access, and an isolated synthetic reviewer account for plugin review.
 ```
 
 ## Data/privacy disclosure inventory

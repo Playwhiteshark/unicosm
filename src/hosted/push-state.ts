@@ -100,7 +100,7 @@ async function main(): Promise<void> {
     : { cookies: [], origins: [] };
   const state = relevant(mergeHostedState(moodle, union));
   if (state.cookies.length === 0) {
-    throw new Error("No local sign-in cookies found. Run `study-connector signin recordings` and/or `study-connector signin union` first.");
+    throw new Error("No local sign-in cookies found. Run `unicosm signin recordings` and/or `unicosm signin union` first.");
   }
   console.error(`Uploading ${describeHostedState(state).cookieCount} sign-in cookies from ${path.basename(config.moodle.browserProfile)} and the Union state.`);
   const body = await call("/state", { method: "PUT", body: JSON.stringify(state) });

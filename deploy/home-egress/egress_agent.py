@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Outbound home-egress agent for the UCL Study Connector."""
+"""Outbound home-egress agent for the Unicosm."""
 
 from __future__ import annotations
 
@@ -22,9 +22,9 @@ CLOSE = 5
 MAX_STREAMS = 64
 CONNECT_TIMEOUT_SECONDS = 15
 
-# The university's own sites (default: UCL). Set STUDY_CONNECTOR_EGRESS_HOSTS
+# The university's own sites (default: UCL). Set UNICOSM_EGRESS_HOSTS
 # to the same comma-separated domains as the connector for another university.
-_CONFIGURED = [h.strip().lower().strip(".") for h in os.environ.get("STUDY_CONNECTOR_EGRESS_HOSTS", "").split(",") if h.strip()]
+_CONFIGURED = [h.strip().lower().strip(".") for h in (os.environ.get("UNICOSM_EGRESS_HOSTS") or os.environ.get("STUDY_CONNECTOR_EGRESS_HOSTS", "")).split(",") if h.strip()]
 INSTITUTION_SUFFIXES = tuple(_CONFIGURED) or ("ucl.ac.uk", "panopto.eu", "studentsunionucl.org")
 
 ALLOWED_SUFFIXES = INSTITUTION_SUFFIXES + (
@@ -56,7 +56,7 @@ def host_allowed(host: str, port: int) -> bool:
 
 def target_allowed(host: str, port: int, mode: str) -> bool:
     if mode == "admin":
-        return host == "127.0.0.1" and port in (22, 8765)
+        return host == "127.0.0.1" and port == 22
     if mode == "egress":
         return host_allowed(host, port)
     return False
@@ -77,7 +77,7 @@ def decode_frame(message: bytes) -> Tuple[int, int, bytes]:
 
 def parse_target(payload: bytes, mode: str = "egress") -> Tuple[str, int]:
     target = payload.decode("utf-8")
-    if mode == "admin" and target not in ("127.0.0.1:22", "127.0.0.1:8765"):
+    if mode == "admin" and target != "127.0.0.1:22":
         raise ValueError("target not allowed")
     host, separator, port_text = target.rpartition(":")
     if not separator or not port_text.isascii() or not port_text.isdigit():

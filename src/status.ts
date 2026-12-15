@@ -1,5 +1,5 @@
 /**
- * `study-connector status`: what is set up on this computer, without secrets.
+ * `unicosm status`: what is set up on this computer, without secrets.
  */
 import "./load-settings.js";
 
@@ -28,25 +28,26 @@ export function statusLines(): string[] {
   const yesNo = (value: boolean) => (value ? "yes" : "no");
   const lines = [
     `Data folder:         ${dataDir()}`,
-    `Settings file:       ${settingsFile()}${fs.existsSync(settingsFile()) ? "" : " (not created yet; run: study-connector setup)"}`,
+    `Settings file:       ${settingsFile()}${fs.existsSync(settingsFile()) ? "" : " (not created yet; run: unicosm setup)"}`,
     `Way to run:          ${mode} - ${RUN_MODE_SUMMARY[mode]}`,
+    `University:          ${config.profile.name} (profile ${config.profile.id})`,
     `Moodle site:         ${config.moodle.siteUrl}`,
-    `Moodle sign-in:      ${config.moodle.token ? `app token (from ${config.moodle.tokenSource})` : "none yet (run: study-connector signin moodle)"}`,
+    `Moodle sign-in:      ${config.moodle.token ? `app token (from ${config.moodle.tokenSource})` : "none yet (run: unicosm signin moodle)"}`,
     `Modules on:        moodle${OPTIONAL_PROVIDERS.filter((name) => config.providers.has(name)).map((name) => `, ${name}`).join("")}`,
     `Browser used:        ${describeBrowser(config.moodle.browserChannel)}`,
     `Browsers found:      ${browsers.map((browser) => browser.name).join(", ") || "none"}${bundled ? " + private Chromium" : ""}`,
   ];
   if (config.providers.has("recordings")) {
-    lines.push(`Recordings sign-in:  ${yesNo(fs.existsSync(config.moodle.browserProfile))} (study-connector signin recordings)`);
+    lines.push(`Recordings sign-in:  ${yesNo(fs.existsSync(config.moodle.browserProfile))} (unicosm signin recordings)`);
   }
   if (config.providers.has("union")) {
-    lines.push(`Union sign-in:       ${yesNo(fs.existsSync(config.union.profileDirectory))} (study-connector signin union)`);
+    lines.push(`Union sign-in:       ${yesNo(fs.existsSync(config.union.profileDirectory))} (unicosm signin union)`);
   }
   if (config.providers.has("library")) {
     lines.push(`Library tool (uv):   ${hasCommand("uvx") ? "found" : "missing - install uv from https://docs.astral.sh/uv/ for library search"}`);
   }
   if (mode !== "local") {
-    lines.push(`Relay:               ${process.env.UCL_PUBLIC_RELAY_ORIGIN ?? "not set (run: study-connector setup relay)"}`);
+    lines.push(`Relay:               ${process.env.UCL_PUBLIC_RELAY_ORIGIN ?? "not set (run: unicosm setup relay)"}`);
     lines.push(`Helper settings:     ${process.env.UCL_RELAY_WS_URL && process.env.UCL_RELAY_DEVICE_TOKEN ? "present" : "missing"}`);
   }
   return lines;

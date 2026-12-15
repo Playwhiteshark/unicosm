@@ -1,5 +1,5 @@
 [Unit]
-Description=UCL Study Connector remote-admin agent
+Description=Unicosm home-egress agent
 After=network-online.target
 Wants=network-online.target
 
@@ -8,8 +8,7 @@ Type=simple
 User=@EGRESS_USER@
 Group=@EGRESS_USER@
 WorkingDirectory=/opt/ucl-egress
-EnvironmentFile=/etc/ucl-egress/admin.env
-Environment=UCL_EGRESS_MODE=admin
+EnvironmentFile=/etc/ucl-egress/agent.env
 ExecStart=/opt/ucl-egress/venv/bin/python /opt/ucl-egress/egress_agent.py
 Restart=always
 RestartSec=5

@@ -80,7 +80,7 @@ async function main(): Promise<void> {
   console.log(`UCL WebMCP probe listening only on http://${WEBMCP_PROBE_HOST}:${port}/`);
   console.log("Open that URL in ChatGPT Desktop > Work > built-in browser (Ctrl+Shift+B).");
   console.log(`If site tools are available, ask ChatGPT to call ${WEBMCP_PROBE_TOOL}.`);
-  console.log("This probe does not access Moodle or start the UCL Study Connector MCP server.");
+  console.log("This probe does not access Moodle or start the Unicosm MCP server.");
 
   const stop = () => server.close(() => process.exit(0));
   process.once("SIGINT", stop);

@@ -2,16 +2,16 @@
 
 ## Purpose
 
-The document cache is a **disposable local derivation** over study documents the user has already explicitly read through UCL Study Connector. It exists to make follow-up and cross-document questions fast without turning the connector into a Moodle crawler or source-of-truth database.
+The document cache is a **disposable local derivation** over study documents the user has already explicitly read through Unicosm. It exists to make follow-up and cross-document questions fast without turning the connector into a Moodle crawler or source-of-truth database.
 
 Provider systems remain authoritative. Deleting this cache must never delete or modify anything in Moodle or another provider.
 
 ## Location
 
-Default local path:
+Default path (inside the settings folder):
 
 ```text
-.local/document-cache/
+<settings folder>/document-cache/
 ```
 
 Override it with:
@@ -20,7 +20,7 @@ Override it with:
 UCL_DOCUMENT_CACHE_DIR=<local path>
 ```
 
-The default `.local/` tree is gitignored.
+The settings folder is never part of the repository.
 
 Reset the disposable cache with:
 
@@ -30,7 +30,7 @@ npm run cache:clear
 
 ## What enters the cache
 
-Content is cached only after an explicit supported document read. For the current UCL browser-session path:
+Content is cached only after an explicit supported document read. For the browser-session path:
 
 ```text
 moodle_resources
@@ -44,7 +44,7 @@ moodle_resources
 
 `moodle_resources`, `moodle_course_outline`, metadata scans and `document_search` never fetch documents merely to populate the cache.
 
-The current Moodle cache integration is enabled for the proven browser-session transport, where the parent connector has a stable `courseId + moduleId` identity. The optional token transport remains readable but is not cached until its stable upstream source identity is verified rather than guessed from a transient file handle.
+The Moodle cache integration is enabled for the browser-session transport, where the parent connector has a stable `courseId + moduleId` identity. The optional token transport remains readable but is not cached until its stable upstream source identity is verified rather than guessed from a transient file handle.
 
 ## Stored record
 
@@ -69,7 +69,7 @@ The cache does **not** store:
 
 ## Invalidation
 
-UCL's proven `core_courseformat_get_state` course structure does not expose a reliable resource modified timestamp for this purpose. The connector therefore does not invent one.
+The `core_courseformat_get_state` course structure does not expose a reliable resource modified timestamp for this purpose. The connector therefore does not invent one.
 
 On each explicit re-read of the same stable source, extraction computes SHA-256 from the original downloaded bytes (or source text for text resources):
 
@@ -90,7 +90,7 @@ document_search
 
 `document_cache_status` reports the relative local path, schema version, cached-document count, total extracted characters and cached providers.
 
-`document_search` performs local lexical/structural retrieval only. The initial implementation:
+`document_search` performs local lexical/structural retrieval only. Retrieval:
 
 - chunks extracted text around Markdown headings and bounded character windows;
 - tokenizes locally;

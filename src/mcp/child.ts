@@ -11,7 +11,7 @@ export interface ChildMcpConfig {
 /**
  * Lazily starts an upstream MCP server and keeps one client connection alive.
  *
- * UCL Study Connector intentionally composes mature provider-specific MCPs
+ * Unicosm intentionally composes mature provider-specific MCPs
  * rather than duplicating their API/auth/download logic. Child processes are
  * started only when a tool backed by that provider is actually called.
  */
@@ -55,7 +55,7 @@ export class ChildMcpClient {
 
   private async connect(): Promise<Client> {
     const client = new Client(
-      { name: `ucl-study-connector-${this.config.name}`, version: "0.1.0" },
+      { name: `unicosm-${this.config.name}`, version: "0.1.0" },
       { capabilities: {} },
     );
 

@@ -2,17 +2,17 @@
 
 ## Decision
 
-The finished UCL Study Connector must work from **ordinary ChatGPT Chat** on Plus. Work/Codex/WebMCP may be used to develop or test the connector, but they are not required for actual use.
+The finished Unicosm must work from **ordinary ChatGPT Chat** on Plus. Work/Codex/WebMCP may be used to develop or test the connector, but they are not required for actual use.
 
 OpenAI's current plugin system is the production delivery surface:
 
 ```text
 ordinary ChatGPT Chat
-  -> installed UCL Study Connector plugin/app
+  -> installed Unicosm plugin/app
   -> public production HTTPS MCP endpoint
   -> authenticated relay session
   -> paired local companion on the user's Windows PC
-  -> existing UCL Study Connector stdio MCP server
+  -> existing Unicosm stdio MCP server
 ```
 
 The public relay does not log into UCL or Students' Union UCL and does not store provider cookies, browser profiles, storage state, cached teaching material or provider credentials. The local machine initiates the connection outward and remains the authority for private/local provider access.
@@ -59,7 +59,7 @@ npm run chatgpt:companion
 
 Responsibilities:
 
-- connect to the existing UCL Study Connector over stdio MCP;
+- connect to the existing Unicosm over stdio MCP;
 - call `listTools()` and enforce an assistant-safe allowlist;
 - open an outbound authenticated persistent connection to the relay;
 - receive only approved tool-call envelopes;
@@ -253,7 +253,7 @@ Transport, OAuth pairing, reviewer isolation and the original 15-tool production
 
 After the plugin is approved/published and installable on the user's Plus account, acceptance happens in ordinary Chat, not Work:
 
-- [ ] install/connect UCL Study Connector plugin;
+- [ ] install/connect Unicosm plugin;
 - [ ] mention/select it in a normal Chat conversation;
 - [ ] `moodle_status` / enrolled courses;
 - [ ] course outline/resources;
@@ -279,7 +279,7 @@ First setup may require install/connect/pairing plus one-time provider sign-ins.
 1. local companion is running
 2. user opens ordinary ChatGPT Chat anywhere the plugin is supported
 3. user asks a normal UCL study or Union-account question
-4. ChatGPT calls the plugin automatically or after @UCL Study Connector selection
+4. ChatGPT calls the plugin automatically or after @Unicosm selection
 ```
 
 No Work-mode dependency. No localhost page needs to stay open. No command per query.
@@ -290,4 +290,4 @@ WebMCP remains useful for development and debugging only. It is **not** the prod
 
 ## Definition of done
 
-The user can use ordinary ChatGPT Chat on Plus to converse with their UCL study resources and selected authenticated Students' Union UCL account information through an installed UCL Study Connector plugin. Fresh/private calls are executed on the paired local machine, credentials/session state remain local, and Work/Codex/WebMCP are unnecessary for actual use.
+The user can use ordinary ChatGPT Chat on Plus to converse with their UCL study resources and selected authenticated Students' Union UCL account information through an installed Unicosm plugin. Fresh/private calls are executed on the paired local machine, credentials/session state remain local, and Work/Codex/WebMCP are unnecessary for actual use.

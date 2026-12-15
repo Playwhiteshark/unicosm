@@ -164,7 +164,7 @@ export class TalisProvider {
         try {
           const url = moduleListsUrl(this.baseUrl, moduleCode, periodSlug);
           const response = await fetch(url, {
-            headers: { Accept: "application/json", "User-Agent": "UCL-Study-Connector/0.1" },
+            headers: { Accept: "application/json", "User-Agent": "Unicosm/0.1" },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });
 
@@ -211,7 +211,7 @@ export class TalisProvider {
           const response = await fetch(url, {
             headers: {
               Accept: format === "csv" ? "text/csv" : "application/x-research-info-systems",
-              "User-Agent": "UCL-Study-Connector/0.1",
+              "User-Agent": "Unicosm/0.1",
             },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });

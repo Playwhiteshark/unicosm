@@ -4,26 +4,26 @@
  *
  * 1. local  - "Just this computer". Assistants installed on this computer
  *             (Claude Desktop, Claude Code, Codex, Cursor...) start the
- *             connector themselves over stdio (`study-connector serve`).
+ *             connector themselves over stdio (`unicosm serve`).
  *             Every module works, including recordings and the Union, through
  *             a hidden browser on this computer. Nothing else is needed.
  *
  * 2. helper - "Web and phone while this computer is on". Adds the relay, our
  *             Cloudflare Worker (relay-worker/), which gives web and phone
  *             assistants (claude.ai, ChatGPT, the mobile apps) an address and
- *             handles their sign-in. This computer runs `study-connector
+ *             handles their sign-in. This computer runs `unicosm
  *             helper`, which connects out to the relay and answers its calls
  *             with the same local connector. No inbound ports, no server.
  *
  * 3. server - "Always on". The same relay, but calls go to a computer that is
  *             always on instead of this one. Two shapes:
- *               - run `study-connector helper` on any always-on machine
- *                 (Dockerfile.hosted: a home server, a Pi, a rented box);
- *               - or run `study-connector server` behind HTTPS
+ *               - run `unicosm helper` on any always-on machine
+ *                 (Dockerfile.hosted: a home server, a rented box, any Linux machine);
+ *               - or run `unicosm server` behind HTTPS
  *                 (Dockerfile.cloudrun), which adds remote sign-in links
  *                 so UCL sign-ins can be renewed from a phone.
  *             How you get that machine is up to you; deploy/ holds worked
- *             examples (Google Cloud Run, a Raspberry Pi), not requirements.
+ *             examples (Google Cloud Run, a home Linux box), not requirements.
  */
 export const RUN_MODES = ["local", "helper", "server"] as const;
 export type RunMode = (typeof RUN_MODES)[number];
@@ -35,8 +35,8 @@ export const RUN_MODE_SUMMARY: Record<RunMode, string> = {
 };
 
 export function configuredMode(env: NodeJS.ProcessEnv = process.env): RunMode {
-  const raw = env.STUDY_CONNECTOR_MODE?.trim().toLowerCase();
+  const raw = env.UNICOSM_MODE?.trim().toLowerCase();
   if (!raw) return "local";
   if ((RUN_MODES as readonly string[]).includes(raw)) return raw as RunMode;
-  throw new Error(`STUDY_CONNECTOR_MODE must be one of ${RUN_MODES.join(", ")}.`);
+  throw new Error(`UNICOSM_MODE must be one of ${RUN_MODES.join(", ")}.`);
 }

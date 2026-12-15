@@ -256,7 +256,7 @@ export function signinPage(socketPath = "/signin/ws"): Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>UCL Study Connector sign-in</title>
+<title>Unicosm sign-in</title>
 <style>
   :root { color-scheme: light dark; --bg:#f6f7f9; --fg:#14171f; --muted:#5b6270; --card:#fff; --line:#d9dde4; --accent:#3b2a7a; }
   @media (prefers-color-scheme: dark) { :root { --bg:#111318; --fg:#eef0f4; --muted:#9aa2b1; --card:#1b1e25; --line:#2c313b; --accent:#b8a6ff; } }
@@ -276,7 +276,7 @@ export function signinPage(socketPath = "/signin/ws"): Response {
 </head>
 <body>
 <main>
-  <h1>Sign in to your UCL Study Connector</h1>
+  <h1>Sign in to your Unicosm</h1>
   <p>This is a live view of your private cloud browser. Tap the picture to click, and type into the box below to fill fields. Only UCL, Students' Union and Microsoft sign-in pages can load here.</p>
   <img id="screen" alt="Cloud browser view">
   <div id="status">Connecting...</div>

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-UCL Study Connector is a read-only study retrieval system that presents a coherent assistant-facing surface over several UCL academic/library providers without replacing any of them as the source of truth.
+Unicosm is an independent, read-only connector that lets AI assistants read a student's own university material: Moodle, plus optional lecture recordings (Panopto), reading lists (Talis), library search (Primo), UCL Discovery and the Students' Union UCL account. It presents one coherent assistant-facing surface without replacing any provider as the source of truth. It comes set up for UCL (the "UCL profile"); other universities use another profile (`UNICOSM_PROFILE`, see the README). It is not affiliated with UCL or Students' Union UCL.
 
 The project should make real study material easier to discover, retrieve and discuss while preserving provider provenance, access boundaries and licensing constraints.
 
@@ -17,7 +17,7 @@ Representative requests:
 - “Find UCL Library books/papers on this topic.”
 - “Is there an open-access copy I can actually read?”
 
-The user should not need to know whether the answer comes from Moodle, Talis, Primo or UCL Discovery before asking the question.
+The user should not need to know whether the answer comes from Moodle, Talis, Primo or UCL Discovery before asking the question. The examples below use the UCL profile.
 
 ## Source responsibilities
 
@@ -31,7 +31,7 @@ Authoritative for:
 - lecturer-provided resources/files;
 - announcements and recent course activity where exposed.
 
-Desired narrow tools:
+Narrow tools (the ones marked as not implemented are candidates, not promises):
 
 ```text
 moodle_courses()
@@ -39,10 +39,11 @@ moodle_course_outline(course_id)        # implemented, with own completion state
 moodle_course_grades(course_id)        # implemented: own user grade report, read-only
 moodle_quiz_results(course_id, quiz_ids?)  # implemented: own quiz-page results, read-only
 moodle_find_activity(query, course_ids?, modnames?)  # implemented: cross-course activity search with own completion
-moodle_search(query, course_id?)
-moodle_resource_metadata(resource_id)
-moodle_fetch_resource(resource_id)
-moodle_recent_activity(course_id?, since?)
+moodle_resources(course_id)             # implemented: metadata only, opaque file ids
+moodle_fetch_resource / moodle_read_resource(file_id)   # implemented: one explicitly selected file
+moodle_recordings / moodle_recording_transcript  # implemented: Panopto, optional module
+moodle_search(query, course_id?)        # not implemented
+moodle_recent_activity(course_id?, since?)  # not implemented
 moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
 ```
 
@@ -50,12 +51,12 @@ moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcemen
 
 Authoritative for lecturer-curated reading-list structure and ordering.
 
-Desired tools:
+Tools:
 
 ```text
-reading_list_for_module(module_code, academic_year?)
-reading_list_search(query)
-reading_list_items(list_id)
+reading_list_for_module(module_code, academic_year?)   # implemented
+reading_list_items(list_id)                           # implemented
+reading_list_search(query)                            # not implemented
 ```
 
 Preserve list sections/order, essential/recommended labels where exposed, identifiers such as DOI/ISBN, and links back to the authoritative list.
@@ -64,13 +65,14 @@ Preserve list sections/order, essential/recommended labels where exposed, identi
 
 Authoritative discovery surface for catalogue/article metadata, availability and access resolution.
 
-Desired tools:
+Tools:
 
 ```text
-library_search(query, type?, year?, peer_reviewed?)
-library_record(record_id)
-library_resolve_access(record_id)
-library_cite(record_id, style?)
+library_search(query, type?, year?, peer_reviewed?)   # implemented
+library_record(record_id)                            # implemented
+library_suggest(...)                                 # implemented
+library_cite(record_id, style?)                      # implemented
+library_resolve_access(record_id)                    # not implemented
 ```
 
 This adapter is for search, metadata and access resolution; it is not a bulk full-text downloader.
@@ -79,17 +81,21 @@ This adapter is for search, metadata and access resolution; it is not a bulk ful
 
 Preferred UCL-hosted source for genuine open-access full text.
 
-Desired tools:
+Tools:
 
 ```text
-ucl_discovery_search(query, filters?)
-ucl_discovery_record(id)
-ucl_discovery_fetch_open_file(id)
+ucl_discovery_record(id)                # implemented
+ucl_discovery_fetch_open_file(id)       # implemented
+ucl_discovery_search(query, filters?)   # not implemented
 ```
+
+### Students' Union UCL
+
+Authoritative for the student's own account state (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items), through `union_status` and `union_account_section`. See [`STUDENT-UNION-INTEGRATION.md`](./STUDENT-UNION-INTEGRATION.md).
 
 ## V1 functional scope
 
-V1 should prove a useful end-to-end retrieval path rather than complete every provider feature.
+V1 proves a useful end-to-end retrieval path rather than complete every provider feature.
 
 ### Moodle
 
@@ -165,23 +171,23 @@ question
 
 A cache may avoid repeated downloads but must remain reconstructable from providers.
 
-## V1 acceptance criteria
+## Acceptance criteria
 
-A first useful release must prove all of the following:
+A release is useful when it can do all of the following (`docs/TESTING.md` lists the checks):
 
-1. The connector returns the user's real enrolled Moodle course list.
+1. The connector returns the student's real enrolled Moodle course list.
 2. It can inspect one real Moodle course's section/resource structure.
 3. It can explicitly fetch one permitted course resource and support grounded questions about it.
 4. It can search across already-fetched/allowed course resources with source attribution.
-5. It can retrieve a real UCL module reading list with useful list structure.
-6. It can search UCL Explore and return useful metadata plus authoritative access links.
+5. It can retrieve a real module reading list with useful list structure.
+6. It can search the library catalogue and return useful metadata plus authoritative access links.
 7. It can retrieve and process a genuine OA file from UCL Discovery.
-8. No provider write operation exists in V1.
+8. No provider write operation exists.
 9. Secrets/session material do not enter Git, normal logs or assistant-visible output.
 10. Removing the local cache does not lose authoritative information; the cache can be rebuilt from providers.
-11. ChatGPT client integration should expose the connector as one coherent app/tool surface rather than separate provider-specific apps. The connector itself remains client-agnostic.
+11. Client integration (for example ChatGPT) exposes the connector as one coherent app/tool surface rather than separate provider-specific apps. The connector itself remains client-agnostic.
 
-## Explicit non-goals for V1
+## Non-goals
 
 Do not add:
 
@@ -192,39 +198,12 @@ Do not add:
 - library-account write actions;
 - automatic whole-site Moodle mirroring;
 - systematic/subscribed-library full-text crawling;
-- Panopto integration unless separately justified after V1;
 - task/deadline planning features already owned by other projects;
 - a graphical UI merely to prove the connector;
 - ChatGPT-specific architecture that prevents other MCP/service clients;
-- generalized multi-university abstraction before the UCL path works;
+- provider writes of any kind;
 - semantic/vector infrastructure before simpler retrieval proves insufficient.
 
-## Delivery phases
+## Scope beyond the current tools
 
-### Phase 0 — repository bootstrap
-
-Docs, ownership, security rules, source/test boundaries, standalone-project registration and first issue.
-
-### Phase 1 — provider feasibility spikes
-
-Prove Moodle auth/read/fetch first, then Talis, Primo and Discovery with minimal real calls.
-
-### Phase 2 — normalized provider model
-
-Introduce only the shared domain models justified by real provider outputs.
-
-### Phase 3 — document extraction and local retrieval
-
-Type-aware extraction, structural chunking, hash/modified-aware cache and local search/retrieval.
-
-### Phase 4 — service/MCP surface
-
-Expose the narrow read/search/fetch tools and test them in an MCP-capable client.
-
-### Phase 5 — client integration
-
-Connect ChatGPT through one custom MCP app backed by the complete UCL Study Connector. For a local/private deployment, prefer OpenAI Secure MCP Tunnel directly over the existing stdio server rather than adding a public endpoint solely for ChatGPT. Keep Moodle/browser/session/cache state on the user's machine.
-
-### Phase 6 — optional expansion
-
-Panopto, semantic cross-module search, reading-list-to-OA resolution, study-session helpers or reusable institution adapters only when real usage justifies them.
+Semantic cross-module search, reading-list-to-open-access resolution, study-session helpers or further university profiles belong here only when real usage justifies them. Track concrete work as issues, not in this document.

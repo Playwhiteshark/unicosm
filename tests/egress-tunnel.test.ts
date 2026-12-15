@@ -114,7 +114,7 @@ test("relay drops late client DATA and CLOSE after the agent closed the stream",
   }
 });
 
-test("client frames in the relay-owned Pi range close the client and never reach the agent", () => {
+test("client frames in the relay-reserved range close the client and never reach the agent", () => {
   const client = new FakeRelaySocket(newClientAttachment("local_account"));
   const piStreamId = CLIENT_STREAM_ID_MAX + 1;
   const route = routeClientFrame(
@@ -124,7 +124,7 @@ test("client frames in the relay-owned Pi range close the client and never reach
     new WireIdAllocator(),
   );
   assert.equal(route.action, "close");
-  // Agent frames in the Pi range are never routed to clients either.
+  // Agent frames in the reserved range are never routed to clients either.
   assert.equal(routeAgentFrame(decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.DATA, piStreamId, "x")), [client]).action, "drop");
 });
 

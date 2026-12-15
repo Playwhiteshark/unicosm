@@ -1,15 +1,15 @@
 # Home egress tunnel
 
-The hosted connector can keep Chromium in Google Cloud Run while sending only approved UCL, Students' Union, Panopto and Microsoft sign-in HTTPS connections through a Raspberry Pi on the user's home network. This avoids the Cloudflare treatment of Google datacenter source IPs without moving browser state or document processing onto the Pi.
+Some university sites (UCL Moodle among them) challenge requests that come from cloud datacenter IP addresses. The hosted connector can keep Chromium on the cloud host while sending only approved university, Students' Union, Panopto and Microsoft sign-in HTTPS connections through a small **egress agent** on an always-on Linux device (for example a Raspberry Pi) on a home or campus network. This avoids the datacenter-IP treatment without moving browser state or document processing onto the device.
 
 ```text
-Playwright -> local SOCKS5 (Cloud Run) -> WebSocket -> relay Durable Object
-                                                    -> outbound Pi agent -> target:443
+Playwright -> local SOCKS5 (cloud runtime) -> WebSocket -> relay Durable Object
+                                                       -> outbound egress agent -> target:443
 ```
 
-The Pi opens the WebSocket outbound, so it requires no inbound port or NAT rule. The relay and Pi only forward TCP bytes. Browser-to-provider TLS remains end-to-end, and the tunnel cannot see cookies, credentials, page content or TLS plaintext.
+The agent opens the WebSocket outbound, so it requires no inbound port or NAT rule. The relay and agent only forward TCP bytes. Browser-to-provider TLS remains end-to-end, and the tunnel cannot see cookies, credentials, page content or TLS plaintext.
 
-Only port 443 on the allowlist in `src/hosted/egress-protocol.ts` may transit the Pi. All other destinations, a missing tunnel, a rejected/failed open, or a 15-second tunnel timeout use the runtime's normal direct network path. The Python agent carries the same allowlist and caps itself at 64 concurrent streams.
+Only port 443 on the allowlist in `src/hosted/egress-protocol.ts` may transit the agent. All other destinations, a missing tunnel, a rejected/failed open, or a 15-second tunnel timeout use the runtime's normal direct network path. The Python agent carries the same allowlist and caps itself at 64 concurrent streams.
 
 ## Relay Worker
 
@@ -20,14 +20,14 @@ cd relay-worker
 npx wrangler secret put EGRESS_AGENT_TOKEN
 ```
 
-`RUNTIME_TOKEN` remains the Cloud Run runtime bearer secret. The Worker exposes:
+`RUNTIME_TOKEN` remains the runtime bearer secret. The Worker exposes:
 
-- `wss://<relay>/egress/agent` for the Pi, authenticated with `EGRESS_AGENT_TOKEN`;
-- `wss://<relay>/egress/client` for Cloud Run, authenticated with `RUNTIME_TOKEN`.
+- `wss://<relay>/egress/agent` for the agent, authenticated with `EGRESS_AGENT_TOKEN`;
+- `wss://<relay>/egress/client` for the cloud runtime, authenticated with `RUNTIME_TOKEN`.
 
 Both roles rendezvous in the single SQLite-backed `EgressTunnel` Durable Object. A replacement connection closes the previous connection of the same role.
 
-## Cloud Run runtime
+## Cloud runtime
 
 Set:
 
@@ -37,9 +37,9 @@ UCL_EGRESS_URL=wss://<relay>/egress/client
 
 The hosted runtime uses its existing `UCL_RUNTIME_TOKEN` for the tunnel handshake. When `UCL_EGRESS_URL` is present it starts SOCKS5 on `127.0.0.1:1080`, sets `UCL_BROWSER_SOCKS`, and then starts browser/stdio work so every Playwright browser context inherits the proxy.
 
-## Raspberry Pi agent
+## Egress agent
 
-The agent needs Python 3.11 or newer. Create `/etc/ucl-egress/agent.env` before installation:
+The agent is `deploy/home-egress/egress_agent.py`. It runs on any always-on Linux device with Python 3.11 or newer (a Raspberry Pi is enough) and needs a network from which the university's sites are reachable. Create `/etc/ucl-egress/agent.env` before installation:
 
 ```text
 UCL_EGRESS_AGENT_URL=wss://<relay>/egress/agent
@@ -51,12 +51,14 @@ Protect it, then install from this repository checkout:
 ```sh
 sudo chown root:root /etc/ucl-egress/agent.env
 sudo chmod 600 /etc/ucl-egress/agent.env
-sudo sh deploy/pi-egress/install.sh
+sudo sh deploy/home-egress/install.sh
 ```
 
-Keep the deployment scripts and related Linux runtime files LF-terminated because the Pi runs them directly.
+Keep the deployment scripts and related Linux runtime files LF-terminated because the device runs them directly.
 
 The installer creates `/opt/ucl-egress/venv`, installs the pinned `websockets` dependency, and enables `ucl-egress-agent.service` as the user who ran `sudo` (or `UCL_EGRESS_USER`; never root). The service reconnects with exponential backoff capped at 60 seconds and logs only connection state, destination hostnames and per-stream byte counts.
+
+The agent only allows the university's domains (UCL by default; set `UNICOSM_EGRESS_HOSTS` to a comma-separated list to change them).
 
 To stop or inspect it:
 
@@ -66,22 +68,17 @@ sudo systemctl status ucl-egress-agent
 journalctl -u ucl-egress-agent
 ```
 
-## Outbound SSH admin channel
+## Optional outbound SSH admin channel
 
-The same relay and framed TCP protocol provide a separate outbound-only admin
-channel for remote SSH when the Pi is on UCL eduroam. Eduroam client isolation
-and the Pi's private `10.x` address do not need an exception: the Pi agent and
-the laptop client each initiate a WebSocket connection to the public relay.
+The same relay and framed TCP protocol can carry an optional, separate outbound-only admin channel for remote SSH to the agent device, which is useful when it sits on a network with client isolation or no inbound access. Both the device and the administrator's machine initiate a WebSocket connection to the public relay.
 
 ```text
 OpenSSH -> ProxyCommand -> wss://<relay>/admin/client
                               -> EgressTunnel instance "admin"
-                              -> wss://<relay>/admin/agent -> 127.0.0.1:22 on Pi
+                              -> wss://<relay>/admin/agent -> 127.0.0.1:22 on the device
 ```
 
-The admin routes reuse the existing `EgressTunnel` Durable Object class but
-rendezvous in the separate `idFromName("admin")` instance. Configure two
-independent optional Worker secrets:
+The admin routes reuse the `EgressTunnel` Durable Object class but rendezvous in a separate `idFromName("admin")` instance. Configure two independent optional Worker secrets:
 
 ```sh
 cd relay-worker
@@ -89,122 +86,40 @@ npx wrangler secret put ADMIN_AGENT_TOKEN
 npx wrangler secret put ADMIN_CLIENT_TOKEN
 ```
 
-Both `/admin/agent` and `/admin/client` return `503` until their corresponding
-secret is configured. `ADMIN_AGENT_TOKEN` authenticates only the Pi side;
-`ADMIN_CLIENT_TOKEN` authenticates only the laptop side.
+Both routes return `503` until their secret is configured. `ADMIN_AGENT_TOKEN` authenticates only the device side; `ADMIN_CLIENT_TOKEN` authenticates only the administrator side.
 
-On the Pi, create `/etc/ucl-egress/admin.env` with the agent route and the
-`ADMIN_AGENT_TOKEN` value:
+On the device, create `/etc/ucl-egress/admin.env` (root-owned, mode `600`) and rerun the installer, which then also enables `ucl-admin-agent.service`:
 
 ```text
 UCL_EGRESS_AGENT_URL=wss://<relay>/admin/agent
 UCL_EGRESS_AGENT_TOKEN=<same random ADMIN_AGENT_TOKEN Worker secret>
 ```
 
-Protect it before rerunning the installer:
+The admin service sets `UCL_EGRESS_MODE=admin`; in this mode the agent accepts only the exact `127.0.0.1:22` and `127.0.0.1:8765` OPEN targets and returns `OPEN_FAIL` for every other destination.
 
-```sh
-sudo chown root:root /etc/ucl-egress/admin.env
-sudo chmod 600 /etc/ucl-egress/admin.env
-sudo sh deploy/pi-egress/install.sh
-```
-
-When that root-owned mode-`600` file exists, the installer also installs and
-starts `ucl-admin-agent.service`. If it is absent, admin-agent installation is
-skipped and the ordinary home-egress service is unchanged. The admin service
-sets `UCL_EGRESS_MODE=admin`; in this mode the agent accepts only the exact
-`127.0.0.1:22` and `127.0.0.1:8765` OPEN targets and returns `OPEN_FAIL` for
-every other destination.
-
-On the laptop, put the client route and `ADMIN_CLIENT_TOKEN` value in the
-repository-root gitignored `.env`, or set them in the `ProxyCommand` process
-environment:
+On the administrator's machine, put the client route and token in the environment or `.env`:
 
 ```text
 UCL_ADMIN_URL=wss://<relay>/admin/client
 UCL_ADMIN_TOKEN=<same random ADMIN_CLIENT_TOKEN Worker secret>
 ```
 
-`tools/pi-ssh-proxy.mjs` is a Node.js 20+ OpenSSH `ProxyCommand`. It uses the
-existing `ws` dependency and a minimal in-file implementation of the canonical
-five-byte frame codec; deterministic tests compare that copy byte-for-byte with
-`src/hosted/egress-protocol.ts`. The helper writes diagnostics only to stderr,
-leaving stdout exclusively for SSH tunnel bytes.
-
-On macOS or Linux, add this entry to the laptop's SSH config, replacing
-`<repo>` with the local repository path:
+`tools/server-ssh-proxy.mjs` is a Node.js OpenSSH `ProxyCommand` (on Windows use the `tools/server-ssh-proxy.cmd` wrapper, which finds the adjacent `.mjs` without relying on the working directory or on paths without spaces). It writes diagnostics only to stderr, leaving stdout for SSH tunnel bytes. Example SSH config:
 
 ```sshconfig
-Host <pi-ssh-alias>
-  User <pi-user>
-  ProxyCommand node "<repo>/tools/pi-ssh-proxy.mjs"
+Host <agent-host>
+  User <agent-user>
+  ProxyCommand node "<repo>/tools/server-ssh-proxy.mjs"
 ```
 
-Then connect normally with `ssh <pi-ssh-alias>`. SSH key authentication stays
-end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
+SSH key authentication stays end-to-end between OpenSSH and the device; the relay only sees encrypted SSH bytes.
 
-### Windows OpenSSH ProxyCommand paths with spaces
+## What to expect
 
-Windows OpenSSH can split a quoted JavaScript path at a directory space before
-Node receives it. Use the tracked `tools/pi-ssh-proxy.cmd` wrapper instead. It
-locates the adjacent `.mjs` with `%~dp0`, so it is independent of OpenSSH's
-working directory and the repository's absolute path.
-
-In `%USERPROFILE%\.ssh\config`, replace `<repo>` with the checkout path and use
-forward slashes inside the command string:
-
-```sshconfig
-Host <pi-ssh-alias>
-  User <pi-user>
-  ProxyCommand cmd.exe /d /s /c ""<repo>/tools/pi-ssh-proxy.cmd""
-```
-
-For example, `<repo>` may itself contain `CODING STUFF`; do not move or copy the
-wrapper away from `tools/`, because its relative lookup is intentional. Keep
-the repository `.env` unchanged. If the command fails, investigate the new
-stderr diagnostic: `Cannot find package 'ws'` means project dependencies are
-absent, while `UCL_ADMIN_URL` or `UCL_ADMIN_TOKEN` errors mean local
-configuration is missing. Never print the token.
-
-The resulting command `ssh <pi-ssh-alias> "ip -4 -o addr show dev wlan0"` returns the Pi's eduroam IP **via the Cloudflare SSH relay**; a subsequent ping from the laptop to that address tests *direct* UCL IP reachability. Neither result should be confused with the other.
-
-
-## iPhone Shortcut through the relay
-
-The relay also makes the Pi's token-protected HTTP controls reachable when the
-iPhone and Pi are on different networks, including UCL eduroam. Use the same
-bearer token that the Shortcut previously sent to the Pi on the LAN; the relay
-passes the `Authorization: Bearer` header to the loopback service unchanged.
-
-Shortcut URLs use the public relay prefix, for example:
-
-```text
-https://<relay-host>/pi/shutdown
-https://<relay-host>/pi/delay
-https://<relay-host>/pi/delay/increase
-```
-
-Query strings are preserved. The route accepts only `GET` and `POST`, and only
-`shutdown` or `delay`, optionally followed by one lowercase/hyphenated child path.
-Request and response bodies are capped at 64 KiB. The relay adds no separate
-authentication layer because the loopback HTTP service continues to enforce
-the existing token. These URLs work from any network while the admin agent and
-Pi HTTP service are online.
-
-## Live proof (20 Nov 2026)
-
-- **Agent host:** Raspberry Pi Zero W (armv6, 512 MB) on UCL eduroam (PEAP/MSCHAPv2; password stored only in the Pi's root-only NetworkManager profile). The lyrics services that auto-shut the Pi down are disabled.
-- **Result:** with the Cloud Run runtime routing through the Pi, the full suite passed with no Cloudflare checkbox:
-  - courses (14) in 14.2 s;
-  - COMP0203 outline (11 sections) in 0.5 s;
-  - resources (48 files, including past-test folders) in 6.5 s;
-  - 2025 Test 2 paper read in 4.0 s;
-  - 17 Panopto recordings in 6.5 s;
-  - 28 Oct transcript (35k characters) in 8.8 s.
-- **Without the Pi:** the same Cloud Run instance faced Cloudflare's interactive "Verify you are human" check on Moodle pages and its data endpoint.
-- **Not routed through the Pi:** Panopto's CDN and Moodle's S3 file storage go direct. They are not challenged, and piping them through a Pi Zero made transcripts time out.
-- **Requirement:** the Pi must stay powered and on a network. The switch script `/usr/local/sbin/ucl-eduroam-switch` falls back to the hotspot only when an HTTP 204 connectivity check fails.
+- With the runtime routed through the agent, Moodle pages and its data endpoint are reached from a residential or campus address and are typically not challenged. Without the agent, a datacenter-hosted browser can face Cloudflare's interactive "Verify you are human" check.
+- Panopto's CDN and Moodle's S3 file storage go direct and are not routed through the agent. They are not challenged, and piping large downloads through a small device can make transcripts time out.
+- The device must stay powered and connected.
 
 ## Multiple runtimes
 
-The relay multiplexes several authenticated runtime clients over the one Pi agent by rewriting stream IDs per client; the Pi wire format and allowlist are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#egress-multiplexing).
+The relay multiplexes several authenticated runtime clients over the one egress agent by rewriting stream IDs per client; the wire format and allowlist are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#egress-multiplexing).

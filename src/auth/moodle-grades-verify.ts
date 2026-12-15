@@ -10,7 +10,7 @@ import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotoc
  * Explicit, opt-in real-account check of moodle_course_grades through the
  * actual local stdio MCP server.
  *
- *   npm run verify:moodle-grades -- [--courses COMP0202,COMP0203] [--details]
+ *   npm run verify:moodle-grades -- [--courses ABCD0002,ABCD0003] [--details]
  *
  * By default it prints only a redacted shape per course (status, columns,
  * counts, row kinds, grade states): no item names, marks or feedback. With
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     ? (args[coursesFlag + 1] ?? "").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean)
     : [];
 
-  const client = new Client({ name: "ucl-study-connector-grades-verifier", version: "0.1.0" }, { capabilities: {} });
+  const client = new Client({ name: "unicosm-grades-verifier", version: "0.1.0" }, { capabilities: {} });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [fileURLToPath(import.meta.resolve("tsx/cli")), path.resolve("src/index.ts")],

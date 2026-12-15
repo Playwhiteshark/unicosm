@@ -89,11 +89,11 @@ function activity(overrides: Partial<SearchableActivity>): SearchableActivity {
 
 test("search ranks name matches above section and label-text matches, across courses", () => {
   const activities = [
-    activity({ courseId: 2, courseShortname: "COMP0205", moduleId: 11, name: "Ethics session 1 - IPAC assessment", type: "lti" }),
-    activity({ courseId: 2, courseShortname: "COMP0205", moduleId: 12, name: "Ethics Session 2 - IPAC Assessment", type: "lti" }),
-    activity({ courseId: 2, courseShortname: "COMP0205", moduleId: 13, name: "Slides", sectionName: "IPAC peer assessment" }),
-    activity({ courseId: 3, courseShortname: "COMP0204", moduleId: 21, name: "Week 9 notes", type: "label", text: "Week 9 notes: remember the IPAC survey." }),
-    activity({ courseId: 3, courseShortname: "COMP0204", moduleId: 22, name: "Lab 7" }),
+    activity({ courseId: 2, courseShortname: "ABCD0005", moduleId: 11, name: "Ethics session 1 - IPAC assessment", type: "lti" }),
+    activity({ courseId: 2, courseShortname: "ABCD0005", moduleId: 12, name: "Ethics Session 2 - IPAC Assessment", type: "lti" }),
+    activity({ courseId: 2, courseShortname: "ABCD0005", moduleId: 13, name: "Slides", sectionName: "IPAC peer assessment" }),
+    activity({ courseId: 3, courseShortname: "ABCD0004", moduleId: 21, name: "Week 9 notes", type: "label", text: "Week 9 notes: remember the IPAC survey." }),
+    activity({ courseId: 3, courseShortname: "ABCD0004", moduleId: 22, name: "Lab 7" }),
   ];
   const results = searchActivities(activities, "ipac", { limit: 10 });
   assert.deepEqual(results.map((result) => result.moduleId), [11, 12, 13, 21]);
@@ -143,8 +143,8 @@ function clientWithCourses(states: Record<number, unknown>, failing: Record<numb
     headless: false,
   }) as any;
   client.courses = async () => [
-    { id: 101, shortname: "COMP0205", fullname: "Mechatronics (synthetic)", endDate: 0 },
-    { id: 102, shortname: "COMP0204", fullname: "Programming (synthetic)", endDate: 0 },
+    { id: 101, shortname: "ABCD0005", fullname: "Mechatronics (synthetic)", endDate: 0 },
+    { id: 102, shortname: "ABCD0004", fullname: "Programming (synthetic)", endDate: 0 },
     { id: 103, shortname: "OLD0001", fullname: "Old course (synthetic)", endDate: 1 },
   ];
   client.ajax = async (method: string, args: { courseid: number }) => {
@@ -155,7 +155,7 @@ function clientWithCourses(states: Record<number, unknown>, failing: Record<numb
   return client as BrowserMoodleClient;
 }
 
-const COMP0205_STATE = {
+const ABCD0005_STATE = {
   section: [
     { id: "500", section: 0, title: "General", cmlist: ["8000"] },
     { id: "501", section: 4, title: "Seminars on Ethics in Robotics and AI", cmlist: ["8520410", "8520415", "8520416"] },
@@ -169,14 +169,14 @@ const COMP0205_STATE = {
 };
 
 test("findActivity returns both IPAC activities in one call with completion, skipping hidden ones", async () => {
-  const client = clientWithCourses({ 101: COMP0205_STATE });
+  const client = clientWithCourses({ 101: ABCD0005_STATE });
   const result = await client.findActivity({ query: "ipac", limit: 20 });
   assert.equal(result.searchedCourses, 3);
   assert.equal(result.totalCourses, 3);
   assert.equal(result.incomplete, undefined);
   assert.deepEqual(result.results.map((r) => [r.moduleId, r.courseShortname, r.sectionName, r.type, r.completion?.state]), [
-    [8520410, "COMP0205", "Seminars on Ethics in Robotics and AI", "lti", "complete"],
-    [8520415, "COMP0205", "Seminars on Ethics in Robotics and AI", "lti", "incomplete"],
+    [8520410, "ABCD0005", "Seminars on Ethics in Robotics and AI", "lti", "complete"],
+    [8520415, "ABCD0005", "Seminars on Ethics in Robotics and AI", "lti", "incomplete"],
   ]);
   assert.equal(result.results[1]?.url, `${SITE}/mod/lti/view.php?id=8520415`);
   // The forum has no completion fields in a course that has some: not tracked.
@@ -185,11 +185,11 @@ test("findActivity returns both IPAC activities in one call with completion, ski
 });
 
 test("findActivity reports a failing course as incomplete instead of no match", async () => {
-  const client = clientWithCourses({ 101: COMP0205_STATE }, { 102: "Moodle AJAX method core_courseformat_get_state failed." });
+  const client = clientWithCourses({ 101: ABCD0005_STATE }, { 102: "Moodle AJAX method core_courseformat_get_state failed." });
   const result = await client.findActivity({ query: "ipac", limit: 20 });
   assert.equal(result.results.length, 2);
   assert.equal(result.searchedCourses, 2);
-  assert.deepEqual(result.incomplete?.failed?.map((entry) => entry.shortname), ["COMP0204"]);
+  assert.deepEqual(result.incomplete?.failed?.map((entry) => entry.shortname), ["ABCD0004"]);
 });
 
 test("findActivity surfaces session failures rather than skipping every course", async () => {
@@ -198,14 +198,14 @@ test("findActivity surfaces session failures rather than skipping every course",
 });
 
 test("findActivity refuses course IDs that are not enrolled", async () => {
-  const client = clientWithCourses({ 101: COMP0205_STATE });
+  const client = clientWithCourses({ 101: ABCD0005_STATE });
   await assert.rejects(() => client.findActivity({ query: "ipac", courseIds: [101, 999], limit: 20 }), /Not enrolled Moodle courses: 999/);
   const narrowed = await client.findActivity({ query: "ipac", courseIds: [101], limit: 20 });
   assert.equal(narrowed.totalCourses, 1);
 });
 
 test("outline exposes completion per activity and none for labels", async () => {
-  const client = clientWithCourses({ 101: COMP0205_STATE }) as any;
+  const client = clientWithCourses({ 101: ABCD0005_STATE }) as any;
   client.renderedModuleDetails = async () => new Map();
   const outline = await client.outline(101);
   const modules = outline.sections.flatMap((section: { modules: unknown[] }) => section.modules) as Array<{ id: number; completion?: { state: string } }>;

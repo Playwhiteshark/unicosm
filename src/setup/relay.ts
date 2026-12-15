@@ -1,12 +1,13 @@
 /**
- * `study-connector setup relay`: deploy your own copy of the relay (our
+ * `unicosm setup relay`: deploy your own copy of the relay (our
  * Cloudflare Worker in relay-worker/) and connect this computer to it.
  *
  * What it does, asking before each step that touches your accounts:
  *   1. makes sure the relay's packages are installed;
  *   2. signs Wrangler (Cloudflare's tool) in to your Cloudflare account;
- *   3. writes relay-worker/wrangler.local.jsonc, your copy of the Worker
- *      settings with your Worker name and storage ID (gitignored);
+ *   3. writes <settings folder>/relay/wrangler.jsonc, your copy of the Worker
+ *      settings with your Worker name and storage ID (kept with your settings,
+ *      so it survives updates and npx caches);
  *   4. creates the relay's storage and its three secrets (random, never shown
  *      again except the pairing code), and deploys;
  *   5. saves the relay address and this device's token in your settings file.
@@ -16,7 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { packageRoot, settingsFile } from "../paths.js";
+import { dataDir, packageRoot, settingsFile } from "../paths.js";
 import type { Prompter } from "./prompt.js";
 import { runTool } from "./run-tool.js";
 import { readSettingsFile, updateSettingsFile } from "./settings-file.js";
@@ -57,10 +58,15 @@ export function stripJsonComments(text: string): string {
 }
 
 /** Your copy of the Worker settings: the template with your name and storage ID. */
-export function localWranglerConfig(template: string, name: string, kvId: string): string {
+export function localWranglerConfig(template: string, name: string, kvId: string, relayRoot?: string): string {
   const config = JSON.parse(stripJsonComments(template)) as Record<string, unknown>;
   config.name = name;
   config.kv_namespaces = [{ binding: "OAUTH_KV", id: kvId }];
+  if (relayRoot) {
+    // The file lives outside relay-worker/, and Wrangler resolves `main` from the file's folder.
+    config.main = path.join(relayRoot, String(config.main ?? "src/index.ts")).replace(/\\/g, "/");
+    delete config.$schema;
+  }
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
@@ -88,8 +94,8 @@ const secret = () => randomBytes(32).toString("hex");
 export async function setupRelay(prompt: Prompter): Promise<void> {
   const dir = relayDir();
   if (!fs.existsSync(path.join(dir, "wrangler.jsonc"))) {
-    prompt.say("The relay's code is in the repository's relay-worker folder, which this install doesn't include.");
-    prompt.say("Clone the repository, then run `npm install`, `npm run build` and `study-connector setup relay` from it.");
+    prompt.say("The relay's code (the relay-worker folder) is missing from this install.");
+    prompt.say("Reinstall Unicosm, or clone the repository and run `unicosm setup relay` from it.");
     return;
   }
   prompt.say(
@@ -100,8 +106,9 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
   if (!(await prompt.yes("Set up the relay now?", prompt.interactive))) return;
 
   if (!fs.existsSync(path.join(dir, "node_modules"))) {
-    prompt.say("Installing the relay's packages (npm install in relay-worker)...");
-    const install = runTool("npm", ["install", "--no-audit", "--no-fund"], { cwd: dir, stdio: "inherit" });
+    prompt.say("Installing the relay's packages in relay-worker...");
+    const locked = fs.existsSync(path.join(dir, "package-lock.json"));
+    const install = runTool("npm", [locked ? "ci" : "install", "--no-audit", "--no-fund"], { cwd: dir, stdio: "inherit" });
     if (install.status !== 0) throw new Error("npm install in relay-worker failed.");
   }
 
@@ -111,10 +118,12 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
     if (!wrangler(["login"]).ok) throw new Error("Cloudflare login did not finish.");
   }
 
-  const localConfig = path.join(dir, "wrangler.local.jsonc");
+  const localConfig = path.join(dataDir(), "relay", "wrangler.jsonc");
+  // A clone set up before this kept its copy in relay-worker/wrangler.local.jsonc.
+  const earlier = [localConfig, path.join(dir, "wrangler.local.jsonc")].find((file) => fs.existsSync(file));
   let existing: Record<string, unknown> | undefined;
-  if (fs.existsSync(localConfig)) existing = JSON.parse(stripJsonComments(fs.readFileSync(localConfig, "utf8"))) as Record<string, unknown>;
-  const name = await prompt.ask("Name for your relay Worker (letters, digits, dashes)", String(existing?.name ?? "study-connector-relay"));
+  if (earlier) existing = JSON.parse(stripJsonComments(fs.readFileSync(earlier, "utf8"))) as Record<string, unknown>;
+  const name = await prompt.ask("Name for your relay Worker (letters, digits, dashes)", String(existing?.name ?? "unicosm-relay"));
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw new Error("Use lower-case letters, digits and dashes for the Worker name.");
 
   let kvId = (existing?.kv_namespaces as Array<{ id?: string }> | undefined)?.[0]?.id;
@@ -124,8 +133,13 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
     kvId = parseKvId(created.output);
     if (!created.ok || !kvId) throw new Error("Could not create the KV namespace; see Wrangler's message above.");
   }
-  fs.writeFileSync(localConfig, localWranglerConfig(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"), name, kvId));
-  prompt.say(`Wrote ${localConfig} (your Worker settings; not committed).`);
+  fs.mkdirSync(path.dirname(localConfig), { recursive: true });
+  const template = fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8");
+  const keptVars = (existing?.vars ?? {}) as Record<string, unknown>;
+  const written = JSON.parse(localWranglerConfig(template, name, kvId, dir)) as Record<string, unknown>;
+  written.vars = { ...(written.vars as Record<string, unknown>), ...keptVars };
+  fs.writeFileSync(localConfig, `${JSON.stringify(written, null, 2)}\n`);
+  prompt.say(`Wrote ${localConfig} (your Worker settings).`);
 
   const saved = readSettingsFile(settingsFile());
   const firstDeploy = !saved.get("UCL_RELAY_DEVICE_TOKEN");
@@ -140,7 +154,7 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
   let deployed: { ok: boolean; output: string };
   try {
     prompt.say("Deploying the relay...");
-    deployed = wrangler(["deploy", "--config", "wrangler.local.jsonc", ...(secretsFile ? ["--secrets-file", secretsFile] : [])], { capture: true });
+    deployed = wrangler(["deploy", "--config", localConfig, ...(secretsFile ? ["--secrets-file", secretsFile] : [])], { capture: true });
   } finally {
     if (secretsFile) fs.rmSync(path.dirname(secretsFile), { recursive: true, force: true });
   }
@@ -150,7 +164,7 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
   const origin = new URL(url).origin;
 
   updateSettingsFile(settingsFile(), {
-    STUDY_CONNECTOR_MODE: saved.get("STUDY_CONNECTOR_MODE") === "server" ? "server" : "helper",
+    UNICOSM_MODE: saved.get("UNICOSM_MODE") === "server" ? "server" : "helper",
     UCL_PUBLIC_RELAY_ORIGIN: origin,
     UCL_RELAY_MCP_URL: `${origin}/mcp`,
     UCL_RELAY_WS_URL: `${origin.replace(/^https:/, "wss:")}/device`,
@@ -165,5 +179,5 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
   prompt.say(`       ${origin}/mcp`);
   prompt.say(`  2. When the relay's approval page asks for the pairing code, enter:`);
   prompt.say(`       ${pairing ?? "(the code from your first relay setup, saved as UCL_RELAY_PAIRING_SECRET in your settings file)"}`);
-  prompt.say("  3. Keep `study-connector helper` running on this computer (setup can start it when you log in).");
+  prompt.say("  3. Keep `unicosm helper` running on this computer (setup can start it when you log in).");
 }

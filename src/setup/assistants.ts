@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export const SERVER_NAME = "study-connector";
+export const SERVER_NAME = "unicosm";
 
 export interface LaunchCommand {
   command: string;

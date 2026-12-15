@@ -1,25 +1,25 @@
 # Third-party components
 
-UCL Study Connector prefers narrow composition over copying mature provider implementations into this repository.
+Unicosm prefers narrow composition over copying mature provider implementations into this repository.
 
 ## Moodle app API (no dependency)
 
-Moodle access uses Moodle's own mobile web service (`moodle_mobile_app`) through a small in-repository client (`src/moodle/ws-client.ts`, `src/moodle/token-client.ts`). It replaced `moodle-mcp@0.2.0` (`1alexandrer/moodle-mcp`, MIT) on 15 December 2026. The reasons for the replacement were:
+Moodle access uses Moodle's own mobile web service (`moodle_mobile_app`) through a small in-repository client (`src/moodle/ws-client.ts`, `src/moodle/token-client.ts`). It replaced an earlier dependency, `moodle-mcp@0.2.0` (`1alexandrer/moodle-mcp`, MIT). The reasons for the replacement were:
 
 - the connector needed the same output shapes as its browser transport (completion, dates, grades coverage, quiz results, announcements), which `moodle-mcp` does not produce;
 - read-only enforcement has to happen inside the connector, with a fixed function allowlist, not in a child process with a wider tool set.
 
-The same client is published generically as `Playwhiteshark/moodle-study-connector`, until that code is merged back here (see `docs/DEVELOPMENT.md`). The sign-in follows the documented Moodle app launch hand-off used by the official Moodle app (`moodlehq/moodleapp`, Apache-2.0); no app code is copied.
+The sign-in follows the documented Moodle app launch hand-off used by the official Moodle app (`moodlehq/moodleapp`, Apache-2.0); no app code is copied.
 
 ## `playwright-core`
 
 - Upstream: Microsoft Playwright.
 - Package: `playwright-core@1.63.0`.
 - Licence: Apache-2.0.
-- Runtime use: the working UCL Moodle browser-session transport and interactive SSO bootstrap.
+- Runtime use: the Moodle browser-session transport (recordings, Union, and the no-token fallback) and the interactive SSO bootstrap.
 - Browser binaries: none downloaded by this dependency; Windows defaults to the locally installed Microsoft Edge channel.
 
-The browser path uses a dedicated persistent profile under gitignored `.local/` state. The user completes UCL/Microsoft SSO manually in a visible browser; normal MCP reads later reuse the profile headlessly.
+The browser path uses a dedicated persistent profile inside the settings folder (never committed). The user completes SSO manually in a visible browser; normal MCP reads later reuse the profile headlessly.
 
 Playwright is used for:
 
@@ -69,7 +69,7 @@ This library replaces format-specific home-grown parsers. Upgrade deliberately b
 - Licence: MIT
 - Runtime use: launched lazily with `uvx` from an exact Git commit.
 - Pinned commit: `9637a0d31df506db0aecec181d33c3b09d8c88ac`
-- Dependency constraint: launched with `--with "mcp>=1.2,<2"`. The upstream commit leaves `mcp` unbounded, and on 19 November 2026 a fresh resolve pulled mcp 2.x, which removed `mcp.server.fastmcp`, so the server crashed at import (seen in the Cloud Run image CI).
+- Dependency constraint: launched with `--with "mcp>=1.2,<2"`. The upstream commit leaves `mcp` unbounded, and a later fresh resolve pulled mcp 2.x, which removed `mcp.server.fastmcp`, so the server crashed at import (seen in the container image CI).
 - Why reused: established Ex Libris Primo search, record-detail, autocomplete and citation behavior.
 - UCL-specific boundary: configured for UCL's verified public `Everything` / `MyInst_and_CI` discovery scope; no UCL account credential is supplied.
 
@@ -87,9 +87,9 @@ The v2 split packages are used for the parent even though some child MCPs still 
 ## `dotenv`
 
 - Package: `dotenv@17.4.2`
-- Runtime use: loads the local gitignored `.env` file before connector configuration is evaluated.
+- Runtime use: loads the local gitignored `.env` file and the settings file before connector configuration is evaluated.
 
-No custom secret-file parser is maintained in this project. `.env.example` contains variable names/default public endpoints only; real credentials belong only in local `.env`/process environment state.
+No custom secret-file parser is maintained in this project. `.env.example` contains variable names/default public endpoints only; real credentials belong only in local settings/process environment state.
 
 ## `zod`
 
@@ -99,8 +99,8 @@ Used only for MCP input schemas/validation.
 
 - Package: `websockets==17.4`.
 - Licence: BSD-3-Clause.
-- Runtime use: the Raspberry Pi home-egress agent's outbound authenticated WebSocket to the relay Worker.
-- Compatibility: Python 3.11+ and distributed as a pure-Python wheel suitable for the Pi Zero W's armv6 environment.
+- Runtime use: the home-egress agent's outbound authenticated WebSocket to the relay Worker.
+- Compatibility: Python 3.11+ and distributed as a pure-Python wheel suitable for small devices such as a Raspberry Pi Zero W (armv6).
 
 The agent exposes no listener and uses this dependency only for the framed tunnel transport. Keep the version pinned and review its changelog/API before upgrading.
 

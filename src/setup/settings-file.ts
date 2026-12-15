@@ -22,7 +22,7 @@ function quote(value: string): string {
 /** Returns the new file text: changed keys updated in place, new keys appended. */
 export function mergeSettings(text: string, updates: Record<string, string | undefined>): string {
   const pending = new Map(Object.entries(updates));
-  const lines = text ? text.split(/\r?\n/) : ["# study-connector settings. Written by `study-connector setup`; safe to edit.", ""];
+  const lines = text ? text.split(/\r?\n/) : ["# unicosm settings. Written by `unicosm setup`; safe to edit.", ""];
   const out: string[] = [];
   for (const line of lines) {
     const match = /^\s*([A-Z][A-Z0-9_]*)\s*=/.exec(line);

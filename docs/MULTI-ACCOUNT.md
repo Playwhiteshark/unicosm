@@ -1,25 +1,20 @@
 # Multi-account hosting
 
-Status (25 Nov 2026): **live with one additional account (`second-student`).** The
-student connected from Claude Free (one custom connector), redeemed the
-invitation and completed UCL sign-in. Tracked
-by issue #72; its checklist stays open until the remaining live gates pass.
-
 ## What it is
 
-One Cloudflare relay, one Google Cloud project and the existing Raspberry Pi
-egress agent can serve more than one consenting UCL student. Each student
+One Cloudflare relay, one Google Cloud project and one egress agent
+can serve more than one consenting student. Each student
 gets their own isolated Cloud Run runtime. Adding a student is provisioning,
 not new provider code.
 
 ```text
-ChatGPT (owner)   -- OAuth grant (owner)     --+
-                                               +-- Worker -- owner runtime  -- owner bucket
-ChatGPT (student) -- OAuth grant (second-student) --+       |   `- runtime B     -- bucket B
-                                                       |
-                                    EgressTunnel Durable Object (stream mux)
-                                                       |
-                                           existing outbound Pi agent
+assistant (owner)   -- OAuth grant (owner)          --+
+                                                      +-- Worker -- owner runtime -- owner bucket
+assistant (student) -- OAuth grant (second-student) --+       |   `- runtime B    -- bucket B
+                                                              |
+                                           EgressTunnel Durable Object (stream mux)
+                                                              |
+                                                   existing outbound egress agent
 ```
 
 ## Isolation model
@@ -47,36 +42,36 @@ client headers never select an account. The Worker strips any client-sent
 
 ### Egress multiplexing
 
-The Pi wire format, allowlist and TLS are unchanged; the Pi needs no update.
+The agent's wire format, allowlist and TLS are unchanged.
 The Durable Object now allows one client socket per connection identity
 (owner, each account, `admin`) instead of a single client. Each client picks
 client-local stream IDs; the relay assigns a relay-unique wire ID in the
 client range and rewrites OPEN/DATA/CLOSE in both directions. Agent frames go
 only to the owning socket. Mappings live in socket attachments, so they
 survive hibernation. Duplicate OPENs, client-sent OPEN_OK/OPEN_FAIL and IDs
-in the relay-owned `/pi/*` range close the offending client. Each client is
+in the relay-owned ID range close the offending client. Each client is
 capped at 128 concurrent streams and 1 MiB per frame. A reconnecting runtime
-replaces only its own previous socket. A replacement Pi agent resets every
+replaces only its own previous socket. A replacement egress agent resets every
 runtime client so they reopen their streams on the new agent. Disabling an account makes its next
 OPEN close its socket.
 
 Not implemented yet: explicit idle/open timeouts and byte-level fairness
 between accounts. Cloudflare's WebSocket backpressure is the only flow
-control. The Pi is a shared bottleneck.
+control. The agent is a shared bottleneck.
 
 ### Trust you must explain to the student
 
-Hosted remote sign-in streams the student's keystrokes, including their UCL
+Hosted remote sign-in streams the student's keystrokes, including their university
 password and MFA, through infrastructure the operator controls (Worker,
 Cloud Run). The operator's cloud admin access can read the runtime's saved
-session state, which is credential-equivalent. TLS to UCL does not remove
-this. Get informed agreement and check UCL's IT rules before enrolling
+session state, which is credential-equivalent. TLS to the university does not remove
+this. Get informed agreement and check the university's IT rules before enrolling
 anyone. If the student needs confidentiality from the operator, they must
 host their own connector instead.
 
 ## Operator: add a student
 
-Run these in the owner's checkout on the owner's machine, with `gcloud` and
+Run these in the operator's checkout on the operator's machine, with `gcloud` and
 `wrangler` signed in.
 
 1. Deploy the isolated runtime. It reuses the current image, writes nothing
@@ -89,7 +84,7 @@ Run these in the owner's checkout on the owner's machine, with `gcloud` and
    ```
 
    This registers `second-student`, **disabled**, in the gitignored
-   `.local/relay-accounts.json`. Add `-Build` whenever `runtime:latest` is
+   `relay-accounts.json` in the settings folder. Add `-Build` whenever `runtime:latest` is
    older than the code being deployed: account mode reuses the image, and a
    runtime built before this feature mints owner-route sign-in links that the
    relay then refuses.
@@ -109,7 +104,7 @@ Run these in the owner's checkout on the owner's machine, with `gcloud` and
    npx tsx tools/relay-accounts.ts push
    ```
 
-4. Deploy the Worker with this branch's code: `cd relay-worker; npx wrangler deploy`.
+4. Deploy the Worker: `cd relay-worker; npx wrangler deploy`.
 5. Send the code to the student privately (not over a channel others read).
    Each code works for one authorization only.
 
@@ -117,23 +112,23 @@ Check with `npx tsx tools/relay-accounts.ts list`.
 
 ## Student: connect on your own computer
 
-The student needs no repository, install or Pi access, only a browser and a
+The student needs no repository or install, only a browser and a
 ChatGPT plan that allows custom connectors (developer mode).
 
 1. In ChatGPT, open **Settings → Apps & Connectors → Advanced** and turn on
    **Developer mode** if your plan requires it.
-2. **Create** a connector. Use name `UCL Study`, MCP server URL
+2. **Create** a connector. Use name `Unicosm`, MCP server URL
    `https://<relay-host>/mcp` and
    authentication **OAuth**.
-3. ChatGPT opens the relay's **Connect UCL Study Connector** page. Paste the
+3. ChatGPT opens the relay's **Connect Unicosm** page. Paste the
    invitation code into **Pairing code** and choose **Authorize paired
    connector**. The code is then used up.
 4. In a new chat with the connector enabled, ask e.g. "list my Moodle
-   courses". The first call replies that UCL Moodle needs you to sign in,
+   courses". The first call replies that Moodle needs you to sign in,
    with a private link (valid 15 minutes, works once).
 5. Open the link on any device. It shows a live view of your private cloud
    browser. Tap fields, type in the box below (tick **Hide what I type** for
-   the password), and complete the normal UCL/Microsoft sign-in and MFA.
+   the password), and complete the normal university/Microsoft sign-in and MFA.
    Wait for **Signed in**.
 6. Retry the request in ChatGPT. Repeat steps 4–6 for Students' Union
    tools if you use them.
@@ -163,19 +158,15 @@ colliding stream IDs demultiplexed, no broadcast, hibernation-safe mapping,
 per-client stream cap, admin tool behaviour (`tests/multi-account.test.ts`,
 `tests/egress-tunnel.test.ts`).
 
-Verified live on 25 Nov 2026:
-- owner Moodle reads work through the new Worker (before and after deploy);
-- `second-student` runtime healthy with empty state (`cookieCount 0`), rejects calls without its token;
-- `second-student` service account is the only member on its bucket and has no access to the owner bucket or secret, and no project-level roles;
-- `second-student` reaches Moodle through the shared egress and gets Moodle's human check as expected for a fresh session;
-- `second-student` sign-in links use `/signin/a/<handle>`; first use starts its cloud browser through the relay, reuse is refused (4403), and the same capability on the owner route is refused (4403);
-- unknown sign-in handles return 404.
+Checks to run live against your own deployment before enrolling anyone:
 
-- `second-student` connected from Claude Free, redeemed its invitation, completed UCL sign-in through `/signin/a/<handle>`, and its runtime now holds its own session;
-- owner and `second-student` `moodle_courses` calls issued together both succeeded, with different course counts (14 vs 15), i.e. separate sessions through the shared Pi egress. Student course content was not read by the operator.
+- the operator's own Moodle reads still work through the Worker (before and after deploy);
+- the new account's runtime is healthy with empty state and rejects calls without its token;
+- its service account is the only member on its bucket and has no access to the operator's bucket or secret, and no project-level roles;
+- its sign-in links use `/signin/a/<handle>`; first use starts its cloud browser through the relay, reuse is refused (4403), and the same capability on the operator route is refused (4403); unknown handles return 404;
+- the student connects, redeems the invitation and completes sign-in; the runtime then holds its own session;
+- the operator's and the student's `moodle_courses` calls issued together return each student's own courses, i.e. separate sessions through the shared egress. The operator never needs to read student course content.
 
 ChatGPT Free cannot add custom MCP connectors; Free students should use Claude Free (Customize/Settings → Connectors → Add custom connector) or a paid ChatGPT plan that allows custom MCP servers.
 
-Still needed live: Pi SSH and Shortcut routes after the Worker
-deploy (not exercised, since Shortcut paths are shutdown controls); disable/re-enable B without disturbing the owner;
-student consent and UCL rules confirmed.
+Also check: disable and re-enable an account without disturbing the operator's own runtime, and confirm the student's informed consent and the university's IT rules.
