@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
 COPY src ./src
+COPY profiles ./profiles
 RUN npm run build \
     && npm prune --omit=dev \
     && node -e 'import("./dist/config.js").then((m) => console.log(m.loadConfig().primo.args.join("\n")))' > /app/primo-args
