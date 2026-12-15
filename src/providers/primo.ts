@@ -3,6 +3,7 @@ import * as z from "zod/v4";
 
 import type { PrimoConfig } from "../config.js";
 import { ChildMcpClient, childFailure } from "../mcp/child.js";
+import { fetchPrimoRecord, upstreamSearchableRecordId } from "./primo-record.js";
 
 const READ_ONLY = {
   readOnlyHint: true,
@@ -70,7 +71,7 @@ export class PrimoProvider {
         inputSchema: z.object({ recordId: z.string().min(1) }),
         annotations: READ_ONLY,
       },
-      async ({ recordId }) => this.forward("primo_get_record", { record_id: recordId }),
+      async ({ recordId }) => this.readRecord(recordId),
     );
 
     server.registerTool(
@@ -95,7 +96,10 @@ export class PrimoProvider {
         }),
         annotations: READ_ONLY,
       },
-      async ({ recordIds, style }) => this.forward("primo_cite", { record_ids: recordIds, style }),
+      async ({ recordIds, style }) => this.forward("primo_cite", {
+        record_ids: recordIds.map(upstreamSearchableRecordId),
+        style,
+      }),
     );
   }
 
@@ -103,13 +107,41 @@ export class PrimoProvider {
     await this.child?.close();
   }
 
-  private async forward(name: string, args: Record<string, unknown>) {
-    if (!this.child) {
-      return {
-        isError: true,
-        content: [{ type: "text" as const, text: "UCL Explore/Primo support is disabled by UCL_STUDY_DISABLE_PRIMO=1." }],
-      };
+  /**
+   * Read the record straight from the Primo record endpoint instead of the
+   * upstream search-based lookup, which cannot find `alma…` record IDs.
+   */
+  private async readRecord(recordId: string) {
+    if (!this.child) return this.disabled();
+    const baseUrl = this.config.env.PRIMO_BASE_URL ?? "";
+    const vid = this.config.env.PRIMO_VID ?? "";
+    try {
+      const record = await fetchPrimoRecord({ baseUrl, vid, recordId });
+      if (!record) {
+        return {
+          isError: true,
+          content: [{
+            type: "text" as const,
+            text: `Library record "${recordId}" was not found in UCL Explore. Use a Record ID exactly as returned by library_search.`,
+          }],
+        };
+      }
+      return { content: [{ type: "text" as const, text: JSON.stringify(record, null, 2) }] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { isError: true, content: [{ type: "text" as const, text: `Library record lookup failed: ${message}` }] };
     }
+  }
+
+  private disabled() {
+    return {
+      isError: true,
+      content: [{ type: "text" as const, text: "UCL Explore/Primo support is disabled by UCL_STUDY_DISABLE_PRIMO=1." }],
+    };
+  }
+
+  private async forward(name: string, args: Record<string, unknown>) {
+    if (!this.child) return this.disabled();
 
     try {
       return await this.child.callTool(name, args) as any;
