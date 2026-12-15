@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { chromium } from "playwright-core";
 
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath, cookieAppliesToHost } from "../moodle/browser-state.js";
+import { launchTarget } from "../browser/select.js";
 
 type StoredCookie = {
   name: string;
@@ -30,7 +31,7 @@ async function probeStoredState(
   channel: string,
   headless: boolean,
 ) {
-  const browser = await chromium.launch({ channel, headless });
+  const browser = await chromium.launch({ ...launchTarget(channel), headless });
   try {
     const context = await browser.newContext({ storageState });
     try {

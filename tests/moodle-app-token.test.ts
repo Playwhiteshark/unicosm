@@ -208,7 +208,7 @@ test("find_activity searches every course through the API", async () => {
 
 test("an expired token tells the user to sign in again", async () => {
   const { moodle } = client([], { core_webservice_get_site_info: { exception: "moodle_exception", errorcode: "invalidtoken", message: "Invalid token" } });
-  await assert.rejects(moodle.courses(), (e: MoodleWsError) => e.code === "invalid_token" && /auth:moodle-app/.test(e.message));
+  await assert.rejects(moodle.courses(), (e: MoodleWsError) => e.code === "invalid_token" && /signin moodle/.test(e.message));
 });
 
 test("file downloads only accept this site's pluginfile URLs", () => {

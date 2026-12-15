@@ -80,7 +80,7 @@ export class UnionProvider {
         type: "text" as const,
         text: [
           "Students' Union UCL is not authenticated locally.",
-          "Run `npm run auth:union-browser`, choose 'Log in with UCL', complete normal UCL sign-in in the opened browser, then retry.",
+          "Run `study-connector signin union`, choose 'Log in with UCL', complete normal UCL sign-in in the opened browser, then retry.",
           "The connector does not ask for or store the UCL password; only the resulting Students' Union site session is kept locally.",
         ].join("\n"),
       }],

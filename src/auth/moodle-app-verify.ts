@@ -3,7 +3,7 @@
  * Prints counts and names only, never the token or document text.
  *   npm run verify:moodle-app
  */
-import "dotenv/config";
+import "../load-settings.js";
 
 import { loadConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
@@ -12,7 +12,7 @@ import { MoodleWsClient } from "../moodle/ws-client.js";
 
 const config = loadConfig();
 if (!config.moodle.token) {
-  console.error("No Moodle app token configured. Run `npm run auth:moodle-app` first.");
+  console.error("No Moodle app token configured. Run `study-connector signin moodle` first.");
   process.exit(1);
 }
 const ws = new MoodleWsClient({ siteUrl: config.moodle.siteUrl, token: config.moodle.token });

@@ -3,6 +3,8 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 
+import { packageRoot } from "../paths.js";
+
 import {
   assertArgumentsWithinProductionLimit,
   assertProductionToolName,
@@ -18,6 +20,26 @@ export type ProductionMcpLaunch = {
   args?: string[];
   env?: Record<string, string>;
 };
+
+const SETTING_PREFIXES = ["UCL_", "STUDY_CONNECTOR_", "MOODLE_", "PRIMO_", "PLAYWRIGHT_", "XDG_"];
+const EXTRA_SYSTEM_KEYS = ["DISPLAY", "XAUTHORITY", "PROGRAMFILES(X86)", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"];
+/** Secrets the helper or server needs but the connector itself never does. */
+const WITHHELD = /^(UCL_RELAY_|UCL_RUNTIME_TOKEN$|UCL_EGRESS_|UCL_ADMIN_)/;
+
+/**
+ * Environment for the connector process the helper starts: the SDK's minimal
+ * system set, plus the connector's own settings (so container ENV and
+ * STUDY_CONNECTOR_HOME reach it), minus the relay's secrets.
+ */
+export function connectorChildEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const env: Record<string, string> = { ...getDefaultEnvironment() };
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined || WITHHELD.test(key)) continue;
+    const upper = key.toUpperCase();
+    if (SETTING_PREFIXES.some((prefix) => upper.startsWith(prefix)) || EXTRA_SYSTEM_KEYS.includes(upper)) env[key] = value;
+  }
+  return env;
+}
 
 export class ProductionMcpSession {
   private client: Client | undefined;
@@ -35,8 +57,8 @@ export class ProductionMcpSession {
     );
     const transport = new StdioClientTransport({
       command: this.launch.command ?? process.execPath,
-      args: this.launch.args ?? [path.resolve("dist/index.js")],
-      env: this.launch.env ?? getDefaultEnvironment(),
+      args: this.launch.args ?? [path.join(packageRoot(), "dist", "index.js")],
+      env: this.launch.env ?? connectorChildEnv(),
       stderr: "inherit",
     });
 

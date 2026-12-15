@@ -20,10 +20,30 @@ export const CLIENT_STREAM_ID_MAX = 0x7fff_ffff;
 const HEADER_BYTES = 5;
 const UTF8_ENCODER = new TextEncoder();
 
-const ALLOWED_SUFFIXES = [
-  "ucl.ac.uk",
-  "panopto.eu",
-  "studentsunionucl.org",
+/**
+ * The university's own sites. Default: UCL. Another university sets
+ * STUDY_CONNECTOR_EGRESS_HOSTS to its domains (comma-separated; a domain
+ * covers its subdomains). The home agent (deploy/pi-egress) keeps its own copy
+ * of this list and must be given the same domains.
+ */
+export const DEFAULT_INSTITUTION_HOSTS = ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"] as const;
+const DEFAULT_INSTITUTION_EXACT_HOSTS = ["ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com"] as const;
+
+// The relay Worker imports this file too, where `process` may not exist.
+const processEnv = (): Record<string, string | undefined> =>
+  (typeof process === "undefined" ? {} : process.env);
+
+export function institutionHosts(env: Record<string, string | undefined> = processEnv()): string[] {
+  const configured = env.STUDY_CONNECTOR_EGRESS_HOSTS?.split(",").map((host) => host.trim().toLowerCase().replace(/^\.+|\.+$/g, "")).filter(Boolean);
+  return configured?.length ? configured : [...DEFAULT_INSTITUTION_HOSTS];
+}
+
+function usesDefaultInstitution(env: Record<string, string | undefined> = processEnv()): boolean {
+  return !env.STUDY_CONNECTOR_EGRESS_HOSTS?.trim();
+}
+
+/** Shared sign-in and bot-check hosts any Microsoft-signed-in university needs. */
+const SIGN_IN_SUFFIXES = [
   "login.microsoftonline.com",
   "login.microsoft.com",
   "login.live.com",
@@ -33,10 +53,6 @@ const ALLOWED_SUFFIXES = [
   "microsoftazuread-sso.com",
   "challenges.cloudflare.com",
 ] as const;
-
-const ALLOWED_EXACT_HOSTS = new Set([
-  "ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com",
-]);
 
 export function encodeEgressFrame(
   type: EgressFrameType,
@@ -75,9 +91,7 @@ export function decodeEgressFrame(data: ArrayBuffer | ArrayBufferView): EgressFr
  * Moodle's S3 file storage are not challenged and are bulky, so they go direct
  * (the agent still permits them, for compatibility).
  */
-const ROUTE_VIA_HOME_SUFFIXES = [
-  "ucl.ac.uk",
-  "studentsunionucl.org",
+const ROUTE_VIA_HOME_SIGN_IN = [
   "login.microsoftonline.com",
   "login.microsoft.com",
   "login.live.com",
@@ -85,18 +99,25 @@ const ROUTE_VIA_HOME_SUFFIXES = [
   "challenges.cloudflare.com",
 ] as const;
 
+function matches(host: string, suffixes: readonly string[]): boolean {
+  return suffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+}
+
 export function egressRouteViaHome(host: string, port: number): boolean {
   if (!egressHostAllowed(host, port)) return false;
   const normalized = host.trim().toLowerCase().replace(/\.$/, "");
-  return ROUTE_VIA_HOME_SUFFIXES.some((suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`));
+  if (matches(normalized, ROUTE_VIA_HOME_SIGN_IN)) return true;
+  // Panopto's CDN is bulky and unchallenged; with the default (UCL) list it goes direct.
+  const institution = institutionHosts().filter((suffix) => !(usesDefaultInstitution() && suffix === "panopto.eu"));
+  return matches(normalized, institution);
 }
 
 export function egressHostAllowed(host: string, port: number): boolean {
   if (port !== 443) return false;
   const normalized = host.trim().toLowerCase().replace(/\.+$/, "");
   if (!normalized || normalized.includes(":")) return false;
-  if (ALLOWED_EXACT_HOSTS.has(normalized)) return true;
-  return ALLOWED_SUFFIXES.some((suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`));
+  if (usesDefaultInstitution() && (DEFAULT_INSTITUTION_EXACT_HOSTS as readonly string[]).includes(normalized)) return true;
+  return matches(normalized, SIGN_IN_SUFFIXES) || matches(normalized, institutionHosts());
 }
 
 function isFrameType(value: number): value is EgressFrameType {

@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import { DocumentCache } from "./document-cache.js";
 import { loadConfig } from "../config.js";

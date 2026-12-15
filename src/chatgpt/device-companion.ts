@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -199,7 +199,7 @@ function safeRelayLabel(url: string): string {
   return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const companion = new DeviceCompanion(loadDeviceCompanionConfig());
   await companion.start();
 

@@ -1,9 +1,10 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import { chromium } from "playwright-core";
 
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
+import { launchTarget } from "../browser/select.js";
 
 function valueType(value: unknown): string {
   if (value === null) return "null";
@@ -115,7 +116,7 @@ function summarizeCourseState(rawData: unknown) {
 async function main(): Promise<void> {
   const config = loadConfig().moodle;
   const storageState = browserStorageStatePath(config.browserProfile);
-  const browser = await chromium.launch({ channel: config.browserChannel, headless: false });
+  const browser = await chromium.launch({ ...launchTarget(config.browserChannel), headless: false });
 
   try {
     const context = await browser.newContext({ storageState, viewport: null });

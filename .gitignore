@@ -69,3 +69,6 @@ Thumbs.db
 # Local Windows/project-specific machine state
 *.local.json
 .local/
+
+# Your own relay Worker settings, written by `study-connector setup relay`
+relay-worker/wrangler.local.jsonc

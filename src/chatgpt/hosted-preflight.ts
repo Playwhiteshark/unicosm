@@ -5,6 +5,7 @@ import { chromium, type Browser } from "playwright-core";
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
 import { unionStorageStatePath } from "../union/browser-state.js";
+import { launchTarget } from "../browser/select.js";
 
 const REQUIRE_PRIVATE_STATE = "--require-private-state";
 const LAUNCH_BROWSER = "--launch-browser";
@@ -58,7 +59,7 @@ async function headedBrowserLaunch(channel: string): Promise<boolean> {
   try {
     console.error(`Hosted preflight: launching Playwright browser channel '${channel}' in headed mode.`);
     browser = await chromium.launch({
-      channel,
+      ...launchTarget(channel),
       headless: false,
       timeout: BROWSER_LAUNCH_TIMEOUT_MS,
     });

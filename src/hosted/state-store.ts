@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { dataPath } from "../paths.js";
 
 /**
  * Hosted browser authentication state.
@@ -171,5 +172,5 @@ export class GcsStateStore implements StateStore {
 export function stateStoreFromEnv(env: NodeJS.ProcessEnv = process.env): StateStore {
   const bucket = env.UCL_HOSTED_STATE_BUCKET?.trim();
   if (bucket) return new GcsStateStore(bucket, env.UCL_HOSTED_STATE_OBJECT?.trim() || "browser-state.json");
-  return new FileStateStore(path.resolve(env.UCL_HOSTED_STATE_FILE?.trim() || ".local/hosted-browser-state.json"));
+  return new FileStateStore(path.resolve(env.UCL_HOSTED_STATE_FILE?.trim() || dataPath("hosted-browser-state.json")));
 }

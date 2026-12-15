@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import path from "node:path";
 
@@ -6,6 +6,7 @@ import { chromium, type Page } from "playwright-core";
 
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
+import { launchTarget } from "../browser/select.js";
 
 type AjaxProbe = {
   method: string;
@@ -63,7 +64,7 @@ async function probeAjax(page: Page, methodname: string, args: Record<string, un
 async function main(): Promise<void> {
   const config = loadConfig().moodle;
   const storageState = browserStorageStatePath(config.browserProfile);
-  const browser = await chromium.launch({ channel: config.browserChannel, headless: false });
+  const browser = await chromium.launch({ ...launchTarget(config.browserChannel), headless: false });
 
   try {
     const context = await browser.newContext({ storageState, viewport: null });

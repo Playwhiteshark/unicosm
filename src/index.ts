@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./load-settings.js";
 
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";

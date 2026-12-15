@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -49,7 +49,7 @@ export function authProviderForError(tool: string, message: string): SigninProvi
 /** Remove local-laptop instructions that make no sense for the hosted runtime. */
 export function hostedErrorText(message: string): string {
   const text = message
-    .replace(/\s*Run `npm run auth:[a-z-]+`[^.]*(\.[^.]*retry)?\.?/gi, "")
+    .replace(/\s*Run `(?:npm run auth:[a-z-]+|study-connector signin [a-z]+)`[^.]*(\.[^.]*retry)?\.?/gi, "")
     .replace(/[\r\n\t]+/g, " ")
     .trim();
   return /Moodle app token/i.test(text)
@@ -407,7 +407,7 @@ export function createRuntimeServer(runtime: HostedRuntime, runtimeToken: string
   return server;
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const runtimeToken = process.env.UCL_RUNTIME_TOKEN?.trim();
   if (!runtimeToken || runtimeToken.length < 32) throw new Error("UCL_RUNTIME_TOKEN must be set (32+ characters).");
   const egressUrl = process.env.UCL_EGRESS_URL?.trim();

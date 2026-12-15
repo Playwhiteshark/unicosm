@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import { loadConfig } from "../config.js";
 import { BrowserMoodleClient } from "../moodle/browser-client.js";

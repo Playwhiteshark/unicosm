@@ -1,18 +1,24 @@
 {
   "name": "ucl-study-connector",
   "version": "0.1.0",
-  "private": true,
   "description": "Read-only MCP connector for UCL study resources.",
+  "private": true,
   "type": "module",
+  "bin": {
+    "study-connector": "dist/cli.js"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
-    "test": "tsx --test tests/**/*.test.ts",
+    "cli": "tsx src/cli.ts",
+    "setup": "tsx src/cli.ts setup",
+    "status": "tsx src/cli.ts status",
+    "test": "tsx --test \"tests/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "probe:webmcp": "tsx src/chatgpt/webmcp-probe.ts",
     "chatgpt:companion": "tsx src/chatgpt/device-companion.ts",
