@@ -9,5 +9,16 @@
   },
   "homepage": "https://github.com/Playwhiteshark/unicosm#readme",
   "repository": "https://github.com/Playwhiteshark/unicosm",
-  "keywords": ["moodle", "university", "students", "study", "panopto", "reading-lists", "library", "mcp", "read-only"]
+  "keywords": [
+    "moodle",
+    "university",
+    "students",
+    "study",
+    "panopto",
+    "reading-lists",
+    "library",
+    "mcp",
+    "read-only"
+  ],
+  "license": "MIT"
 }
