@@ -6,8 +6,10 @@ import * as z from "zod/v4";
 import { DocumentCache } from "../cache/document-cache.js";
 import type { MoodleConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
-import { ChildMcpClient, childFailure } from "../mcp/child.js";
+import { childFailure } from "../mcp/child.js";
 import { BrowserMoodleClient } from "../moodle/browser-client.js";
+import { TokenMoodleClient } from "../moodle/token-client.js";
+import { MoodleWsClient, MoodleWsError } from "../moodle/ws-client.js";
 
 const READ_ONLY = {
   readOnlyHint: true,
@@ -33,24 +35,39 @@ interface MoodleCacheRef {
   sectionName?: string;
 }
 
+export interface MoodleProviderOptions {
+  /** Register the Panopto lecture recording tools (they need the browser session). */
+  recordings?: boolean;
+}
+
+/** The Moodle reads both transports implement, with the same result shapes. */
+interface MoodleReader {
+  status(): Promise<unknown>;
+  courses(): Promise<unknown>;
+  outline(courseId: number): Promise<unknown>;
+  findActivity(input: { query: string; courseIds?: number[] | undefined; modnames?: string[] | undefined; limit: number }): Promise<unknown>;
+  announcements(courseId: number, options: { sinceDays: number; limit: number }): Promise<unknown>;
+  courseGrades(courseId: number): Promise<unknown>;
+  quizResults(courseId: number, quizIds?: number[]): Promise<unknown>;
+  resources(courseId: number): Promise<unknown>;
+  fetchResource(fileId: string): Promise<unknown>;
+}
+
 export class MoodleProvider {
-  private readonly child?: ChildMcpClient;
+  /** Moodle app API transport, used whenever a Moodle app token is configured. */
+  private readonly token?: TokenMoodleClient;
+  /** Browser-session transport: Moodle fallback without a token, and always used for Panopto recordings. */
   private readonly browser: BrowserMoodleClient;
   private readonly cacheRefs = new Map<string, MoodleCacheRef>();
 
   constructor(
     private readonly config: MoodleConfig,
     private readonly documentCache?: DocumentCache,
+    private readonly options: MoodleProviderOptions = {},
   ) {
     if (config.token) {
-      this.child = new ChildMcpClient({
-        name: "moodle",
-        command: process.execPath,
-        args: [config.entrypoint],
-        env: {
-          MOODLE_URL: config.siteUrl,
-          MOODLE_TOKEN: config.token,
-        },
+      this.token = new TokenMoodleClient(new MoodleWsClient({ siteUrl: config.siteUrl, token: config.token }), {
+        timeZone: config.timeZone,
       });
     }
 
@@ -64,13 +81,24 @@ export class MoodleProvider {
   }
 
   get configured(): boolean {
-    return Boolean(this.child) || this.browser.profileExists;
+    return Boolean(this.token) || this.browser.profileExists;
   }
 
-  get authMode(): "web-service-token" | "browser-session" | "not-configured" {
-    if (this.child) return "web-service-token";
+  get authMode(): "app-token" | "browser-session" | "not-configured" {
+    if (this.token) return "app-token";
     if (this.browser.profileExists) return "browser-session";
     return "not-configured";
+  }
+
+  /** Recordings always use the browser session, so report it separately. */
+  get recordingsAuthMode(): "browser-session" | "not-configured" | "disabled" {
+    if (this.options.recordings === false) return "disabled";
+    return this.browser.profileExists ? "browser-session" : "not-configured";
+  }
+
+  private get reader(): MoodleReader | undefined {
+    if (this.token) return this.token;
+    return this.browser.profileExists ? this.browser : undefined;
   }
 
   register(server: McpServer): void {
@@ -82,20 +110,10 @@ export class MoodleProvider {
         inputSchema: z.object({}),
         annotations: READ_ONLY,
       },
-      async () => {
-        if (this.child) return this.forwardChild("moodle_get_site_info");
-        if (!this.browser.profileExists) return this.notConfigured();
-        return this.runBrowser("Moodle status", async () => {
-          const courses = await this.browser.courses();
-          return {
-            transport: "browser-session",
-            site: this.config.siteUrl,
-            authenticated: true,
-            siteName: "UCL Moodle",
-            detectedCourseCount: courses.length,
-          };
-        });
-      },
+      async () => this.run("Moodle status", async (moodle) => ({
+        ...((await moodle.status()) as Record<string, unknown>),
+        recordings: this.recordingsAuthMode,
+      })),
     );
 
     server.registerTool(
@@ -107,8 +125,7 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async () => {
-        if (this.child) return this.forwardChild("moodle_list_courses");
-        return this.runBrowser("Moodle courses", () => this.browser.courses());
+        return this.run("Moodle courses", (moodle) => moodle.courses());
       },
     );
 
@@ -121,8 +138,7 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId }) => {
-        if (this.child) return this.forwardChild("moodle_get_course", { courseId });
-        return this.runBrowser("Moodle course outline", () => this.browser.outline(courseId));
+        return this.run("Moodle course outline", (moodle) => moodle.outline(courseId));
       },
     );
 
@@ -140,9 +156,8 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ query, courseIds, modnames, limit }) => {
-        if (this.child) return browserOnlyOnTokenTransport("moodle_find_activity");
-        return this.runBrowser("Moodle activity search", () =>
-          this.browser.findActivity({ query, courseIds, modnames, limit }));
+        return this.run("Moodle activity search", (moodle) =>
+          moodle.findActivity({ query, courseIds, modnames, limit }));
       },
     );
 
@@ -159,8 +174,7 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId, sinceDays, limit }) => {
-        if (this.child) return browserOnlyOnTokenTransport("moodle_announcements");
-        return this.runBrowser("Moodle announcements", () => this.browser.announcements(courseId, { sinceDays, limit }));
+        return this.run("Moodle announcements", (moodle) => moodle.announcements(courseId, { sinceDays, limit }));
       },
     );
 
@@ -173,8 +187,7 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId }) => {
-        if (this.child) return browserOnlyOnTokenTransport("moodle_course_grades");
-        return this.runBrowser("Moodle course grades", () => this.browser.courseGrades(courseId));
+        return this.run("Moodle course grades", (moodle) => moodle.courseGrades(courseId));
       },
     );
 
@@ -190,8 +203,7 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId, quizIds }) => {
-        if (this.child) return browserOnlyOnTokenTransport("moodle_quiz_results");
-        return this.runBrowser("Moodle quiz results", () => this.browser.quizResults(courseId, quizIds));
+        return this.run("Moodle quiz results", (moodle) => moodle.quizResults(courseId, quizIds));
       },
     );
 
@@ -205,70 +217,16 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ courseId }) => {
-        if (this.child) return this.forwardChild("moodle_list_resources", { courseId });
-        return this.runBrowser("Moodle resources", async () => {
-          const value = await this.browser.resources(courseId);
+        return this.run("Moodle resources", async (moodle) => {
+          const value = await moodle.resources(courseId);
           this.rememberCacheRefs(courseId, value);
           return value;
         });
       },
     );
 
-    server.registerTool(
-      "moodle_recordings",
-      {
-        title: "List Moodle lecture recordings",
-        description:
-          "List the Panopto lecture recordings for one enrolled course (title, date, duration). Use moodle_recording_transcript to read what was said in one.",
-        inputSchema: z.object({ courseId: z.number().int().positive() }),
-        annotations: READ_ONLY,
-      },
-      async ({ courseId }) => {
-        if (this.child) return this.notConfigured();
-        return this.runBrowser("Moodle recordings", () => this.browser.recordings(courseId));
-      },
-    );
+    if (this.options.recordings !== false) this.registerRecordings(server);
 
-    server.registerTool(
-      "moodle_recording_transcript",
-      {
-        title: "Read a lecture recording transcript",
-        description:
-          "Read the timestamped captions (automatic transcript) of one Panopto lecture recording returned by moodle_recordings. Successful reads are stored in the disposable local document cache so document_search can find them later.",
-        inputSchema: z.object({
-          courseId: z.number().int().positive(),
-          recordingId: z.string().min(36).max(36),
-          maxChars: z.number().int().min(1_000).max(400_000).default(150_000),
-        }),
-        annotations: CACHE_WRITING_READ,
-      },
-      async ({ courseId, recordingId, maxChars }) => {
-        if (this.child) return this.notConfigured();
-        return this.runBrowser("Moodle recording transcript", async () => {
-          const value = await this.browser.recordingTranscript(courseId, recordingId, maxChars);
-          if (this.documentCache && typeof value.transcript === "string" && value.transcript) {
-            try {
-              await this.documentCache.put({
-                provenance: {
-                  provider: "moodle",
-                  sourceKey: `moodle:course:${courseId}:recording:${value.recording.recordingId}`,
-                  title: `Transcript: ${value.recording.title}`,
-                  mimeType: "text/plain",
-                  courseId,
-                },
-                format: "text",
-                text: value.transcript,
-                truncated: value.truncated,
-                contentHash: createHash("sha256").update(value.transcript).digest("hex"),
-              });
-            } catch {
-              // The cache is disposable; a failed write must not fail the read.
-            }
-          }
-          return value;
-        });
-      },
-    );
 
     server.registerTool(
       "moodle_fetch_resource",
@@ -280,12 +238,12 @@ export class MoodleProvider {
         annotations: READ_ONLY,
       },
       async ({ fileId }) => {
-        if (this.child) return this.forwardChild("moodle_download_file", { fileId });
-        if (!this.browser.profileExists) return this.notConfigured();
+        const moodle = this.reader;
+        if (!moodle) return this.notConfigured();
         try {
-          return (await this.browser.fetchResource(fileId)) as any;
+          return (await moodle.fetchResource(fileId)) as any;
         } catch (error) {
-          return childFailure("Moodle browser-session", error);
+          return childFailure(`Moodle ${this.authMode}`, error);
         }
       },
     );
@@ -306,10 +264,8 @@ export class MoodleProvider {
         if (!this.configured) return this.notConfigured();
 
         try {
-          const cacheRef = this.child ? undefined : this.cacheRefs.get(fileId);
-          const downloaded = this.child
-            ? await this.child.callTool("moodle_download_file", { fileId })
-            : await this.browser.fetchResource(fileId);
+          const cacheRef = this.cacheRefs.get(fileId);
+          const downloaded = await this.reader!.fetchResource(fileId);
           const document = await extractDownloadedToolResult(downloaded, format);
 
           let cacheState: "updated" | "unchanged" | "failed" | undefined;
@@ -365,8 +321,64 @@ export class MoodleProvider {
     );
   }
 
+  private registerRecordings(server: McpServer): void {
+    server.registerTool(
+      "moodle_recordings",
+      {
+        title: "List Moodle lecture recordings",
+        description:
+          "List the Panopto lecture recordings for one enrolled course (title, date, duration). Use moodle_recording_transcript to read what was said in one.",
+        inputSchema: z.object({ courseId: z.number().int().positive() }),
+        annotations: READ_ONLY,
+      },
+      async ({ courseId }) => {
+        return this.runBrowser("Moodle recordings", () => this.browser.recordings(courseId));
+      },
+    );
+
+    server.registerTool(
+      "moodle_recording_transcript",
+      {
+        title: "Read a lecture recording transcript",
+        description:
+          "Read the timestamped captions (automatic transcript) of one Panopto lecture recording returned by moodle_recordings. Successful reads are stored in the disposable local document cache so document_search can find them later.",
+        inputSchema: z.object({
+          courseId: z.number().int().positive(),
+          recordingId: z.string().min(36).max(36),
+          maxChars: z.number().int().min(1_000).max(400_000).default(150_000),
+        }),
+        annotations: CACHE_WRITING_READ,
+      },
+      async ({ courseId, recordingId, maxChars }) => {
+        return this.runBrowser("Moodle recording transcript", async () => {
+          const value = await this.browser.recordingTranscript(courseId, recordingId, maxChars);
+          if (this.documentCache && typeof value.transcript === "string" && value.transcript) {
+            try {
+              await this.documentCache.put({
+                provenance: {
+                  provider: "moodle",
+                  sourceKey: `moodle:course:${courseId}:recording:${value.recording.recordingId}`,
+                  title: `Transcript: ${value.recording.title}`,
+                  mimeType: "text/plain",
+                  courseId,
+                },
+                format: "text",
+                text: value.transcript,
+                truncated: value.truncated,
+                contentHash: createHash("sha256").update(value.transcript).digest("hex"),
+              });
+            } catch {
+              // The cache is disposable; a failed write must not fail the read.
+            }
+          }
+          return value;
+        });
+      },
+    );
+  }
+
   async close(): Promise<void> {
-    await Promise.all([this.child?.close(), this.browser.close()]);
+    await Promise.all([this.token?.close(), this.browser.close()]);
   }
 
   private rememberCacheRefs(courseId: number, value: unknown): void {
@@ -415,32 +427,51 @@ export class MoodleProvider {
           type: "text" as const,
           text: [
             "Moodle is not authenticated locally.",
-            "Preferred UCL path: run `npm run auth:moodle-browser`, complete normal UCL/Microsoft SSO, then restart/retry the connector.",
-            "Alternative: set UCL_MOODLE_TOKEN only if UCL later provides a genuine Moodle Web Services/mobile token.",
-            "Do not use the RSS token shown on Moodle's token page.",
+            "Run `npm run auth:moodle-app` and sign in to Moodle as you normally would (this gets a Moodle app token), then restart/retry the connector.",
+            "Lecture recordings additionally need `npm run auth:moodle-browser`.",
           ].join("\n"),
         },
       ],
     };
   }
 
+  /** Run one Moodle read on the active transport: the Moodle app token if configured, else the browser session. */
+  private async run(label: string, operation: (moodle: MoodleReader) => Promise<unknown>) {
+    const moodle = this.reader;
+    if (!moodle) return this.notConfigured();
+    try {
+      return textResult(await operation(moodle));
+    } catch (error) {
+      // An expired/reset token or a bot check on the API should not take Moodle
+      // down when the browser session can still answer.
+      if (moodle === this.token && error instanceof MoodleWsError
+        && (error.code === "invalid_token" || error.code === "bot_protection") && this.browser.profileExists) {
+        console.error(`[moodle] app token transport failed (${error.code}); using the browser session for ${label}.`);
+        try {
+          return textResult(await operation(this.browser));
+        } catch (fallbackError) {
+          return childFailure(`${label} browser-session`, fallbackError);
+        }
+      }
+      return childFailure(`${label} ${this.authMode}`, error);
+    }
+  }
+
   private async runBrowser(label: string, operation: () => Promise<unknown>) {
-    if (!this.browser.profileExists) return this.notConfigured();
+    if (!this.browser.profileExists) {
+      return {
+        isError: true,
+        content: [{
+          type: "text" as const,
+          text: "Lecture recordings (Panopto) need the Moodle browser sign-in: run `npm run auth:moodle-browser`, complete normal SSO, then retry.",
+        }],
+      };
+    }
     try {
       const value = await operation();
       return textResult(value);
     } catch (error) {
       return childFailure(`${label} browser-session`, error);
-    }
-  }
-
-  private async forwardChild(name: string, args: Record<string, unknown> = {}) {
-    if (!this.child) return this.notConfigured();
-
-    try {
-      return (await this.child.callTool(name, args)) as any;
-    } catch (error) {
-      return childFailure("Moodle", error);
     }
   }
 }
@@ -459,21 +490,6 @@ export const MOODLE_COURSE_GRADES_DESCRIPTION =
 
 export const MOODLE_QUIZ_RESULTS_DESCRIPTION =
   "Read the signed-in student's own results from the quiz pages of one enrolled course: the quiz grade Moodle shows (e.g. \"Your final grade for this quiz is 13.50/15.00\"), grading method, each attempt's state, marks, grade and released feedback. Use it when moodle_course_grades lists quizzes as missing from the report. Pass quizIds (module IDs from moodle_course_outline or the grades coverage) to read specific quizzes; otherwise up to 10 visible quizzes are read. Never starts or reviews an attempt. \"not-released\" is not a zero. Read-only; nothing is stored.";
-
-function browserOnlyOnTokenTransport(tool: string) {
-  return {
-    isError: true,
-    content: [
-      {
-        type: "text" as const,
-        text: [
-          `${tool} is not supported on the Moodle Web Services token transport.`,
-          "This tool reads Moodle's own pages through the dedicated browser session; unset UCL_MOODLE_TOKEN and use `npm run auth:moodle-browser` to enable it.",
-        ].join("\n"),
-      },
-    ],
-  };
-}
 
 function textResult(value: unknown) {
   return {

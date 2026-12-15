@@ -14,6 +14,8 @@ declare global {
     EGRESS_AGENT_TOKEN?: string;
     ADMIN_AGENT_TOKEN?: string;
     ADMIN_CLIENT_TOKEN?: string;
+    /** Optional public https origin of this relay, for OAuth metadata. */
+    RELAY_PUBLIC_ORIGIN?: string;
   }
 }
 

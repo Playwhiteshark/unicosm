@@ -56,7 +56,7 @@ sudo sh deploy/pi-egress/install.sh
 
 Keep the deployment scripts and related Linux runtime files LF-terminated because the Pi runs them directly.
 
-The installer creates `/opt/ucl-egress/venv`, installs the pinned `websockets` dependency, and enables `ucl-egress-agent.service` as user `egress-user`. The service reconnects with exponential backoff capped at 60 seconds and logs only connection state, destination hostnames and per-stream byte counts.
+The installer creates `/opt/ucl-egress/venv`, installs the pinned `websockets` dependency, and enables `ucl-egress-agent.service` as the user who ran `sudo` (or `UCL_EGRESS_USER`; never root). The service reconnects with exponential backoff capped at 60 seconds and logs only connection state, destination hostnames and per-stream byte counts.
 
 To stop or inspect it:
 
@@ -135,12 +135,12 @@ On macOS or Linux, add this entry to the laptop's SSH config, replacing
 `<repo>` with the local repository path:
 
 ```sshconfig
-Host my-server-remote
-  User egress-user
+Host <pi-ssh-alias>
+  User <pi-user>
   ProxyCommand node "<repo>/tools/pi-ssh-proxy.mjs"
 ```
 
-Then connect normally with `ssh my-server-remote`. SSH key authentication stays
+Then connect normally with `ssh <pi-ssh-alias>`. SSH key authentication stays
 end-to-end between OpenSSH and the Pi; the relay only sees encrypted SSH bytes.
 
 ### Windows OpenSSH ProxyCommand paths with spaces
@@ -154,8 +154,8 @@ In `%USERPROFILE%\.ssh\config`, replace `<repo>` with the checkout path and use
 forward slashes inside the command string:
 
 ```sshconfig
-Host my-server-remote
-  User egress-user
+Host <pi-ssh-alias>
+  User <pi-user>
   ProxyCommand cmd.exe /d /s /c ""<repo>/tools/pi-ssh-proxy.cmd""
 ```
 
@@ -166,7 +166,7 @@ stderr diagnostic: `Cannot find package 'ws'` means project dependencies are
 absent, while `UCL_ADMIN_URL` or `UCL_ADMIN_TOKEN` errors mean local
 configuration is missing. Never print the token.
 
-The resulting command `ssh my-server-remote "ip -4 -o addr show dev wlan0"` returns the Pi's eduroam IP **via the Cloudflare SSH relay**; a subsequent ping from the laptop to that address tests *direct* UCL IP reachability. Neither result should be confused with the other.
+The resulting command `ssh <pi-ssh-alias> "ip -4 -o addr show dev wlan0"` returns the Pi's eduroam IP **via the Cloudflare SSH relay**; a subsequent ping from the laptop to that address tests *direct* UCL IP reachability. Neither result should be confused with the other.
 
 
 ## iPhone Shortcut through the relay
@@ -179,9 +179,9 @@ passes the `Authorization: Bearer` header to the loopback service unchanged.
 Shortcut URLs use the public relay prefix, for example:
 
 ```text
-https://your-relay.your-account.workers.dev/pi/shutdown
-https://your-relay.your-account.workers.dev/pi/delay
-https://your-relay.your-account.workers.dev/pi/delay/increase
+https://<relay-host>/pi/shutdown
+https://<relay-host>/pi/delay
+https://<relay-host>/pi/delay/increase
 ```
 
 Query strings are preserved. The route accepts only `GET` and `POST`, and only

@@ -3,13 +3,13 @@
 The single-user production relay is live at:
 
 ```text
-https://your-relay.your-account.workers.dev/mcp
+https://<relay-host>/mcp
 ```
 
 The local companion connects outward to:
 
 ```text
-wss://your-relay.your-account.workers.dev/device
+wss://<relay-host>/device
 ```
 
 The Worker holds no UCL/provider credentials. Provider execution, Moodle browser state, Students' Union UCL browser state and the disposable document cache stay on the paired Windows machine.
@@ -93,8 +93,8 @@ In the repo-root PowerShell, set the retained production credentials and public 
 $env:UCL_RELAY_ACCOUNT_ID = "local_account"
 $env:UCL_RELAY_DEVICE_TOKEN = $prodDeviceToken
 $env:UCL_RELAY_PAIRING_SECRET = $prodPairingSecret
-$env:UCL_RELAY_WS_URL = "wss://your-relay.your-account.workers.dev/device"
-$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+$env:UCL_RELAY_WS_URL = "wss://<relay-host>/device"
+$env:UCL_RELAY_MCP_URL = "https://<relay-host>/mcp"
 ```
 
 Run:
@@ -119,7 +119,7 @@ The reviewer verifier must pass without starting or depending on the device comp
 
 ```powershell
 $env:UCL_RELAY_REVIEWER_PAIRING_SECRET = $reviewerPassword
-$env:UCL_RELAY_MCP_URL = "https://your-relay.your-account.workers.dev/mcp"
+$env:UCL_RELAY_MCP_URL = "https://<relay-host>/mcp"
 npm run verify:relay-reviewer
 ```
 

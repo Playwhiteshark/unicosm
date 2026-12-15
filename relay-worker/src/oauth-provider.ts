@@ -4,18 +4,22 @@ import { relayDefaultHandler } from "./oauth-auth-handler.js";
 import { accountStillAuthorized } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 
-const PRODUCTION_ORIGIN = "https://your-relay.your-account.workers.dev";
-
 export type RequiredFetchHandler = ExportedHandler<RelayEnv> & {
   fetch: NonNullable<ExportedHandler<RelayEnv>["fetch"]>;
 };
 
-export function canonicalRelayOrigin(request: Request): string {
+/**
+ * The relay's public origin for OAuth metadata. RELAY_PUBLIC_ORIGIN (a
+ * wrangler var) pins it when the worker has more than one hostname; otherwise
+ * the hostname Cloudflare routed the request to is the origin.
+ */
+export function canonicalRelayOrigin(request: Request, env?: { RELAY_PUBLIC_ORIGIN?: string }): string {
   const url = new URL(request.url);
   if (url.hostname === "127.0.0.1" || url.hostname === "localhost") {
     return url.origin;
   }
-  return PRODUCTION_ORIGIN;
+  const pinned = env?.RELAY_PUBLIC_ORIGIN?.trim();
+  return pinned ? pinned.replace(/\/+$/, "") : `https://${url.host}`;
 }
 
 export function createRelayOAuthProvider(
@@ -23,7 +27,7 @@ export function createRelayOAuthProvider(
   apiHandler: RequiredFetchHandler,
   env?: RelayEnv,
 ): OAuthProvider<RelayEnv> {
-  const origin = canonicalRelayOrigin(request);
+  const origin = canonicalRelayOrigin(request, env);
   const resource = `${origin}/mcp`;
   const authorizationServers = new URL(origin).protocol === "https:"
     ? { authorization_servers: [origin] }

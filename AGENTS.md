@@ -36,8 +36,9 @@ The implemented runtime is Node.js 20+ / TypeScript using the MCP TypeScript SDK
 
 Current reuse boundaries:
 
-- Moodle at UCL: `playwright-core@1.63.0` with a dedicated local persistent profile, normal interactive UCL/Microsoft SSO, and Moodle's own authenticated browser AJAX service for read-only course/content operations.
-- Moodle token compatibility: `moodle-mcp@0.2.0`, launched locally as a child MCP only when a genuine Moodle Web Services/mobile token is explicitly configured.
+- Moodle at UCL (default): the Moodle app (mobile web service) token from `npm run auth:moodle-app`, used by the in-repo read-only client `src/moodle/ws-client.ts` + `src/moodle/token-client.ts` (strict function allowlist, honest User-Agent). No browser or Pi is needed for Moodle.
+- Moodle browser session: `playwright-core@1.63.0` with a dedicated local persistent profile, normal interactive UCL/Microsoft SSO and Moodle's own AJAX/pages. It is the fallback when no token is configured, and the only route for Panopto lecture recordings.
+- Optional modules (`STUDY_CONNECTOR_PROVIDERS`, default all): `recordings`, `union`, `readinglists`, `library`, `discovery`. Moodle is always on.
 - UCL Explore: `geheharidas/primo-mcp-server`, launched lazily through `uvx` at the exact Git commit recorded in `THIRD_PARTY.md`.
 - ReadingLists@UCL: direct small adapter over public Talis interfaces.
 - UCL Discovery: direct small public-record/open-file adapter with strict host/path/size restrictions.
@@ -67,15 +68,13 @@ Normal logs must not include authorization headers, cookies, raw tokens, sesskey
 
 ## Moodle authentication rule
 
-The working UCL authentication path is now proven:
+Since 15 December 2026 the proven default is the **Moodle app token** ([#92](https://github.com/Playwhiteshark/UCL-Study-Connector/issues/92), `docs/AUTH.md`):
 
-1. use the dedicated local Playwright profile and `npm run auth:moodle-browser` for normal interactive UCL/Microsoft SSO;
-2. normal MCP reads reuse that dedicated profile and Moodle browser-session AJAX headlessly;
-3. retain the token-backed `moodle-mcp` path only as an optional compatibility path if UCL later exposes a genuine supported Moodle Web Services/mobile token.
+1. `npm run auth:moodle-app` opens Moodle's app-launch page in a visible browser with a fresh temporary profile. The student signs in with normal SSO, and the signed `moodlemobile://` hand-off yields the token. It is saved to the gitignored `.local/moodle-app-token.json`, or comes from `UCL_MOODLE_TOKEN` / Secret Manager when hosted.
+2. Every call goes through `READ_ONLY_FUNCTIONS` in `src/moodle/ws-client.ts`. Never add a write function. Never imitate the Moodle app or a browser (User-Agent or otherwise) to get past Cloudflare; report challenges instead.
+3. `npm run auth:moodle-browser` remains for Panopto recordings and as the no-token fallback.
 
-The RSS token observed in the user's account is not a Moodle Web Services/API token and must never be used as one.
-
-The real account has already proven that browser SSO works, a Moodle session sesskey is present, enrolled courses are visible, and the standard REST endpoint rejects tokenless Web Services requests. Do not reopen mobile-app/token investigation as the default plan without new UCL evidence.
+The RSS token shown on Moodle's Security keys page is not a Web Services/API token and must never be used as one.
 
 Never automate Microsoft/UCL password replay, capture credentials remotely, or copy the user's normal Brave/browser profile. Deleting `.local/moodle-browser-profile` must remain a valid way to revoke connector-local session access.
 
@@ -119,3 +118,21 @@ Every ordinary PR must pass CI typecheck, deterministic tests and build before m
 New adapter behavior should have deterministic unit tests with sanitized fixtures where practical. Real-provider integration tests must be explicit/opt-in and must never require secrets in Git. Any authentication experiment should verify that logs/output do not expose session or credential material.
 
 The browser auth/structure probe is already proven against the real UCL account. Do not close Issue #1 until the actual MCP tool surface has also demonstrated site info, enrolled courses, one course outline/resource list, one explicitly selected resource fetch, one supported-document extraction, normal restart/session reuse, and clean re-authentication behavior without credential leakage.
+
+## GitHub vs local split
+
+This repository is the **plain, shareable product**. Everything specific to one person's setup lives outside it, so the code can be made public:
+
+| What | Where it lives |
+| --- | --- |
+| Code, tests, docs, deploy scripts with parameters | this repository |
+| Secrets (Moodle app token, runtime token, relay secrets) | Secret Manager / Cloudflare secrets, or the gitignored `.local/` and `.env` on a machine. Never in Git. |
+| Per-machine settings (site URL, modules, profiles, relay origin for scripts) | gitignored `.env` (template: variable names only), `.local/` |
+| One deployment's non-secret facts (GCP project, region, relay hostname, Pi SSH alias, which accounts exist) | the owner's private operations records (for this owner: `personal-ops`, `workflows/ucl-student-toolkit/UCL-STUDY-PROJECT-HANDOFF.md`), never hard-coded here |
+
+Rules for agents:
+
+- Don't hard-code a deployment's hostnames, project IDs, device names or people's names in code or docs. Read them from environment variables or parameters (`UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`, `-RelayOrigin`, `-ProjectId`), and write placeholders such as `https://<relay-host>` in docs.
+- UCL defaults (`moodle.ucl.ac.uk`, UCL Primo/Talis/Discovery hosts) are product defaults, not personal data. Keep them overridable by environment.
+- Before publishing, clean the history with `git filter-repo` into a **new** repository. GitHub keeps the original commits of every PR, so a cleaned force-push to this repository is not enough. See `docs/DEVELOPMENT.md` → "Publishing".
+

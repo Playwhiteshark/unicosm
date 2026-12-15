@@ -38,6 +38,8 @@ param(
   [switch]$SkipRelay,
   # Additional-account mode (see DESCRIPTION). Lowercase, 3-16 chars.
   [string]$AccountId = "",
+  # Public https origin of your Cloudflare relay. Defaults to UCL_PUBLIC_RELAY_ORIGIN from the environment or -EnvFile.
+  [string]$RelayOrigin = "",
   # Additional-account mode: rebuild the image instead of reusing runtime:latest.
   [switch]$Build
 )
@@ -89,7 +91,15 @@ $ownerSecret = "ucl-runtime-token"
 $bucket = $ownerBucket
 $secret = $ownerSecret
 $image = "$Region-docker.pkg.dev/$ProjectId/$repo/runtime:latest"
-$relayOrigin = "https://your-relay.your-account.workers.dev"
+$relayOrigin = $RelayOrigin
+if (-not $relayOrigin) { $relayOrigin = $env:UCL_PUBLIC_RELAY_ORIGIN }
+if (-not $relayOrigin -and (Test-Path $EnvFile)) {
+  $line = Get-Content $EnvFile | Where-Object { $_ -match '^UCL_PUBLIC_RELAY_ORIGIN=' } | Select-Object -First 1
+  if ($line) { $relayOrigin = ($line -replace '^UCL_PUBLIC_RELAY_ORIGIN=', '').Trim() }
+}
+if ($relayOrigin -notmatch '^https://[^/]+$') {
+  throw "Set the relay origin: -RelayOrigin https://<your-relay-host>, or UCL_PUBLIC_RELAY_ORIGIN in the environment or $EnvFile."
+}
 $accountMode = [bool]$AccountId
 if ($accountMode) {
   if ($AccountId -notmatch '^[a-z][a-z0-9-]{2,15}$') { throw "AccountId must match ^[a-z][a-z0-9-]{2,15}$." }
@@ -182,6 +192,16 @@ if ($accountMode) {
   if ($digest -match '^sha256:') { $image = ($image -replace ':latest$', '') + "@$digest" }
 }
 
+# Optional Moodle app token (set with deploy\cloud-run\set-moodle-token.ps1). When
+# present, Moodle tools call Moodle's app API directly instead of the hosted browser.
+$moodleSecret = if ($accountMode) { "ucl-moodle-token-$AccountId" } else { "ucl-moodle-token" }
+$secretsArg = "UCL_RUNTIME_TOKEN=${secret}:latest"
+if (Test-Gcloud secrets describe $moodleSecret) {
+  Invoke-Gcloud secrets add-iam-policy-binding $moodleSecret --member "serviceAccount:$serviceAccount" --role roles/secretmanager.secretAccessor --quiet | Out-Null
+  $secretsArg += ",UCL_MOODLE_TOKEN=${moodleSecret}:latest"
+  Write-Host "Moodle app token secret $moodleSecret found; Moodle tools will use the Moodle app API."
+}
+
 Write-Host "Deploying Cloud Run service..."
 Invoke-Gcloud run deploy $Service `
   --image $image `
@@ -192,7 +212,7 @@ Invoke-Gcloud run deploy $Service `
   --min-instances 0 --max-instances 1 --concurrency 8 `
   --timeout 900 `
   --allow-unauthenticated `
-  --set-secrets "UCL_RUNTIME_TOKEN=${secret}:latest" `
+  --set-secrets $secretsArg `
   --set-env-vars "UCL_HOSTED_STATE_BUCKET=$bucket,UCL_PUBLIC_RELAY_ORIGIN=$relayOrigin,UCL_EGRESS_URL=$($relayOrigin -replace '^https:','wss:')/egress/client" `
   --quiet
 

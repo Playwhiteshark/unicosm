@@ -2,9 +2,15 @@
 
 ## Decision
 
-For UCL Moodle, the preferred working path is **normal UCL/Microsoft SSO in a dedicated interactive browser profile**, followed by reuse of a saved Moodle-only Playwright storage state.
+**Since 15 December 2026, Moodle uses the Moodle app (mobile web service) token.** `npm run auth:moodle-app` opens a visible browser at Moodle's own app-launch page (`/admin/tool/mobile/launch.php?service=moodle_mobile_app`), the student signs in with normal UCL/Microsoft SSO, and Moodle hands back the same token the official Moodle app gets. The connector then calls Moodle's REST API (`webservice/rest/server.php`) and file endpoint (`webservice/pluginfile.php`) directly. No browser, cookies or home egress are needed for Moodle after sign-in, and this works from Google Cloud Run. Evidence: [#92](https://github.com/Playwhiteshark/UCL-Study-Connector/issues/92).
 
-A token-backed path remains available for future compatibility, but UCL currently does not support the normal Moodle mobile-app route and the observed Moodle Security Keys page exposes an **RSS token**, not a Moodle Web Services/API token. Do not use the RSS token as `UCL_MOODLE_TOKEN`.
+The earlier statement that "UCL does not support the Moodle mobile-app route" was wrong: it was based on the RSS token shown on the Security Keys page, which is a different thing. The RSS token is still not an API token. Do not use it as `UCL_MOODLE_TOKEN`.
+
+The **browser-session transport** (dedicated profile and Moodle's own AJAX/pages) remains:
+
+- as the Moodle fallback when no app token is configured;
+- as the only route for **Panopto lecture recordings**, which Moodle launches through LTI and which the app API does not expose;
+- for the Students' Union, which is not Moodle.
 
 The current proven authentication flow is Windows/Edge. The production hosting target is laptop-independent; therefore the reusable provider-scoped storage state is now treated as a **portable credential artifact** that may be transferred only through an explicit secure deployment/auth-state channel to the user's own hosted connector runtime. It must never be committed to Git, pasted into chat/issues, exposed as an MCP resource, or printed in logs.
 
@@ -185,13 +191,19 @@ Sanitized transport smoke test:
 npm run smoke:moodle-browser
 ```
 
-Public MCP verifier:
+Public MCP verifier (exercises the connector's own Moodle tools on whichever transport is active):
 
 ```powershell
 npm run verify:moodle-mcp
 npm run verify:moodle-mcp -- --scan-resources
 npm run verify:moodle-mcp -- --course <index>
 npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
+```
+
+Moodle app token transport only (counts only):
+
+```powershell
+npm run verify:moodle-app
 ```
 
 Session-reuse diagnostic:
@@ -214,21 +226,29 @@ UCL_MOODLE_BROWSER_HEADLESS=0
 
 Windows defaults to headless; Linux defaults to headed under the host's display/Xvfb. Do not use a headed Windows override for routine assistant traffic.
 
-## Optional token transport
+## Moodle app token transport
 
-If UCL later exposes a genuine supported Moodle Web Services/mobile token, setting `UCL_MOODLE_TOKEN` switches Moodle operations to the existing `moodle-mcp@0.2.0` child.
+Sign in, check, forget:
 
-That path maps:
-
-```text
-moodle_get_site_info      -> moodle_status
-moodle_list_courses       -> moodle_courses
-moodle_get_course         -> moodle_course_outline
-moodle_list_resources     -> moodle_resources
-moodle_download_file      -> moodle_fetch_resource / moodle_read_resource
+```powershell
+npm run auth:moodle-app                    # headed browser, normal SSO; saves .local/moodle-app-token.json
+npm run auth:moodle-app -- --status        # checks the configured token still works
+npm run auth:moodle-app -- --forget        # deletes the local token file
+npm run verify:moodle-app                  # live smoke test; prints counts only
 ```
 
-The upstream package's assignment/grade/calendar/forum/etc. tools are deliberately not re-exported.
+Where the token comes from, in order: `UCL_MOODLE_TOKEN` (or `MOODLE_TOKEN`) in the environment, then the gitignored token file (`UCL_MOODLE_APP_TOKEN_FILE`, default `.local/moodle-app-token.json`). A token file written for another Moodle site is ignored. On Cloud Run the token is the Secret Manager secret `ucl-moodle-token` (`ucl-moodle-token-<account>` per extra account), set with `deploy/cloud-run/set-moodle-token.ps1` and wired by `deploy.ps1` when it exists.
+
+How it is kept safe:
+
+- **Read-only allowlist.** The token can also submit work, post and message. `src/moodle/ws-client.ts` refuses every function not on `READ_ONLY_FUNCTIONS` before a request is made. Adding a function there is a security review item and must be a read.
+- **Honest identity.** Requests send `User-Agent: UCL-Study-Connector/0.1 (personal study assistant)`. Never imitate the Moodle app or a browser to pass bot checks. If Cloudflare challenges a request, report it.
+- **No token in output.** File links become opaque `fileId`s. Downloads are restricted to the configured site's `pluginfile.php` and the token is added only for the request itself.
+- **Signed hand-off.** The launch redirect is accepted only when `md5(siteUrl + passport)` matches the passport this process sent. The sign-in browser uses a fresh temporary profile that is deleted afterwards.
+
+Revoking: delete the token file, or remove the secret, and reset "Moodle mobile web service" under Moodle → Preferences → Security keys.
+
+When the token expires, tools say "Moodle rejected the connector's Moodle app token". Run `npm run auth:moodle-app` again (and `set-moodle-token.ps1` for Cloud Run). The token's lifetime is set by UCL and has not been measured yet.
 
 Do not use username/password calls to `/login/token.php` for UCL SSO and do not automate Microsoft credentials.
 

@@ -83,6 +83,17 @@ Sanitized structural smoke test, no file download:
 npm run smoke:moodle-browser
 ```
 
+Moodle app token transport (counts only; signs in first if needed):
+
+```powershell
+npm run auth:moodle-app
+npm run verify:moodle-app
+```
+
+It checks status, every course's outline and resources, activity search, grades, quizzes and announcements, reads one file, and confirms a write function is refused before any request. On 15 December 2026 it passed on the real account (14 courses, 500 activities, 303 file IDs, PDF read). Unit tests with fixtures are in `tests/moodle-app-token.test.ts`.
+
+The public MCP verifier below runs on whichever Moodle transport is active, so it covers the token path too.
+
 Public MCP status/course listing:
 
 ```powershell

@@ -2,18 +2,14 @@
 
 UCL Study Connector prefers narrow composition over copying mature provider implementations into this repository.
 
-## `moodle-mcp`
+## Moodle app API (no dependency)
 
-- Upstream: `1alexandrer/moodle-mcp`
-- Package: `moodle-mcp@0.2.0`
-- Licence: MIT
-- Runtime use: installed npm dependency; launched locally as a child MCP process when a genuine Moodle Web Services/mobile token is available.
-- Why reused: standard Moodle Web Services course/content/resource/file logic, including opaque file IDs and resource reauthorization.
-- UCL-specific boundary: this project exposes only site info, enrolled courses, course outline, resource listing and explicitly selected resource fetch/read operations. The upstream project's broader tools are not automatically exposed.
+Moodle access uses Moodle's own mobile web service (`moodle_mobile_app`) through a small in-repository client (`src/moodle/ws-client.ts`, `src/moodle/token-client.ts`). It replaced `moodle-mcp@0.2.0` (`1alexandrer/moodle-mcp`, MIT) on 15 December 2026. The reasons for the replacement were:
 
-The token path is retained for compatibility, but UCL's currently proven account path is the browser-session transport below.
+- the connector needed the same output shapes as its browser transport (completion, dates, grades coverage, quiz results, announcements), which `moodle-mcp` does not produce;
+- read-only enforcement has to happen inside the connector, with a fixed function allowlist, not in a child process with a wider tool set.
 
-Upgrades must be deliberate. Review upstream release notes/source and rerun UCL read-only/security tests before changing the pinned package version.
+The same client is published generically as `Playwhiteshark/moodle-study-connector`, until that code is merged back here (see `docs/DEVELOPMENT.md`). The sign-in follows the documented Moodle app launch hand-off used by the official Moodle app (`moodlehq/moodleapp`, Apache-2.0); no app code is copied.
 
 ## `playwright-core`
 

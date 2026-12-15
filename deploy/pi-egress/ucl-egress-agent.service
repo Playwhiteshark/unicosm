@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=egress-user
-Group=egress-user
+User=@EGRESS_USER@
+Group=@EGRESS_USER@
 WorkingDirectory=/opt/ucl-egress
 EnvironmentFile=/etc/ucl-egress/agent.env
 ExecStart=/opt/ucl-egress/venv/bin/python /opt/ucl-egress/egress_agent.py

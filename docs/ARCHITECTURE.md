@@ -26,13 +26,14 @@ UCL Study Connector
         |
         +-- Moodle ----------------------------------------------+
         |                                                       |
-        |   preferred UCL transport                             |
+        |   default: Moodle app token transport                 |
+        |      webservice/rest/server.php (read-only allowlist) |
+        |      webservice/pluginfile.php (opaque fileIds)       |
+        |                                                       |
+        |   browser-session transport (fallback; recordings)    |
         |      provider-scoped Playwright state                 |
         |      normal UCL/Microsoft SSO                         |
         |      authenticated Moodle browser AJAX/state          |
-        |                                                       |
-        |   optional token transport                            |
-        |      moodle-mcp@0.2.0 child MCP                       |
         |                                                       |
         |   explicit selected document                          |
         |      -> officeparser                                  |
@@ -83,11 +84,11 @@ There is no generic browser automation tool, generic URL fetcher, generic child-
 
 `MoodleProvider` chooses transport as follows:
 
-1. if a genuine `UCL_MOODLE_TOKEN` is configured, use the existing `moodle-mcp` child;
+1. if a Moodle app token is configured (`UCL_MOODLE_TOKEN`/`MOODLE_TOKEN`, or the gitignored token file from `npm run auth:moodle-app`), use `TokenMoodleClient` for every Moodle tool except recordings;
 2. otherwise, if dedicated browser authentication state exists, use `BrowserMoodleClient`;
-3. otherwise return an authentication/setup error pointing to `npm run auth:moodle-browser`.
+3. otherwise return a setup error pointing to `npm run auth:moodle-app`.
 
-The token path is retained for future compatibility; the real UCL deployment is currently proven through the browser-session path.
+`moodle_recordings` and `moodle_recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. Both transports return the same result shapes, with `transport` saying which produced them.
 
 ## Proven UCL browser-session transport
 
@@ -225,20 +226,22 @@ npm run cache:clear
 
 See `docs/CACHE.md` for lifecycle details.
 
-## Token/Web Services transport
+## Moodle app token transport
 
-When a genuine token is explicitly configured, `moodle-mcp@0.2.0` is launched locally:
+`src/moodle/ws-client.ts` is the only code that talks to Moodle's web services. It sends `POST /webservice/rest/server.php` with the honest User-Agent `UCL-Study-Connector/0.1 (personal study assistant)`, and refuses any function outside `READ_ONLY_FUNCTIONS` before a request is made. It retries 429/5xx with backoff, uses hard timeouts, and caps file downloads at 50 MB. `src/moodle/token-client.ts` maps the tools:
 
 ```text
-moodle_status          -> moodle_get_site_info
-moodle_courses         -> moodle_list_courses
-moodle_course_outline  -> moodle_get_course
-moodle_resources       -> moodle_list_resources
-moodle_fetch_resource  -> moodle_download_file
-moodle_read_resource   -> moodle_download_file -> officeparser
+moodle_status / moodle_courses   -> core_webservice_get_site_info, core_enrol_get_users_courses
+moodle_course_outline            -> core_course_get_contents (completiondata, dates)
+moodle_find_activity             -> core_course_get_contents for each enrolled course
+moodle_resources                 -> core_course_get_contents (resource/folder/label/page files -> opaque fileIds)
+moodle_fetch/read_resource       -> webservice/pluginfile.php (site pluginfile paths only) -> officeparser
+moodle_announcements             -> mod_forum_get_forums_by_courses (news forum), mod_forum_get_forum_discussions
+moodle_course_grades             -> gradereport_user_get_grade_items (+ coverage from course contents)
+moodle_quiz_results              -> mod_quiz_get_quizzes_by_courses, mod_quiz_get_user_attempts, mod_quiz_get_user_best_grade
 ```
 
-The upstream package's broader assignment/grade/calendar/forum/etc. tools remain hidden; `moodle_course_grades` is browser-session only and reports an unsupported-transport error here. The current cache deliberately does not infer a persistent source identity from the optional token transport until its real upstream resource identity is verified.
+These are the official mobile-service functions the browser transport cannot reach through AJAX, so the token transport also needs no page parsing for grades and quizzes. `fileId`s live for one hour and store token-free URLs; the token is added only to the download request. A course where students cannot see grades (`nopermissiontoviewgrades`) returns `status: "unavailable"`.
 
 The RSS token visible in UCL Moodle is never accepted as a Web Services token substitute.
 
@@ -281,7 +284,7 @@ Under tsx (local dev and tests) esbuild wraps inner named functions with an `__n
 
 The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (issue #81, COMP0204 practical exams 1 and 2). So `moodle_course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `moodle_quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
 
-On the token transport the tool returns a clear "not supported on this transport" error. The upstream `moodle-mcp` grade tools stay hidden.
+On the token transport the same report comes from `gradereport_user_get_grade_items`, with the same item shape, states and coverage object (`source.report` says which).
 
 ### Moodle quiz results
 

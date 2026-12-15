@@ -16,7 +16,8 @@ import { UnionProvider } from "./providers/union.js";
 const VERSION = "0.1.0";
 const config = loadConfig();
 const documentCache = new DocumentCache(config.documentCacheDirectory);
-const moodle = new MoodleProvider(config.moodle, documentCache);
+const enabled = config.providers;
+const moodle = new MoodleProvider(config.moodle, documentCache, { recordings: enabled.has("recordings") });
 const union = new UnionProvider(config.union);
 const primo = new PrimoProvider(config.primo);
 const talis = new TalisProvider(config.readingListsBaseUrl);
@@ -69,15 +70,18 @@ export function createServer(): McpServer {
               configured: moodle.configured,
               site: config.moodle.siteUrl,
               auth: moodle.authMode,
+              recordings: moodle.recordingsAuthMode,
             },
+            enabledModules: ["moodle", ...enabled],
             union: {
+              enabled: enabled.has("union"),
               configured: union.configured,
               site: config.union.siteUrl,
               auth: union.authMode,
               scope: "authenticated My account; local browser session",
             },
             readingLists: {
-              enabled: true,
+              enabled: enabled.has("readinglists"),
               baseUrl: config.readingListsBaseUrl,
               auth: "public",
             },
@@ -87,7 +91,7 @@ export function createServer(): McpServer {
               upstreamCommit: PRIMO_UPSTREAM_COMMIT,
             },
             discovery: {
-              enabled: true,
+              enabled: enabled.has("discovery"),
               baseUrl: config.discoveryBaseUrl,
               auth: "public",
               search: "use library_search; Discovery-specific search endpoint not yet relied upon",
@@ -100,10 +104,10 @@ export function createServer(): McpServer {
 
   registerDocumentCacheTools(server, documentCache);
   moodle.register(server);
-  union.register(server);
-  talis.register(server);
-  primo.register(server);
-  discovery.register(server);
+  if (enabled.has("union")) union.register(server);
+  if (enabled.has("readinglists")) talis.register(server);
+  if (enabled.has("library")) primo.register(server);
+  if (enabled.has("discovery")) discovery.register(server);
   return server;
 }
 

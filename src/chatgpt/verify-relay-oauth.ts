@@ -21,7 +21,6 @@ import {
   type RelayOAuthTokens,
 } from "./relay-oauth-client.js";
 
-const DEFAULT_MCP_URL = "https://your-relay.your-account.workers.dev/mcp";
 const UNION_SECTIONS = [
   "memberships",
   "bookings",
@@ -34,7 +33,7 @@ const UNION_SECTIONS = [
 ] as const;
 
 async function main(): Promise<void> {
-  const mcpUrl = new URL(process.env.UCL_RELAY_MCP_URL?.trim() || DEFAULT_MCP_URL);
+  const mcpUrl = new URL(requiredRelayMcpUrl());
   if (mcpUrl.protocol !== "https:" && !isLoopbackHttp(mcpUrl)) {
     throw new Error("UCL_RELAY_MCP_URL must use HTTPS except for loopback development.");
   }
@@ -312,3 +311,9 @@ main().catch((error: unknown) => {
   console.error(`Relay OAuth verification failed: ${message.replace(/[\r\n\t]+/g, " ").trim()}`);
   process.exitCode = 1;
 });
+
+function requiredRelayMcpUrl(): string {
+  const value = process.env.UCL_RELAY_MCP_URL?.trim();
+  if (!value) throw new Error("Set UCL_RELAY_MCP_URL to the deployed relay's /mcp URL (see docs/PUBLIC-RELAY-DEPLOYMENT.md).");
+  return value;
+}
