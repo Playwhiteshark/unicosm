@@ -8,16 +8,13 @@ It is read-only: it never submits, posts, enrols or changes anything, and it onl
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22 or newer. The npm package `unicosm-mcp` is not published yet; until it is, run it from a clone:
+You need [Node.js](https://nodejs.org) 22 or newer. Then run:
 
-```powershell
-git clone https://github.com/Playwhiteshark/unicosm.git
-cd unicosm
-npm ci
-npm run setup
+```sh
+npx -y unicosm-mcp setup
 ```
 
-Once published, that becomes `npx -y unicosm-mcp setup`. Setup asks one thing at a time:
+(From a clone: `npm ci`, then `npm run setup`.) Setup asks one thing at a time:
 
 1. your university (UCL, or any other Moodle);
 2. which parts to include;

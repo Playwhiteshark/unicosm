@@ -7,7 +7,7 @@ description: Read a student's own university material through the Unicosm MCP se
 
 Unicosm is a read-only MCP server that reads the student's own university material for them. Moodle works at any university (through Moodle's official mobile-app sign-in, no browser). Optional modules: lecture recordings (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo), UCL Discovery, and the Students' Union UCL account (UCL only). It is not affiliated with UCL or Students' Union UCL.
 
-Status: the npm package `unicosm-mcp` is not published yet. Until it is, `npx -y unicosm-mcp ...` fails; run from a clone of https://github.com/Playwhiteshark/unicosm instead (`npm install`, `npm run build`, then `node dist/cli.js <command>` wherever this skill says `unicosm <command>`).
+Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicosm-mcp`). If the student installed it globally (`npm install -g unicosm-mcp`) or linked a clone, `unicosm <command>` is the same thing; from a clone without linking, use `node dist/cli.js <command>`.
 
 ## Pick the task
 

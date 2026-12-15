@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "bin": {
     "unicosm": "dist/cli.js",
