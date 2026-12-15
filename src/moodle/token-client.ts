@@ -228,7 +228,7 @@ export class TokenMoodleClient {
         summary: htmlToText(section.summary),
         modules: section.modules.map((module) => ({
           id: module.id,
-          name: decodeEntities(module.name ?? ""),
+          name: moduleName(module),
           type: module.modname ?? "unknown",
           instance: module.instance,
           visible: module.visible !== 0,
@@ -266,7 +266,7 @@ export class TokenMoodleClient {
         };
 
         for (const module of section.modules) {
-          const name = decodeEntities(module.name ?? "");
+          const name = moduleName(module);
           if (module.url) addLink({ moduleId: module.id, name, type: module.modname, url: module.url }, module.url);
           const files = (module.contents ?? []).filter((content) => content.type === "file" && content.fileurl);
 
@@ -415,7 +415,7 @@ export class TokenMoodleClient {
       for (const section of sections) {
         for (const module of section.modules) {
           if (module.visible === 0) continue;
-          const name = decodeEntities(module.name ?? "");
+          const name = moduleName(module);
           const text = truncate(htmlToText(module.description), MAX_LABEL_TEXT_CHARS);
           activities.push({
             courseId: course.id,
@@ -531,7 +531,7 @@ export class TokenMoodleClient {
     return (await this.contents(courseId)).flatMap((section) =>
       section.modules
         .filter((module) => module.visible !== 0)
-        .map((module) => ({ moduleId: module.id, type: module.modname, name: decodeEntities(module.name ?? "") })),
+        .map((module) => ({ moduleId: module.id, type: module.modname, name: moduleName(module) })),
     );
   }
 
@@ -601,24 +601,24 @@ export class TokenMoodleClient {
     return {
       itemId: item.id ?? null,
       kind,
-      name: kind === "course-total" ? "Course total" : decodeEntities(item.itemname ?? (kind === "category-total" ? "Category total" : "(unnamed)")),
+      name: kind === "course-total" ? "Course total" : decodeEntities(item.itemname || (kind === "category-total" ? "Category total" : "(unnamed)")),
       typeLabel: item.itemmodule ?? null,
       ...(item.itemmodule ? { activityType: item.itemmodule } : {}),
       ...(item.itemmodule && item.cmid ? { activityUrl: `${this.siteUrl}/mod/${item.itemmodule}/view.php?id=${item.cmid}` } : {}),
       categoryId: item.categoryid ?? null,
       categoryPath: [],
       depth: null,
-      ...(item.weightformatted ? { weight: { display: item.weightformatted, percent: parseNumber(item.weightformatted) } } : {}),
+      ...(item.weightformatted ? { weight: { display: decodeEntities(item.weightformatted), percent: parseNumber(item.weightformatted) } } : {}),
       grade: gradeValue(item),
       ...(item.rangeformatted
-        ? { range: { display: item.rangeformatted, min: item.grademin ?? null, max: item.grademax ?? null } }
+        ? { range: { display: decodeEntities(item.rangeformatted), min: item.grademin ?? null, max: item.grademax ?? null } }
         : {}),
       ...(item.percentageformatted
-        ? { percentage: { display: item.percentageformatted, value: item.gradeishidden ? null : parseNumber(item.percentageformatted) } }
+        ? { percentage: { display: decodeEntities(item.percentageformatted), value: item.gradeishidden ? null : parseNumber(item.percentageformatted) } }
         : {}),
-      ...(item.lettergradeformatted ? { letterGrade: item.lettergradeformatted } : {}),
+      ...(item.lettergradeformatted ? { letterGrade: decodeEntities(item.lettergradeformatted) } : {}),
       ...(typeof item.rank === "number" ? { rank: `${item.rank}${item.numusers ? `/${item.numusers}` : ""}` } : {}),
-      ...(item.averageformatted ? { average: item.averageformatted } : {}),
+      ...(item.averageformatted ? { average: decodeEntities(item.averageformatted) } : {}),
       ...(feedback
         ? { feedback: truncate(feedback, GRADE_FEEDBACK_MAX_CHARS), feedbackTruncated: feedback.length > GRADE_FEEDBACK_MAX_CHARS }
         : {}),
@@ -829,4 +829,17 @@ function hasCredentialParam(url: URL): boolean {
     if (/token|sesskey|key|sig|signature|auth|session/i.test(key)) return true;
   }
   return false;
+}
+
+/**
+ * Moodle names a label after its text with the HTML blocks run together
+ * ("Lab session 7Lab session 7 focuses on..."). Use the first line of the
+ * label's own text instead; other modules keep their name.
+ */
+function moduleName(module: { modname?: string; name?: string; description?: string }): string {
+  if (module.modname === "label" && module.description) {
+    const firstLine = htmlToText(module.description).split("\n").map((line) => line.trim()).find(Boolean);
+    if (firstLine) return truncate(firstLine.replace(/ \(https?:\/\/[^)]*\)/g, ""), 80);
+  }
+  return decodeEntities(module.name ?? "");
 }

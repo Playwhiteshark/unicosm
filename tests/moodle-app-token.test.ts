@@ -43,8 +43,8 @@ const FIXTURES: Record<string, unknown> = {
         },
         { id: 703, name: "Readings", modname: "folder", url: `${SITE}/mod/folder/view.php?id=703`, completion: 0,
           contents: [{ type: "file", filename: "paper.pdf", filepath: "/week1/", fileurl: `${SITE}/webservice/pluginfile.php/2/mod_folder/content/0/week1/paper.pdf` }] },
-        { id: 704, name: "Note", modname: "label",
-          description: `<p>See <a href="${SITE}/pluginfile.php/3/mod_label/intro/notes.pdf">the notes</a> and <a href="${SITE}/mod/quiz/view.php?id=705">the quiz</a></p>` },
+        { id: 704, name: "Week 1 notesSee the notes and the quiz", modname: "label",
+          description: `<h4>Week 1 notes</h4><p>See <a href="${SITE}/pluginfile.php/3/mod_label/intro/notes.pdf">the notes</a> and <a href="${SITE}/mod/quiz/view.php?id=705">the quiz</a></p>` },
         { id: 706, name: "Hidden thing", modname: "page", uservisible: false },
       ],
     },
@@ -52,8 +52,9 @@ const FIXTURES: Record<string, unknown> = {
   gradereport_user_get_grade_items: {
     usergrades: [{
       gradeitems: [
-        { id: 1, itemname: "Lab 7", itemtype: "mod", itemmodule: "assign", cmid: 702, gradeformatted: "-", rangeformatted: "0–100", weightformatted: "50.00 %" },
+        { id: 1, itemname: "Lab 7", itemtype: "mod", itemmodule: "assign", cmid: 702, gradeformatted: "-", rangeformatted: "0&ndash;100", weightformatted: "50.00 %" },
         { id: 2, itemname: "Quiz 1", itemtype: "mod", itemmodule: "quiz", cmid: 705, gradeformatted: "8.00", graderaw: 8, percentageformatted: "80.00 %", feedback: "<p>Good</p>" },
+        { id: 4, itemname: "", itemtype: "category", gradeformatted: "-" },
         { id: 3, itemname: null, itemtype: "course", gradeformatted: "40.00" },
       ],
     }],
@@ -119,7 +120,7 @@ test("courses hide hidden courses and decode names", async () => {
 test("outline maps completion, dates and hides invisible modules", async () => {
   const outline = await client().moodle.outline(7);
   const modules = outline.sections[0]!.modules;
-  assert.deepEqual(modules.map((m) => m.name), ["Lecture 1 slides", "Lab 7 brief", "Readings", "Note"]);
+  assert.deepEqual(modules.map((m) => m.name), ["Lecture 1 slides", "Lab 7 brief", "Readings", "Week 1 notes"]);
   assert.equal(modules[0]!.completion?.state, "complete");
   assert.equal(modules[1]!.completion?.state, "incomplete");
   assert.equal(modules[2]!.completion?.state, "not-tracked");
@@ -162,6 +163,8 @@ test("grades map Moodle's report: '-' is not-shown, never zero", async () => {
   const [lab, quiz] = report.items;
   assert.equal(lab!.grade?.state, "not-shown");
   assert.equal(lab!.weight?.percent, 50);
+  assert.equal(lab!.range?.display, "0–100", "HTML entities in Moodle's formatted fields are decoded");
+  assert.equal(report.items.find((i) => i.kind === "category-total")?.name, "Category total");
   assert.equal(quiz!.grade?.state, "graded");
   assert.equal(quiz!.grade?.value, 8);
   assert.equal(quiz!.feedback, "Good");
