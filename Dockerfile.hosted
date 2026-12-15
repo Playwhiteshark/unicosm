@@ -8,6 +8,7 @@ COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
 
 COPY src ./src
+COPY profiles ./profiles
 RUN npm run build \
     && npm prune --omit=dev \
     && install -d -m 0700 /data /data/union-browser-profile /data/document-cache
