@@ -902,13 +902,13 @@ export class BrowserMoodleClient {
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
       this.lastVerifiedAt = 0;
       throw new Error(
-        "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.",
+        "UCL Moodle browser session is not authenticated. Run `unicosm signin recordings` locally, complete UCL SSO, then retry.",
       );
     }
     if (!(await this.pageHasMoodleSession(page))) {
       this.lastVerifiedAt = 0;
       throw new Error(
-        "UCL Moodle browser session is not usable or has expired. Run `study-connector signin recordings` locally to refresh it, then retry.",
+        "UCL Moodle browser session is not usable or has expired. Run `unicosm signin recordings` locally to refresh it, then retry.",
       );
     }
     return page;
@@ -1445,7 +1445,7 @@ export class BrowserMoodleClient {
     const expected = new URL(this.config.siteUrl);
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
       throw new Error(
-        "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.",
+        "UCL Moodle browser session is not authenticated. Run `unicosm signin recordings` locally, complete UCL SSO, then retry.",
       );
     }
 
@@ -1491,7 +1491,7 @@ export class BrowserMoodleClient {
           `(signals: sesskey=${authenticated.hasSesskey}, user=${authenticated.hasUserId}, ` +
           `logout=${authenticated.hasLogoutLink}, userMenu=${authenticated.hasUserMenu}, ` +
           `courseLinks=${authenticated.courseLinkCount}). ` +
-          "Run `study-connector signin recordings` locally to refresh it, then retry.",
+          "Run `unicosm signin recordings` locally to refresh it, then retry.",
       );
     }
 
@@ -1506,7 +1506,7 @@ export class BrowserMoodleClient {
     if (this.opening) return this.opening;
     if (!this.profileExists) {
       throw new Error(
-        "No UCL Moodle browser authentication state exists. Run `study-connector signin recordings` locally first.",
+        "No UCL Moodle browser authentication state exists. Run `unicosm signin recordings` locally first.",
       );
     }
 

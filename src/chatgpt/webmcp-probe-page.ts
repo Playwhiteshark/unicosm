@@ -7,11 +7,11 @@ export function renderWebMcpProbePage(nonce: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UCL Study Connector · WebMCP probe</title>
+<title>Unicosm · WebMCP probe</title>
 <style nonce="${nonce}">body{font:16px system-ui;max-width:720px;margin:4rem auto;padding:0 1rem;line-height:1.5}.ok{color:green}.bad{color:crimson}code{font-family:monospace}</style>
 </head>
 <body>
-<h1>UCL Study Connector</h1>
+<h1>Unicosm</h1>
 <p>This local page checks whether ChatGPT Desktop can discover a WebMCP site tool. It does not access Moodle or UCL data.</p>
 <p>Secure context: <strong id="secure">checking</strong></p>
 <p>WebMCP API: <strong id="api">checking</strong></p>
@@ -32,7 +32,7 @@ if(supported){
   try{
     await modelContext.registerTool({
       name:${toolName},
-      title:"UCL Study Connector bridge probe",
+      title:"Unicosm bridge probe",
       description:"Check whether this local page can expose WebMCP site tools to ChatGPT. Returns capability status only.",
       inputSchema:{type:"object",properties:{},additionalProperties:false},
       annotations:{readOnlyHint:true,untrustedContentHint:false,consequentialHint:false},

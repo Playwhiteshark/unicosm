@@ -38,12 +38,12 @@ jobs:
       - name: Command smoke (help, status, no-questions setup into a temporary folder)
         shell: bash
         env:
-          STUDY_CONNECTOR_HOME: ${{ runner.temp }}/study-connector-home
+          UNICOSM_HOME: ${{ runner.temp }}/unicosm-home
         run: |
           node dist/cli.js help
           node dist/cli.js setup --yes --no-signin --no-assistants
           node dist/cli.js status
-          test -f "$STUDY_CONNECTOR_HOME/settings.env"
+          test -f "$UNICOSM_HOME/settings.env"
 
   hosted-image:
     runs-on: ubuntu-latest

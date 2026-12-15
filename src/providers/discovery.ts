@@ -51,7 +51,7 @@ export class DiscoveryProvider {
         try {
           const url = discoveryRecordUrl(this.baseUrl, eprintId);
           const response = await fetch(url, {
-            headers: { Accept: "text/html", "User-Agent": "UCL-Study-Connector/0.1" },
+            headers: { Accept: "text/html", "User-Agent": "Unicosm/0.1" },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             redirect: "follow",
           });
@@ -90,7 +90,7 @@ export class DiscoveryProvider {
         try {
           const url = assertDiscoveryFileUrl(this.baseUrl, fileUrl);
           const response = await fetch(url, {
-            headers: { "User-Agent": "UCL-Study-Connector/0.1" },
+            headers: { "User-Agent": "Unicosm/0.1" },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             redirect: "follow",
           });

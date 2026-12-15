@@ -1,5 +1,5 @@
 [Unit]
-Description=UCL Study Connector home-egress agent
+Description=Unicosm home-egress agent
 After=network-online.target
 Wants=network-online.target
 

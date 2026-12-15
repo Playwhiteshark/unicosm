@@ -1,10 +1,10 @@
 /**
- * `study-connector setup`: the guided setup. It asks one thing at a time,
+ * `unicosm setup`: the guided setup. It asks one thing at a time,
  * says what it is about to do, and writes only to the settings file (and to
  * an assistant's config file, or a login item, after you say yes).
  *
  * Flags: --yes (take every default, no questions), --no-signin,
- * --no-assistants. `study-connector setup relay` runs only the relay part.
+ * --no-assistants. `unicosm setup relay` runs only the relay part.
  */
 import "../load-settings.js";
 
@@ -18,6 +18,7 @@ import { bundledChromiumPath, describeBrowser, installedBrowsers, resolveBrowser
 import { OPTIONAL_PROVIDERS, type OptionalProvider } from "../config.js";
 import { RUN_MODE_SUMMARY, type RunMode } from "../modes/index.js";
 import { dataDir, packageRoot, settingsFile } from "../paths.js";
+import { DEFAULT_PROFILE, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
 import { assistantTargets, connectAssistant, snippets, type LaunchCommand } from "./assistants.js";
 import { installAutostart } from "./autostart.js";
@@ -26,25 +27,34 @@ import { setupRelay } from "./relay.js";
 import { runTool } from "./run-tool.js";
 import { readSettingsFile, updateSettingsFile } from "./settings-file.js";
 
-export const UCL_MOODLE = "https://moodle.ucl.ac.uk";
-
 const MODULE_TEXT: Record<OptionalProvider, string> = {
   recordings: "Lecture recordings and transcripts (Panopto through Moodle; needs a browser sign-in)",
   union: "Students' Union account: memberships, bookings, tickets... (UCL's Union only; needs a browser sign-in)",
-  readinglists: "Reading lists (Talis Aspire; UCL by default)",
-  library: "Library catalogue search (Ex Libris Primo; UCL by default; needs uv)",
+  readinglists: "Reading lists (Talis Aspire)",
+  library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
 };
 
-/** Modules switched on by default: everything at UCL, only the general ones elsewhere. */
-export function defaultModules(moodleUrl: string): OptionalProvider[] {
-  return moodleUrl.replace(/\/+$/, "") === UCL_MOODLE ? [...OPTIONAL_PROVIDERS] : ["recordings"];
+/** Modules a profile can offer: recordings anywhere, the rest only where the profile gives their address. */
+export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
+  return OPTIONAL_PROVIDERS.filter((name) => {
+    if (name === "recordings") return true;
+    if (name === "union") return Boolean(profile.unionUrl);
+    if (name === "readinglists") return Boolean(profile.readingListsUrl);
+    if (name === "library") return Boolean(profile.library);
+    return Boolean(profile.discoveryUrl);
+  });
 }
 
 /** How an assistant on this computer should start the connector. */
-export function launchCommand(): LaunchCommand {
-  const built = path.join(packageRoot(), "dist", "cli.js");
-  return { command: process.execPath, args: [built, "serve"] };
+export function launchCommand(root = packageRoot()): LaunchCommand {
+  // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead.
+  if (/[\\/]_npx[\\/]/.test(root)) {
+    return process.platform === "win32"
+      ? { command: "cmd", args: ["/c", "npx", "-y", "unicosm-mcp", "serve"] }
+      : { command: "npx", args: ["-y", "unicosm-mcp", "serve"] };
+  }
+  return { command: process.execPath, args: [path.join(root, "dist", "cli.js"), "serve"] };
 }
 
 /** Re-run this same CLI as a child (sign-in windows run in their own process). */
@@ -76,7 +86,7 @@ export async function runSetup(args: string[]): Promise<void> {
 async function wizard(prompt: Prompter, args: string[]): Promise<void> {
   const file = settingsFile();
   const saved = readSettingsFile(file);
-  prompt.say("Study Connector setup. Nothing is sent anywhere until you sign in, and every answer can be changed later.");
+  prompt.say("Unicosm setup. Nothing is sent anywhere until you sign in, and every answer can be changed later.");
   prompt.say(`Your settings and sign-ins stay on this computer, in ${dataDir()}.`);
 
   if (!fs.existsSync(path.join(packageRoot(), "dist", "cli.js"))) {
@@ -85,24 +95,40 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (build.status !== 0) throw new Error("Build failed; fix the error above and run setup again.");
   }
 
-  prompt.step(1, "Your Moodle");
-  const moodleUrl = (await prompt.ask("Moodle address", saved.get("UCL_MOODLE_URL") ?? UCL_MOODLE)).replace(/\/+$/, "");
-  new URL(moodleUrl);
-  const timeZone = await prompt.ask("Time zone for dates", saved.get("MOODLE_TIMEZONE") ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  prompt.step(1, "Your university");
+  const OTHER = "__other__";
+  const known = listProfiles();
+  const picked = await prompt.choose("Which university?", [
+    ...known.map((entry) => ({ value: entry.id, label: entry.builtIn ? entry.name : `${entry.name} (your profile)` })),
+    { value: OTHER, label: "Somewhere else (any Moodle)" },
+  ], saved.get("UNICOSM_PROFILE") ?? DEFAULT_PROFILE);
+  let profileId = picked;
+  if (picked === OTHER) {
+    const name = await prompt.ask("University name", "My university");
+    const moodleUrl = (await prompt.ask("Moodle address (https://...)", "")).replace(/\/+$/, "");
+    if (!/^https:\/\//.test(moodleUrl)) throw new Error("The Moodle address must start with https://.");
+    const timeZone = await prompt.ask("Time zone for dates", Intl.DateTimeFormat().resolvedOptions().timeZone);
+    profileId = profileIdFor(name);
+    const written = saveUserProfile(profileId, { name, moodleUrl, timeZone, modules: ["recordings"] });
+    prompt.say(`Saved your university profile to ${written}.`);
+    prompt.say("Moodle and lecture recordings (if your Moodle uses Panopto) work now. To add your reading lists, library or other");
+    prompt.say("university systems, ask an assistant with the Unicosm skill to \"add my university\": it checks each site's rules first.");
+  }
+  const profile = loadProfile(profileId);
 
   prompt.step(2, "What to include (Moodle is always included)");
-  const previous = saved.get("STUDY_CONNECTOR_PROVIDERS");
-  const wantedByDefault = previous ? previous.split(",").map((value) => value.trim()) : defaultModules(moodleUrl);
+  const previous = saved.get("UNICOSM_PROVIDERS");
+  const offered = supportedModules(profile);
+  const wantedByDefault = previous && saved.get("UNICOSM_PROFILE") === profileId
+    ? previous.split(",").map((value) => value.trim())
+    : profile.modules ?? [];
   const modules: OptionalProvider[] = [];
-  for (const name of OPTIONAL_PROVIDERS) {
+  for (const name of offered) {
     if (await prompt.yes(`- ${MODULE_TEXT[name]}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
-  }
-  if (moodleUrl !== UCL_MOODLE && modules.some((name) => name !== "recordings")) {
-    prompt.say("Note: reading lists, the library and Discovery point at UCL's services unless you set their addresses (see the README).");
   }
 
   prompt.step(3, "Browser (only for recordings and the Union)");
-  let browserSetting = saved.get("STUDY_CONNECTOR_BROWSER") ?? "auto";
+  let browserSetting = saved.get("UNICOSM_BROWSER") ?? "auto";
   const needsBrowser = modules.includes("recordings") || modules.includes("union");
   if (needsBrowser) {
     prompt.say("The connector drives a Chromium-family browser you already have, hidden and with its own profile: your normal browser, tabs and logins are never touched.");
@@ -138,14 +164,16 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     { value: "local", label: RUN_MODE_SUMMARY.local },
     { value: "helper", label: RUN_MODE_SUMMARY.helper },
     { value: "server", label: `${RUN_MODE_SUMMARY.server} (needs a machine you run; see the README)` },
-  ], (saved.get("STUDY_CONNECTOR_MODE") as RunMode | undefined) ?? "local");
+  ], (saved.get("UNICOSM_MODE") as RunMode | undefined) ?? "local");
 
   updateSettingsFile(file, {
-    UCL_MOODLE_URL: moodleUrl,
-    MOODLE_TIMEZONE: timeZone,
-    STUDY_CONNECTOR_PROVIDERS: modules.length === OPTIONAL_PROVIDERS.length ? "all" : modules.length ? modules.join(",") : "none",
-    STUDY_CONNECTOR_BROWSER: browserSetting,
-    STUDY_CONNECTOR_MODE: mode,
+    UNICOSM_PROFILE: profileId,
+    // The profile carries these now; older single settings would override it.
+    UCL_MOODLE_URL: undefined,
+    MOODLE_TIMEZONE: undefined,
+    UNICOSM_PROVIDERS: modules.length ? modules.join(",") : "none",
+    UNICOSM_BROWSER: browserSetting,
+    UNICOSM_MODE: mode,
   });
   prompt.say(`Saved to ${file}.`);
 
@@ -182,7 +210,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
       if (await prompt.yes("Start the helper automatically when you log in?", false)) {
         prompt.say(installAutostart(helper, dataDir()));
       } else {
-        prompt.say("Start it yourself when you want web and phone access: study-connector helper");
+        prompt.say("Start it yourself when you want web and phone access: unicosm helper");
       }
     }
     if (mode === "server") {
@@ -192,5 +220,5 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
 
   prompt.step(8, "Check");
   runSelf(["status"]);
-  prompt.say("\nDone. Run `study-connector setup` again any time to change something.");
+  prompt.say("\nDone. Run `unicosm setup` again any time to change something.");
 }

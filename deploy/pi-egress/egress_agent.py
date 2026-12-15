@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Outbound home-egress agent for the UCL Study Connector."""
+"""Outbound home-egress agent for the Unicosm."""
 
 from __future__ import annotations
 
@@ -22,9 +22,9 @@ CLOSE = 5
 MAX_STREAMS = 64
 CONNECT_TIMEOUT_SECONDS = 15
 
-# The university's own sites (default: UCL). Set STUDY_CONNECTOR_EGRESS_HOSTS
+# The university's own sites (default: UCL). Set UNICOSM_EGRESS_HOSTS
 # to the same comma-separated domains as the connector for another university.
-_CONFIGURED = [h.strip().lower().strip(".") for h in os.environ.get("STUDY_CONNECTOR_EGRESS_HOSTS", "").split(",") if h.strip()]
+_CONFIGURED = [h.strip().lower().strip(".") for h in (os.environ.get("UNICOSM_EGRESS_HOSTS") or os.environ.get("STUDY_CONNECTOR_EGRESS_HOSTS", "")).split(",") if h.strip()]
 INSTITUTION_SUFFIXES = tuple(_CONFIGURED) or ("ucl.ac.uk", "panopto.eu", "studentsunionucl.org")
 
 ALLOWED_SUFFIXES = INSTITUTION_SUFFIXES + (

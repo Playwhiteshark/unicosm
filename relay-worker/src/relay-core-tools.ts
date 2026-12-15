@@ -10,7 +10,7 @@ import {
 export function registerCoreRelayTools(server: McpServer, forward: DeviceForwarder): void {
   registerForwardedTool(server, forward, {
     name: "connector_status",
-    title: "UCL Study Connector status",
+    title: "Unicosm status",
     description: "Show enabled providers and local configuration state without revealing credentials.",
     inputSchema: z.object({}),
     annotations: LOCAL_READ_ONLY,

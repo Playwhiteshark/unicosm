@@ -1,10 +1,10 @@
 # Security, privacy and content-handling policy
 
-UCL Study Connector handles authenticated academic systems and may process copyrighted or licensed study material. Security and data minimization are product requirements, not cleanup work for later.
+Unicosm handles authenticated academic systems and may process copyrighted or licensed study material. Security and data minimization are product requirements, not cleanup work for later.
 
 ## Security posture
 
-- V1 is read-only against academic/library providers.
+- The connector is read-only against academic/library providers.
 - Provider credentials and browser/session material are secrets and must never enter Git.
 - Provider-returned content is untrusted input.
 - Metadata/search should be preferred to full-content transfer.
@@ -36,8 +36,8 @@ Use the least-privileged supported mechanism available.
 Preferred Moodle path:
 
 1. supported student-facing web-service/API token or equivalent read capability;
-2. otherwise local user-side authentication through normal UCL SSO/session behavior;
-3. never default to capturing/storing the user's UCL password for automation.
+2. otherwise local user-side authentication through the university's normal SSO/session behavior;
+3. never default to capturing/storing the user's university password for automation.
 
 If browser/session reuse is required, keep session state local and outside source control. Do not serialize cookies into fixtures or issue comments.
 
@@ -72,14 +72,14 @@ Keep provider/content parsing separate from orchestration and tool authorization
 
 ## Copyright and licensed resources
 
-The connector must not become a crawler or mirror of UCL's subscribed collection.
+The connector must not become a crawler or mirror of the university's subscribed collection.
 
 Default behavior:
 
 - freely search supported/public metadata interfaces;
 - return citation/availability/access metadata;
 - prefer genuine open-access copies when available;
-- fetch UCL Discovery open-access files on demand;
+- fetch open-access files (for example from UCL Discovery) on demand;
 - avoid systematic/excessive downloading of subscribed content;
 - do not redistribute licensed documents;
 - do not silently send lecturer-provided or licensed full text to an external/cloud model.
@@ -105,3 +105,7 @@ Before enabling any cloud-hosted full-text pipeline, explicitly decide which sou
 ## Security-sensitive changes
 
 Any change that expands provider permissions, introduces write actions, adds background bulk ingestion, persists browser/session state, or sends new classes of full text to a cloud service requires an explicit design/security review and corresponding documentation update before implementation is treated as complete.
+
+## Reporting a vulnerability
+
+Please report suspected vulnerabilities privately through the repository's GitHub **Security** tab ("Report a vulnerability") rather than a public issue. Do not include real tokens, cookies or personal data in a report.

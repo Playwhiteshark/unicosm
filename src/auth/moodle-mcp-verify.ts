@@ -186,7 +186,7 @@ async function main(): Promise<void> {
   }
 
   const client = new Client(
-    { name: "ucl-study-connector-verifier", version: "0.1.0" },
+    { name: "unicosm-verifier", version: "0.1.0" },
     { capabilities: {} },
   );
   const tsxCli = fileURLToPath(import.meta.resolve("tsx/cli"));

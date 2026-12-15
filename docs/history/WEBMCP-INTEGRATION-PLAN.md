@@ -2,9 +2,9 @@
 
 ## Status
 
-WebMCP is a development and debugging path only. It is not the production UCL Study Connector transport.
+WebMCP is a development and debugging path only. It is not the production Unicosm transport.
 
-The finished product must work from ordinary ChatGPT Chat on Plus. The production design is documented in [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md): an installable ChatGPT plugin/app talks to a public MCP relay, which forwards approved requests to a paired local companion running the existing UCL Study Connector.
+The finished product must work from ordinary ChatGPT Chat on Plus. The production design is documented in [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md): an installable ChatGPT plugin/app talks to a public MCP relay, which forwards approved requests to a paired local companion running the existing Unicosm.
 
 ## Existing capability probe
 
@@ -62,4 +62,4 @@ It is not product acceptance.
 
 ## Product acceptance
 
-See [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md). The real definition of done is ordinary ChatGPT Chat on Plus invoking the installed UCL Study Connector plugin, with the paired local companion executing fresh/private UCL calls.
+See [`NORMAL-CHAT-PLUGIN-PLAN.md`](./NORMAL-CHAT-PLUGIN-PLAN.md). The real definition of done is ordinary ChatGPT Chat on Plus invoking the installed Unicosm plugin, with the paired local companion executing fresh/private UCL calls.

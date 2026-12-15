@@ -1,6 +1,10 @@
+// Template for the relay Worker. `unicosm setup relay` copies it to
+// wrangler.local.jsonc (gitignored) with your own Worker name and KV id and
+// deploys with --config wrangler.local.jsonc. Optional vars there:
+// SUPPORT_CONTACT (email or https:// page shown on /privacy and /support).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "ucl-study-connector-relay",
+  "name": "unicosm-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-13",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

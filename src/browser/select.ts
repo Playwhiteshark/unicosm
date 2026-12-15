@@ -8,7 +8,7 @@
  * Chromium (Playwright's build, about 150 MB, no shortcut, not your default
  * browser).
  *
- * Setting: STUDY_CONNECTOR_BROWSER = auto (default) | edge | chrome | brave |
+ * Setting: UNICOSM_BROWSER = auto (default) | edge | chrome | brave |
  * chromium | <full path to a Chromium-family browser>. The older
  * UCL_MOODLE_BROWSER_CHANNEL / UCL_UNION_BROWSER_CHANNEL still win when set.
  *
@@ -68,7 +68,7 @@ const LINUX_PROBES: Record<BrowserName, Probe> = {
   chromium: { commands: ["chromium", "chromium-browser"], paths: ["/usr/bin/chromium", "/usr/bin/chromium-browser"] },
 };
 
-/** Preference order when STUDY_CONNECTOR_BROWSER is auto. */
+/** Preference order when UNICOSM_BROWSER is auto. */
 export function preferenceOrder(platform: NodeJS.Platform): BrowserName[] {
   if (platform === "win32") return ["edge", "chrome", "brave", "chromium"];
   if (platform === "darwin") return ["chrome", "edge", "brave", "chromium"];
@@ -133,7 +133,7 @@ function looksLikePath(value: string): boolean {
 }
 
 /**
- * Resolve a STUDY_CONNECTOR_BROWSER setting to a channel name or a path.
+ * Resolve a UNICOSM_BROWSER setting to a channel name or a path.
  * Never throws: a missing browser is reported when a browser is actually
  * needed (most Moodle tools need none).
  */
@@ -155,7 +155,7 @@ export class BrowserNotFoundError extends Error {
   constructor(detail: string) {
     super(
       `${detail} Recordings and the Union need a Chromium-family browser (Edge, Chrome, Brave or Chromium). `
-      + "Install one, set STUDY_CONNECTOR_BROWSER to its full path, or run `study-connector setup` to download a private Chromium.",
+      + "Install one, set UNICOSM_BROWSER to its full path, or run `unicosm setup` to download a private Chromium.",
     );
     this.name = "BrowserNotFoundError";
   }

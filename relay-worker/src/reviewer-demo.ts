@@ -40,7 +40,7 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
   switch (call.tool) {
     case "connector_status":
       return ok(call, {
-        name: "UCL Study Connector",
+        name: "Unicosm",
         version: "0.1.0",
         mode: "reviewer-demo",
         data: "synthetic deterministic reviewer fixtures; no UCL account or paired laptop is used",

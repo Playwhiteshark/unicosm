@@ -1,10 +1,10 @@
 # Architecture
 
-UCL Study Connector is a **thin local MCP composition and policy layer**. Provider systems remain authoritative; the parent runtime owns the approved tool surface, routing, security boundaries, provenance and disposable local derivations.
+Unicosm is a **thin local MCP composition and policy layer**. Provider systems remain authoritative; the parent runtime owns the approved tool surface, routing, security boundaries, provenance and disposable local derivations.
 
 ## Runtime
 
-- Node.js 20+
+- Node.js 22+
 - TypeScript
 - MCP TypeScript SDK v2
 - stdio parent server
@@ -12,7 +12,7 @@ UCL Study Connector is a **thin local MCP composition and policy layer**. Provid
 
 The implementation is intentionally mixed-language where useful: Primo is a Python child through `uvx`; Moodle/browser/document/cache handling is local Node/TypeScript.
 
-The hosted runtime may also start a local SOCKS5 listener backed by the relay's `EgressTunnel` Durable Object and an outbound-connected Raspberry Pi agent. Only reviewed HTTPS host suffixes and port 443 use that path; all other traffic remains direct. The tunnel forwards opaque TCP bytes, so browser-to-provider TLS and the existing provider/session boundaries are unchanged. See `docs/HOME-EGRESS.md`.
+The hosted runtime may also start a local SOCKS5 listener backed by the relay's `EgressTunnel` Durable Object and an outbound-connected egress agent running on an always-on device (for example a Raspberry Pi). Only reviewed HTTPS host suffixes and port 443 use that path; all other traffic remains direct. The tunnel forwards opaque TCP bytes, so browser-to-provider TLS and the existing provider/session boundaries are unchanged. See `docs/HOME-EGRESS.md`.
 
 ## Process topology
 
@@ -21,7 +21,7 @@ MCP client / assistant
         |
         | stdio
         v
-UCL Study Connector
+Unicosm
 (TypeScript, MCP v2)
         |
         +-- Moodle ----------------------------------------------+
@@ -84,17 +84,17 @@ There is no generic browser automation tool, generic URL fetcher, generic child-
 
 `MoodleProvider` chooses transport as follows:
 
-1. if a Moodle app token is configured (`UCL_MOODLE_TOKEN`/`MOODLE_TOKEN`, or the gitignored token file from `npm run auth:moodle-app`), use `TokenMoodleClient` for every Moodle tool except recordings;
+1. if a Moodle app token is configured (`UCL_MOODLE_TOKEN`/`MOODLE_TOKEN`, or the token file saved by `unicosm signin moodle`), use `TokenMoodleClient` for every Moodle tool except recordings;
 2. otherwise, if dedicated browser authentication state exists, use `BrowserMoodleClient`;
-3. otherwise return a setup error pointing to `npm run auth:moodle-app`.
+3. otherwise return a setup error pointing to `unicosm signin moodle`.
 
 `moodle_recordings` and `moodle_recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. Both transports return the same result shapes, with `transport` saying which produced them.
 
-## Proven UCL browser-session transport
+## Browser-session transport
 
-Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed only by the explicit headed `src/auth/moodle-browser.ts` command. Routine Windows assistant calls default to headless Edge; hosted Linux uses headed Chromium under Xvfb.
+Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed only by the explicit headed `src/auth/moodle-browser.ts` command. Routine local calls default to a headless browser; the hosted Linux server uses headed Chromium under Xvfb.
 
-The real UCL account has proven:
+Against UCL Moodle (4.x) the browser transport uses:
 
 ```text
 moodle_status / moodle_courses
@@ -114,7 +114,7 @@ Both the AJAX and page paths retain every visible course module referenced by a 
 
 UCL's own page may call `core_course_get_contents`, but direct connector use failed on the tested surface; it is not the connector's structure dependency.
 
-Earlier real testing proved one restored state in headed Edge but not headless Edge. The Windows unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible. The intended always-available runtime is headed Linux Chromium under Xvfb on the hosted companion.
+A saved state may work in headed but not headless Edge. The unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible. The always-on server runtime uses headed Linux Chromium under Xvfb.
 
 Both browser providers share a lazy idle lifecycle. Active operations hold a lease; after 120 seconds idle, only the browser/context/page are closed. A new operation waits for an in-progress close before reopening from saved provider state. Moodle file capabilities and document-cache records remain in the connector process.
 
@@ -170,7 +170,7 @@ OCR, attachment extraction, slide-master output and raw XML retention are disabl
 `src/cache/document-cache.ts` is a file-backed local derivation store. Default root:
 
 ```text
-.local/document-cache/
+<settings folder>/document-cache/
 ```
 
 A browser-session Moodle document enters this layer **only after** `moodle_read_resource` was explicitly invoked and extraction succeeded.
@@ -228,7 +228,7 @@ See `docs/CACHE.md` for lifecycle details.
 
 ## Moodle app token transport
 
-`src/moodle/ws-client.ts` is the only code that talks to Moodle's web services. It sends `POST /webservice/rest/server.php` with the honest User-Agent `UCL-Study-Connector/0.1 (personal study assistant)`, and refuses any function outside `READ_ONLY_FUNCTIONS` before a request is made. It retries 429/5xx with backoff, uses hard timeouts, and caps file downloads at 50 MB. `src/moodle/token-client.ts` maps the tools:
+`src/moodle/ws-client.ts` is the only code that talks to Moodle's web services. It sends `POST /webservice/rest/server.php` with the honest User-Agent `Unicosm/0.1 (personal study assistant)`, and refuses any function outside `READ_ONLY_FUNCTIONS` before a request is made. It retries 429/5xx with backoff, uses hard timeouts, and caps file downloads at 50 MB. `src/moodle/token-client.ts` maps the tools:
 
 ```text
 moodle_status / moodle_courses   -> core_webservice_get_site_info, core_enrol_get_users_courses
@@ -247,16 +247,15 @@ The RSS token visible in UCL Moodle is never accepted as a Web Services token su
 
 ## Authentication state
 
-- `.env`: local config/token values; gitignored.
-- `.local/moodle-browser-profile`: credential-equivalent browser state; gitignored.
-- `.local/moodle-browser-storage-state.json`: reusable Moodle-scoped auth state; gitignored.
-- `.local/moodle-browser-report.json`: sanitized diagnostic report.
+- `.env`: local config/token values; never committed.
+- `<settings folder>/moodle-browser-profile`: credential-equivalent browser state; never committed.
+- `<settings folder>/moodle-browser-storage-state.json`: reusable Moodle-scoped auth state; never committed.
+- `<settings folder>/moodle-browser-report.json`: sanitized diagnostic report.
 - Moodle sesskey: browser page/context only; never returned.
 - opaque Moodle browser fileId: short-lived process-local handle; never cached.
-- `.local/document-cache`: derived extracted text/provenance; disposable and gitignored.
-- `.local/companion-windows`: PID/timestamp plus sanitized companion logs for the optional on-demand Windows launcher; gitignored.
+- `<settings folder>/document-cache`: derived extracted text/provenance; disposable and never committed.
 
-Removing both browser auth artifacts causes a clean auth-required failure. Fresh normal UCL/Microsoft SSO and subsequent MCP recovery have been proven on the real account.
+Removing both browser auth artifacts causes a clean auth-required failure; signing in again restores access.
 
 ## Other provider boundaries
 
@@ -266,7 +265,7 @@ Removing both browser auth artifacts causes a clean auth-required failure. Fresh
 
 ### ReadingLists@UCL
 
-The adapter uses public Talis module-to-list linking and selected-list export against `https://ucl.rl.talis.com` (override with `UCL_READING_LISTS_BASE_URL`). The old `readinglists.ucl.ac.uk` vanity host no longer completes a TLS handshake (observed 23 November 2026), but Talis still returns list URIs on it and Moodle links lists as `rl.talis.com/3/ucl/lists/<id>`; both forms are rewritten onto the base host, and any other host is refused. UCL's module endpoint returns an RDF/JSON graph rather than a flat `{listUri: title}` map; the adapter accepts either and reports each list's title, time period (title, slug, active) and last-published date, current-year lists first. Network failures include their underlying cause (for example a TLS or DNS error code) with URL parameters redacted.
+The adapter uses public Talis module-to-list linking and selected-list export against `https://ucl.rl.talis.com` (override with `UCL_READING_LISTS_BASE_URL`). The old `readinglists.ucl.ac.uk` vanity host no longer completes a TLS handshake , but Talis still returns list URIs on it and Moodle links lists as `rl.talis.com/3/ucl/lists/<id>`; both forms are rewritten onto the base host, and any other host is refused. UCL's module endpoint returns an RDF/JSON graph rather than a flat `{listUri: title}` map; the adapter accepts either and reports each list's title, time period (title, slug, active) and last-published date, current-year lists first. Network failures include their underlying cause (for example a TLS or DNS error code) with URL parameters redacted.
 
 ### Panopto recordings
 
@@ -282,7 +281,7 @@ The result lists categories (with their names from the top level down, course ro
 
 Under tsx (local dev and tests) esbuild wraps inner named functions with an `__name` helper that does not exist in the page, so the client evaluates a no-op `__name` shim before the extractor. The tsc build needs no shim.
 
-The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (issue #81, COMP0204 practical exams 1 and 2). So `moodle_course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `moodle_quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
+The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (for example practical-exam quizzes). So `moodle_course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `moodle_quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
 
 On the token transport the same report comes from `gradereport_user_get_grade_items`, with the same item shape, states and coverage object (`source.report` says which).
 
@@ -342,22 +341,18 @@ Provider discovery/structure and full content remain separate:
 
 ```text
 src/
-├── index.ts
-├── config.ts
-├── auth/
-├── cache/
-│   ├── document-cache.ts
-│   ├── tools.ts
-│   └── clear.ts
-├── documents/
-│   └── extract.ts
-├── moodle/
-│   └── browser-client.ts
-├── mcp/
-│   └── child.ts
-└── providers/
-    ├── moodle.ts
-    ├── primo.ts
-    ├── talis.ts
-    └── discovery.ts
+├── cli.ts            the `unicosm` command
+├── index.ts, config.ts, load-settings.ts, paths.ts, status.ts
+├── modes/            the three ways to run it (local, helper, server)
+├── setup/            guided setup (`unicosm setup`)
+├── auth/             sign-in commands and verification scripts
+├── browser/          shared browser lifecycle and proxy selection
+├── moodle/           token (web service) and browser transports, grades, quizzes, announcements
+├── providers/        Moodle, Primo, Talis, UCL Discovery adapters
+├── union/            Students' Union account reader
+├── documents/        extraction
+├── cache/            disposable document cache and search
+├── hosted/           always-on server runtime, sign-in links, egress tunnel
+├── chatgpt/          relay protocol, companion and verification scripts
+└── mcp/              child-MCP helper
 ```

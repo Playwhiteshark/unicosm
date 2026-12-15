@@ -1,0 +1,17 @@
+{
+  "name": "UCL",
+  "moodleUrl": "https://moodle.ucl.ac.uk",
+  "timeZone": "Europe/London",
+  "modules": ["recordings", "union", "readinglists", "library", "discovery"],
+  "readingListsUrl": "https://ucl.rl.talis.com",
+  "library": {
+    "baseUrl": "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
+    "vid": "44UCL_INST:UCL_VU2",
+    "institutionName": "UCL",
+    "tab": "Everything",
+    "scope": "MyInst_and_CI"
+  },
+  "discoveryUrl": "https://discovery.ucl.ac.uk",
+  "unionUrl": "https://studentsunionucl.org",
+  "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
+}

@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { resolveBrowser } from "./browser/select.js";
 import { dataPath } from "./paths.js";
+import { loadProfile } from "./profiles.js";
 
 export const PRIMO_MCP_CONSTRAINT = "mcp>=1.2,<2";
 export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
@@ -48,7 +49,9 @@ export interface MoodleAppTokenFile {
 }
 
 export interface AppConfig {
-  /** Which optional modules are switched on (STUDY_CONNECTOR_PROVIDERS; default all). */
+  /** The university profile the defaults came from (UNICOSM_PROFILE; default ucl). */
+  profile: { id: string; name: string };
+  /** Which optional modules are switched on (UNICOSM_PROVIDERS; default: the profile's list). */
   providers: Set<OptionalProvider>;
   moodle: MoodleConfig;
   union: UnionConfig;
@@ -87,7 +90,7 @@ export function moodleAppTokenFile(): string {
   return path.resolve(trimmed("UCL_MOODLE_APP_TOKEN_FILE") ?? dataPath("moodle-app-token.json"));
 }
 
-/** The token written by `study-connector signin moodle`, if it is for this site. */
+/** The token written by `unicosm signin moodle`, if it is for this site. */
 function readTokenFile(siteUrl: string): string | undefined {
   try {
     const saved = JSON.parse(fs.readFileSync(moodleAppTokenFile(), "utf8")) as Partial<MoodleAppTokenFile>;
@@ -99,40 +102,55 @@ function readTokenFile(siteUrl: string): string | undefined {
   }
 }
 
-export function enabledProviders(raw = trimmed("STUDY_CONNECTOR_PROVIDERS")): Set<OptionalProvider> {
+export function enabledProviders(
+  raw = trimmed("UNICOSM_PROVIDERS"),
+  profileModules?: readonly string[],
+): Set<OptionalProvider> {
+  if (!raw && profileModules) return enabledProviders(profileModules.join(",") || "none");
   if (!raw || raw.toLowerCase() === "all") return new Set(OPTIONAL_PROVIDERS);
   const wanted = raw.toLowerCase().split(/[\s,]+/).filter(Boolean);
   if (wanted.includes("none")) return new Set();
   const unknown = wanted.filter((name) => name !== "moodle" && !(OPTIONAL_PROVIDERS as readonly string[]).includes(name));
   if (unknown.length > 0) {
-    throw new Error(`STUDY_CONNECTOR_PROVIDERS has unknown module(s): ${unknown.join(", ")}. Known: ${OPTIONAL_PROVIDERS.join(", ")}, or all/none.`);
+    throw new Error(`UNICOSM_PROVIDERS has unknown module(s): ${unknown.join(", ")}. Known: ${OPTIONAL_PROVIDERS.join(", ")}, or all/none.`);
   }
   return new Set(wanted.filter((name): name is OptionalProvider => (OPTIONAL_PROVIDERS as readonly string[]).includes(name)));
 }
 
 export function loadConfig(): AppConfig {
-  const moodleSite = (trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? "https://moodle.ucl.ac.uk").replace(/\/+$/, "");
+  const profile = loadProfile();
+  const moodleSite = (trimmed("UCL_MOODLE_URL") ?? trimmed("MOODLE_URL") ?? profile.moodleUrl).replace(/\/+$/, "");
   const envToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
   const fileToken = envToken ? undefined : readTokenFile(moodleSite);
   const moodleToken = envToken ?? fileToken;
   const browserProfile = path.resolve(trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? dataPath("moodle-browser-profile"));
   // One browser for everything (see src/browser/select.ts); the older
   // per-provider channel settings still win when set.
-  const browser = resolveBrowser(trimmed("STUDY_CONNECTOR_BROWSER"));
+  const browser = resolveBrowser(trimmed("UNICOSM_BROWSER"));
   const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL") ?? browser;
-  const unionSite = trimmed("UCL_UNION_URL") ?? "https://studentsunionucl.org";
+  const unionSite = trimmed("UCL_UNION_URL") ?? profile.unionUrl ?? "";
   const unionProfile = path.resolve(trimmed("UCL_UNION_BROWSER_PROFILE") ?? dataPath("union-browser-profile"));
   const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL") ?? browser;
 
-  const providers = enabledProviders();
+  const providers = enabledProviders(undefined, profile.modules);
   if (trimmed("UCL_STUDY_DISABLE_PRIMO") === "1") providers.delete("library");
+  const library = profile.library;
+  const primoBase = trimmed("PRIMO_BASE_URL") ?? library?.baseUrl;
+  const readingListsBaseUrl = (trimmed("UCL_READING_LISTS_BASE_URL") ?? profile.readingListsUrl ?? "").replace(/\/+$/, "");
+  const discoveryBaseUrl = (trimmed("UCL_DISCOVERY_BASE_URL") ?? profile.discoveryUrl ?? "").replace(/\/+$/, "");
+  // A module whose address nobody gave stays off rather than guessing.
+  if (!primoBase) providers.delete("library");
+  if (!readingListsBaseUrl) providers.delete("readinglists");
+  if (!discoveryBaseUrl) providers.delete("discovery");
+  if (!unionSite) providers.delete("union");
 
   return {
+    profile: { id: profile.id, name: profile.name },
     providers,
     moodle: {
       siteUrl: moodleSite,
       ...(moodleToken ? { token: moodleToken, tokenSource: envToken ? "environment" as const : "token-file" as const } : {}),
-      timeZone: trimmed("MOODLE_TIMEZONE") ?? "Europe/London",
+      timeZone: trimmed("MOODLE_TIMEZONE") ?? profile.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       browserProfile,
       browserChannel,
       // Assistant calls never open a visible window. Sign-in commands are the
@@ -165,18 +183,15 @@ export function loadConfig(): AppConfig {
         "primo-mcp-server",
       ],
       env: {
-        PRIMO_BASE_URL: trimmed("PRIMO_BASE_URL") ?? "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
-        PRIMO_VID: trimmed("PRIMO_VID") ?? "44UCL_INST:UCL_VU2",
-        PRIMO_INSTITUTION_NAME: trimmed("PRIMO_INSTITUTION_NAME") ?? "UCL",
-        PRIMO_TAB_EVERYTHING: trimmed("PRIMO_TAB_EVERYTHING") ?? "Everything",
-        PRIMO_SCOPE_COMBINED: trimmed("PRIMO_SCOPE_COMBINED") ?? "MyInst_and_CI",
+        PRIMO_BASE_URL: primoBase ?? "",
+        PRIMO_VID: trimmed("PRIMO_VID") ?? library?.vid ?? "",
+        PRIMO_INSTITUTION_NAME: trimmed("PRIMO_INSTITUTION_NAME") ?? library?.institutionName ?? profile.name,
+        PRIMO_TAB_EVERYTHING: trimmed("PRIMO_TAB_EVERYTHING") ?? library?.tab ?? "Everything",
+        PRIMO_SCOPE_COMBINED: trimmed("PRIMO_SCOPE_COMBINED") ?? library?.scope ?? "MyInst_and_CI",
       },
     },
-    readingListsBaseUrl: (trimmed("UCL_READING_LISTS_BASE_URL") ?? "https://ucl.rl.talis.com").replace(
-      /\/+$/,
-      "",
-    ),
-    discoveryBaseUrl: (trimmed("UCL_DISCOVERY_BASE_URL") ?? "https://discovery.ucl.ac.uk").replace(/\/+$/, ""),
+    readingListsBaseUrl,
+    discoveryBaseUrl,
     documentCacheDirectory: path.resolve(trimmed("UCL_DOCUMENT_CACHE_DIR") ?? dataPath("document-cache")),
   };
 }

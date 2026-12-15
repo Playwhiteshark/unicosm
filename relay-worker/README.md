@@ -1,6 +1,6 @@
 # Relay Worker
 
-Development vertical slice for the ordinary-Chat UCL Study Connector path.
+Development vertical slice for the ordinary-Chat Unicosm path.
 
 Architecture:
 
@@ -9,7 +9,7 @@ remote MCP client
   -> Cloudflare Worker /mcp
   -> DeviceSession Durable Object
   -> outbound WebSocket held by the local companion
-  -> local UCL Study Connector stdio MCP server
+  -> local Unicosm stdio MCP server
 ```
 
 This first slice exposes only `connector_status`. It is intentionally protected by development bearer tokens and is **not** ready for ChatGPT plugin publication. OAuth and the full generated tool manifest come later.

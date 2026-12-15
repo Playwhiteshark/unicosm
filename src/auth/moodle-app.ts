@@ -111,7 +111,7 @@ async function main(): Promise<void> {
   }
   if (args.includes("--status")) {
     if (!config.moodle.token) {
-      console.error("No Moodle app token configured. Run `study-connector signin moodle`.");
+      console.error("No Moodle app token configured. Run `unicosm signin moodle`.");
       process.exitCode = 1;
       return;
     }

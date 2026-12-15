@@ -70,5 +70,5 @@ Thumbs.db
 *.local.json
 .local/
 
-# Your own relay Worker settings, written by `study-connector setup relay`
+# Your own relay Worker settings, written by `unicosm setup relay`
 relay-worker/wrangler.local.jsonc

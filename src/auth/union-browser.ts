@@ -247,7 +247,7 @@ async function saveReusableUnionState(
 
 async function main(): Promise<void> {
   const site = normalizeSite(env("UCL_UNION_URL") ?? DEFAULT_SITE);
-  const channel = env("UCL_UNION_BROWSER_CHANNEL") ?? resolveBrowser(env("STUDY_CONNECTOR_BROWSER"));
+  const channel = env("UCL_UNION_BROWSER_CHANNEL") ?? resolveBrowser(env("UNICOSM_BROWSER"));
   const profileDirectory = path.resolve(env("UCL_UNION_BROWSER_PROFILE") ?? dataPath("union-browser-profile"));
   const storageStatePath = unionStorageStatePath(profileDirectory);
   const reportPath = dataPath("union-browser-report.json");

@@ -73,11 +73,11 @@ test("hosted state parser rejects malformed input", () => {
 });
 
 test("auth-required errors map to the right provider and drop laptop-only advice", () => {
-  const moodle = "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.";
+  const moodle = "UCL Moodle browser session is not authenticated. Run `unicosm signin recordings` locally, complete UCL SSO, then retry.";
   assert.equal(authProviderForError("moodle_courses", moodle), "moodle");
   assert.equal(authProviderForError("union_status", moodle), null);
   assert.equal(
-    authProviderForError("union_status", "Students' Union browser session is no longer authenticated. Run `study-connector signin union` locally and sign in again."),
+    authProviderForError("union_status", "Students' Union browser session is no longer authenticated. Run `unicosm signin union` locally and sign in again."),
     "union",
   );
   assert.equal(authProviderForError("moodle_courses", "Unknown or expired fileId."), null);
@@ -211,12 +211,12 @@ test("Panopto session rows map to safe recording summaries", async () => {
 test("profile-page course links become a de-duplicated course list", async () => {
   const { coursesFromProfileLinks, isDataEndpointBlocked } = await import("../src/moodle/browser-client.js");
   const courses = coursesFromProfileLinks([
-    { href: "https://moodle.ucl.ac.uk/user/view.php?id=7&course=56525", text: "COMP0203: Introduction to Mechanical Systems [T1] 26/27" },
+    { href: "https://moodle.ucl.ac.uk/user/view.php?id=7&course=56525", text: "ABCD0003: Example Module [T1] 26/27" },
     { href: "https://moodle.ucl.ac.uk/user/view.php?id=7&course=56525", text: "duplicate" },
     { href: "https://moodle.ucl.ac.uk/course/view.php?id=34", text: "Turnitin" },
     { href: "https://evil.example/user/view.php?id=7&course=9", text: "x" },
   ], "https://moodle.ucl.ac.uk");
-  assert.deepEqual(courses.map((course) => [course.id, course.shortname]), [[56525, "COMP0203"]]);
+  assert.deepEqual(courses.map((course) => [course.id, course.shortname]), [[56525, "ABCD0003"]]);
   assert.equal(isDataEndpointBlocked(new Error("MOODLE_AJAX_NOT_JSON: blocked")), true);
   assert.equal(isDataEndpointBlocked(new Error("other")), false);
 });

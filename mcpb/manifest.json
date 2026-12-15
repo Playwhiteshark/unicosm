@@ -1,0 +1,65 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "unicosm",
+  "display_name": "Unicosm",
+  "version": "0.1.0",
+  "description": "Read-only access to your own university material: Moodle courses, deadlines, announcements, grades and files, plus optional lecture recordings, reading lists and library search.",
+  "long_description": "Unicosm lets Claude read your own university material, read-only. Moodle works at any university through Moodle's official mobile-app sign-in, with no browser. Optional modules: lecture recordings and transcripts (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo, needs uv), UCL Discovery, and the Students' Union UCL account (UCL only). Which optional tools appear depends on your setup.\n\nBefore first use, run `npx -y unicosm-mcp setup` once in a terminal: it picks your university, and each sign-in opens your university's normal login page in a visible window where you sign in yourself. Your password is never stored. Settings and sign-ins stay on your computer, in the Unicosm settings folder that this extension shares with the command-line tool.\n\nNot affiliated with UCL or Students' Union UCL. The npm package unicosm-mcp is not published yet.",
+  "author": {
+    "name": "Playwhiteshark",
+    "url": "https://github.com/Playwhiteshark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Playwhiteshark/unicosm"
+  },
+  "homepage": "https://github.com/Playwhiteshark/unicosm",
+  "documentation": "https://github.com/Playwhiteshark/unicosm#readme",
+  "support": "https://github.com/Playwhiteshark/unicosm/issues",
+  "keywords": ["moodle", "university", "student", "study", "panopto", "reading lists", "library", "read-only"],
+  "privacy_policies": ["https://github.com/Playwhiteshark/unicosm/blob/main/SECURITY.md"],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/cli.js", "serve"],
+      "env": {}
+    }
+  },
+  "tools": [
+    { "name": "connector_status", "description": "Show enabled modules and local configuration without revealing credentials." },
+    { "name": "document_cache_status", "description": "Show the local cache of documents you explicitly read earlier." },
+    { "name": "document_search", "description": "Search text from documents you read earlier; never downloads or crawls." },
+    { "name": "moodle_status", "description": "Check the Moodle connection and sign-in." },
+    { "name": "moodle_courses", "description": "List your enrolled Moodle courses." },
+    { "name": "moodle_course_outline", "description": "Sections and activities of a course, with your completion state and due dates." },
+    { "name": "moodle_find_activity", "description": "Find a named activity across all your courses, with its completion state." },
+    { "name": "moodle_announcements", "description": "Recent staff posts in a course's Announcements forum." },
+    { "name": "moodle_course_grades", "description": "Your own grades and released feedback for one course." },
+    { "name": "moodle_quiz_results", "description": "Your own quiz attempts, marks and released feedback for one course." },
+    { "name": "moodle_resources", "description": "List a course's files and activity links." },
+    { "name": "moodle_fetch_resource", "description": "Fetch one selected Moodle file or Page." },
+    { "name": "moodle_read_resource", "description": "Extract readable text from one selected Moodle file or Page." },
+    { "name": "moodle_recordings", "description": "List a course's Panopto lecture recordings (recordings module)." },
+    { "name": "moodle_recording_transcript", "description": "Read the captions of one lecture recording (recordings module)." },
+    { "name": "reading_list_for_module", "description": "Find published reading lists for a module code (reading lists module)." },
+    { "name": "reading_list_items", "description": "Read the items of one reading list (reading lists module)." },
+    { "name": "library_search", "description": "Search the library catalogue, with availability (library module)." },
+    { "name": "library_record", "description": "Details of one library record (library module)." },
+    { "name": "library_suggest", "description": "Search suggestions for a partial term (library module)." },
+    { "name": "library_cite", "description": "Format citations for library records (library module)." },
+    { "name": "ucl_discovery_record", "description": "Read a UCL Discovery repository record (Discovery module)." },
+    { "name": "ucl_discovery_fetch_open_file", "description": "Fetch an open-access file from a UCL Discovery record (Discovery module)." },
+    { "name": "union_status", "description": "Check the Students' Union UCL sign-in (UCL only)." },
+    { "name": "union_account_overview", "description": "Your Students' Union UCL account overview (UCL only)." },
+    { "name": "union_account_section", "description": "One section of your Students' Union UCL account, such as bookings or memberships (UCL only)." }
+  ],
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"],
+    "runtimes": {
+      "node": ">=22.0.0"
+    }
+  }
+}

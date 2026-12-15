@@ -12,7 +12,7 @@ import { MoodleWsClient } from "../moodle/ws-client.js";
 
 const config = loadConfig();
 if (!config.moodle.token) {
-  console.error("No Moodle app token configured. Run `study-connector signin moodle` first.");
+  console.error("No Moodle app token configured. Run `unicosm signin moodle` first.");
   process.exit(1);
 }
 const ws = new MoodleWsClient({ siteUrl: config.moodle.siteUrl, token: config.moodle.token });

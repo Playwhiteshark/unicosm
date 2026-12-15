@@ -1,81 +1,44 @@
-# Cloudflare relay implementation
+# Cloudflare relay
 
-The production relay is pinned to Cloudflare and is live at the fixed public HTTPS MCP endpoint.
+The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint while provider authentication and state stay with the connector.
 
-## Chosen topology
+## Topology
 
 ```text
-ordinary ChatGPT Chat
-  -> UCL Study Connector plugin
-  -> OAuth-protected HTTPS Streamable MCP at Cloudflare Worker /mcp
+assistant (ChatGPT, claude.ai, ...)
+  -> OAuth-protected HTTPS Streamable MCP at the Worker's /mcp
   -> DeviceSession Durable Object for the authenticated relay account
-  -> authenticated hibernatable WebSocket from the user's local companion
-  -> local UCL Study Connector stdio MCP
+  -> authenticated hibernatable WebSocket opened by the connector (helper)
+  -> local Unicosm stdio MCP
 ```
 
-Reasons:
+An always-on `unicosm server` can sit behind the relay instead of a WebSocket helper (see [`RUN-MODES.md`](./RUN-MODES.md)).
+
+Reasons for this shape:
 
 - Cloudflare's MCP stack supports stateless Streamable HTTP through `createMcpHandler()`.
 - Durable Objects coordinate the long-lived device WebSocket.
-- Hibernatable WebSockets let the laptop connection remain available without requiring an inbound port or firewall rule.
-- The Worker gives the plugin a fixed public HTTPS MCP URL while UCL authentication and provider state remain local.
+- Hibernatable WebSockets let the connection stay available without an inbound port or firewall rule.
+- The Worker gives assistants a fixed public URL while university authentication and provider state remain outside it.
 
-## Production authentication
+## Authentication
 
-`/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library. The live flow includes protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens, and refresh tokens. The only MCP scope is `mcp:read`.
+`/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library: protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens and refresh tokens. The only MCP scope is `mcp:read`.
 
-`/device` is separately authenticated with `DEVICE_TOKEN`; ChatGPT/plugin OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page. OAuth grants and client records use `OAUTH_KV`.
-
-The obsolete pre-OAuth `MCP_DEV_TOKEN` has been removed from the live Worker. Production secret names are therefore only:
-
-- `DEVICE_TOKEN`;
-- `PAIRING_SECRET`.
+`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page. OAuth grants and client records use the `OAUTH_KV` namespace.
 
 Provider credentials, Moodle cookies, browser state and cached teaching documents never belong in the Worker, KV namespace or Durable Object.
 
 ## Tool surface
 
-The relay exposes the exact assistant-safe 15-tool allowlist:
+The relay exposes an exact assistant-safe allowlist, defined in `src/chatgpt/production-tool-policy.ts` (`PRODUCTION_TOOL_NAMES`) and checked by the verification scripts. It covers `connector_status`, the document cache tools, the `moodle_*` read tools (status, courses, outline, find activity, announcements, grades, quiz results, resources, read resource, recordings and transcripts), `union_status` and `union_account_section`, `reading_list_*`, `library_*` and `ucl_discovery_record`. Raw/binary resource tools stay excluded. The connector independently enforces the same allowlist and a bounded text-result policy.
 
-```text
-connector_status
-document_cache_status
-document_search
-moodle_status
-moodle_courses
-moodle_course_outline
-moodle_resources
-moodle_read_resource
-reading_list_for_module
-reading_list_items
-library_search
-library_record
-library_suggest
-library_cite
-ucl_discovery_record
-```
+All exposed tools are read-only with respect to authoritative provider data. Most advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `moodle_read_resource` and `moodle_recording_transcript` instead advertise `readOnlyHint: false` (with `destructiveHint: false`) because a successful read may write extracted text to the disposable local cache. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool.
 
-Raw/binary resource tools remain excluded. The companion independently enforces the same allowlist and bounded text-result policy.
+## Verifying a deployment
 
-All exposed tools are read-only with respect to authoritative UCL, Students' Union and other provider data. Sixteen advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `moodle_read_resource` instead advertises `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false` and `openWorldHint: false` because a successful read may write extracted text to the disposable local cache. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool for ChatGPT linking and submission scanning.
-
-## Proven acceptance
-
-The following are proven against both local `wrangler dev` and the live public Worker:
-
-1. unauthenticated `/mcp` receives an OAuth challenge;
-2. protected-resource and authorization-server discovery succeed;
-3. DCR plus S256 PKCE authorization succeeds;
-4. a wrong pairing secret is rejected and the correct secret approves the grant;
-5. access-token MCP calls list the exact 15 tools;
-6. `connector_status` travels Worker -> Durable Object -> WebSocket -> local stdio connector and back;
-7. refresh-token exchange issues a new usable access token;
-8. the same round trip succeeds after refresh;
-9. no provider request is needed for the transport acceptance call;
-10. removing the obsolete `MCP_DEV_TOKEN` does not affect the OAuth path.
-
-The next gate is ChatGPT plugin submission hardening and reviewer-safe test data, not relay transport implementation.
+`npm run verify:relay-worker`, `verify:relay-oauth`, `verify:relay-simulator`, `verify:relay-reviewer` and `verify:production-tools` exercise the relay's transport and OAuth path (see [`TESTING.md`](./TESTING.md)). Together they check that unauthenticated `/mcp` gets an OAuth challenge, discovery and PKCE authorization work, a wrong pairing secret is rejected, an access token lists the exact tool allowlist, a call travels Worker -> Durable Object -> WebSocket -> connector and back, and refresh-token exchange issues a usable access token.
 
 ## Additional accounts
 
-The optional `ACCOUNT_REGISTRY` secret (managed by `npm run relay:accounts`) routes additional students' grants to their own runtimes. Owner variables are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).
+The optional `ACCOUNT_REGISTRY` secret (managed by `npm run relay:accounts`) routes additional students' grants to their own runtimes. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).

@@ -8,13 +8,14 @@ import { describeBrowser, installedBrowsers, launchTarget, preferenceOrder, reso
 import { connectorChildEnv } from "../src/chatgpt/production-mcp-session.js";
 import { egressHostAllowed, egressRouteViaHome, institutionHosts } from "../src/hosted/egress-protocol.js";
 import { configuredMode } from "../src/modes/index.js";
-import { userDataDir } from "../src/paths.js";
+import { applyLegacySettingNames, userDataDir } from "../src/paths.js";
 import { mergeCodexToml, mergeJsonConfig, snippets } from "../src/setup/assistants.js";
 import { launchAgentPlist, systemdUnit } from "../src/setup/autostart.js";
 import { localWranglerConfig, parseKvId, parseWorkerUrl, stripJsonComments } from "../src/setup/relay.js";
 import { quoteArg } from "../src/setup/run-tool.js";
 import { mergeSettings, parseSettings, updateSettingsFile } from "../src/setup/settings-file.js";
-import { defaultModules } from "../src/setup/wizard.js";
+import { launchCommand, supportedModules } from "../src/setup/wizard.js";
+import { listProfiles, loadProfile, profileIdFor, validateProfile } from "../src/profiles.js";
 
 const norm = (file: string) => file.replace(/\\/g, "/");
 const onlyThese = (...files: string[]) => (file: string) => files.some((wanted) => norm(file).endsWith(wanted));
@@ -60,10 +61,10 @@ test("resolveBrowser keeps Edge/Chrome as channels, Brave as its path, and never
 });
 
 test("per-user settings folder follows each system's convention", () => {
-  assert.equal(norm(userDataDir({ APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "win32")), "C:/Users/a/AppData/Roaming/study-connector");
-  assert.equal(norm(userDataDir({ HOME: "/Users/a" }, "darwin")), "/Users/a/Library/Application Support/study-connector");
-  assert.equal(norm(userDataDir({ HOME: "/home/a" }, "linux")), "/home/a/.local/share/study-connector");
-  assert.equal(norm(userDataDir({ HOME: "/home/a", XDG_DATA_HOME: "/data/x" }, "linux")), "/data/x/study-connector");
+  assert.equal(norm(userDataDir({ APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "win32")), "C:/Users/a/AppData/Roaming/unicosm");
+  assert.equal(norm(userDataDir({ HOME: "/Users/a" }, "darwin")), "/Users/a/Library/Application Support/unicosm");
+  assert.equal(norm(userDataDir({ HOME: "/home/a" }, "linux")), "/home/a/.local/share/unicosm");
+  assert.equal(norm(userDataDir({ HOME: "/home/a", XDG_DATA_HOME: "/data/x" }, "linux")), "/data/x/unicosm");
 });
 
 test("settings file keeps comments, updates in place and appends new keys", () => {
@@ -75,11 +76,11 @@ test("settings file keeps comments, updates in place and appends new keys", () =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "settings-"));
   try {
     const file = path.join(dir, "nested", "settings.env");
-    updateSettingsFile(file, { STUDY_CONNECTOR_TEST_VALUE: "1" });
-    assert.equal(parseSettings(fs.readFileSync(file, "utf8")).get("STUDY_CONNECTOR_TEST_VALUE"), "1");
+    updateSettingsFile(file, { UNICOSM_TEST_VALUE: "1" });
+    assert.equal(parseSettings(fs.readFileSync(file, "utf8")).get("UNICOSM_TEST_VALUE"), "1");
     if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   } finally {
-    delete process.env.STUDY_CONNECTOR_TEST_VALUE;
+    delete process.env.UNICOSM_TEST_VALUE;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -87,15 +88,15 @@ test("settings file keeps comments, updates in place and appends new keys", () =
 test("assistant configs gain our entry without losing theirs", () => {
   const launch = { command: "C:\\Program Files\\nodejs\\node.exe", args: ["C:\\x\\dist\\cli.js", "serve"] };
   const json = JSON.parse(mergeJsonConfig('{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}', launch));
-  assert.deepEqual(Object.keys(json.mcpServers), ["other", "study-connector"]);
+  assert.deepEqual(Object.keys(json.mcpServers), ["other", "unicosm"]);
   assert.equal(json.theme, "dark");
 
-  const toml = mergeCodexToml('model = "x"\n\n[mcp_servers.study-connector]\ncommand = "old"\n\n[other]\na = 1\n', launch);
-  assert.equal((toml.match(/\[mcp_servers\.study-connector\]/g) ?? []).length, 1);
+  const toml = mergeCodexToml('model = "x"\n\n[mcp_servers.unicosm]\ncommand = "old"\n\n[other]\na = 1\n', launch);
+  assert.equal((toml.match(/\[mcp_servers\.unicosm\]/g) ?? []).length, 1);
   assert.match(toml, /command = 'C:\\Program Files\\nodejs\\node\.exe'/);
   assert.match(toml, /\[other\]\na = 1/);
   assert.match(toml, /^model = "x"/);
-  assert.match(snippets(launch), /claude mcp add --scope user study-connector -- "C:\\Program Files\\nodejs\\node\.exe"/);
+  assert.match(snippets(launch), /claude mcp add --scope user unicosm -- "C:\\Program Files\\nodejs\\node\.exe"/);
 });
 
 test("relay setup helpers read Wrangler's output and keep the template's settings", () => {
@@ -119,20 +120,20 @@ test("login items run the helper", () => {
 
 test("run mode and module defaults", () => {
   assert.equal(configuredMode({}), "local");
-  assert.equal(configuredMode({ STUDY_CONNECTOR_MODE: "Helper" }), "helper");
-  assert.throws(() => configuredMode({ STUDY_CONNECTOR_MODE: "cloud" }), /must be one of/);
-  assert.equal(defaultModules("https://moodle.ucl.ac.uk/").length, 5);
-  assert.deepEqual(defaultModules("https://moodle.example.ac.uk"), ["recordings"]);
+  assert.equal(configuredMode({ UNICOSM_MODE: "Helper" }), "helper");
+  assert.throws(() => configuredMode({ UNICOSM_MODE: "cloud" }), /must be one of/);
+  assert.equal(supportedModules(loadProfile("ucl")).length, 5);
+  assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings"]);
 });
 
 test("egress list defaults to UCL and can be set to another university", () => {
-  const saved = process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
+  const saved = process.env.UNICOSM_EGRESS_HOSTS;
   try {
-    delete process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
+    delete process.env.UNICOSM_EGRESS_HOSTS;
     assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), true);
     assert.equal(egressRouteViaHome("x.panopto.eu", 443), false);
     assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), true);
-    process.env.STUDY_CONNECTOR_EGRESS_HOSTS = "example.ac.uk, .example-panopto.com";
+    process.env.UNICOSM_EGRESS_HOSTS = "example.ac.uk, .example-panopto.com";
     assert.deepEqual(institutionHosts(), ["example.ac.uk", "example-panopto.com"]);
     assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), false);
     assert.equal(egressHostAllowed("moodle.example.ac.uk", 443), true);
@@ -140,24 +141,53 @@ test("egress list defaults to UCL and can be set to another university", () => {
     assert.equal(egressHostAllowed("login.microsoftonline.com", 443), true);
     assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), false);
   } finally {
-    if (saved === undefined) delete process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
-    else process.env.STUDY_CONNECTOR_EGRESS_HOSTS = saved;
+    if (saved === undefined) delete process.env.UNICOSM_EGRESS_HOSTS;
+    else process.env.UNICOSM_EGRESS_HOSTS = saved;
   }
 });
 
 test("the helper passes connector settings to the connector but not the relay's secrets", () => {
   const env = connectorChildEnv({
-    STUDY_CONNECTOR_HOME: "/data",
+    UNICOSM_HOME: "/data",
     UCL_MOODLE_BROWSER_HEADLESS: "0",
     MOODLE_TIMEZONE: "Europe/London",
     UCL_RELAY_DEVICE_TOKEN: "secret",
     UCL_RUNTIME_TOKEN: "secret",
     UNRELATED_SECRET: "x",
   });
-  assert.equal(env.STUDY_CONNECTOR_HOME, "/data");
+  assert.equal(env.UNICOSM_HOME, "/data");
   assert.equal(env.UCL_MOODLE_BROWSER_HEADLESS, "0");
   assert.equal(env.MOODLE_TIMEZONE, "Europe/London");
   assert.equal(env.UCL_RELAY_DEVICE_TOKEN, undefined);
   assert.equal(env.UCL_RUNTIME_TOKEN, undefined);
   assert.equal(env.UNRELATED_SECRET, undefined);
+});
+
+test("settings from before the rename keep working", () => {
+  const onlyLegacy = (file: string) => norm(file).endsWith("/study-connector");
+  assert.equal(norm(userDataDir({ APPDATA: "C:\\R" }, "win32", onlyLegacy)), "C:/R/study-connector");
+  assert.equal(norm(userDataDir({ APPDATA: "C:\\R" }, "win32", () => true)), "C:/R/unicosm");
+  assert.equal(norm(userDataDir({ APPDATA: "C:\\R" }, "win32", () => false)), "C:/R/unicosm");
+  const env: NodeJS.ProcessEnv = { STUDY_CONNECTOR_BROWSER: "brave", STUDY_CONNECTOR_MODE: "helper", UNICOSM_MODE: "local" };
+  applyLegacySettingNames(env);
+  assert.equal(env.UNICOSM_BROWSER, "brave");
+  assert.equal(env.UNICOSM_MODE, "local");
+});
+
+test("university profiles: UCL is built in, others are data", () => {
+  const ucl = loadProfile("ucl");
+  assert.equal(ucl.moodleUrl, "https://moodle.ucl.ac.uk");
+  assert.ok(listProfiles().some((entry) => entry.id === "ucl" && entry.builtIn));
+  assert.equal(profileIdFor("King's College London"), "kings-college-london");
+  assert.throws(() => validateProfile({ name: "X", moodleUrl: "http://insecure" }, "x"), /https/);
+  assert.throws(() => validateProfile({ name: "X", moodleUrl: "https://m", library: { baseUrl: "https://p" } }, "x"), /library\.vid/);
+  assert.throws(() => loadProfile("no-such-university"), /was not found/);
+});
+
+test("setup points assistants at npx when it runs from the npx cache", () => {
+  const cached = launchCommand(path.join("home", ".npm", "_npx", "abc123", "node_modules", "unicosm-mcp"));
+  assert.ok([cached.command, ...cached.args].join(" ").includes("npx -y unicosm-mcp serve"));
+  const clone = launchCommand(path.join("home", "code", "unicosm"));
+  assert.equal(clone.command, process.execPath);
+  assert.equal(clone.args.at(-1), "serve");
 });

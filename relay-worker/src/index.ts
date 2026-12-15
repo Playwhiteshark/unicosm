@@ -24,7 +24,7 @@ function createServer(env: RelayEnv): McpServer {
     { name: "ucl-study-connector-relay", version: "0.1.0" },
     {
       instructions: [
-        "UCL Study Connector relay exposes a read-only study tool surface.",
+        "Unicosm relay exposes a read-only study tool surface.",
         "Normal user grants forward to the always-on cloud connector (or the paired local connector when no cloud runtime is configured); the dedicated reviewer grant serves synthetic deterministic fixtures without UCL credentials.",
         "Use Moodle tools for enrolled course content and moodle_course_grades for the student's own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: moodle_quiz_results), union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
         "When the student names a Moodle activity without a course (\"open the IPAC thing\", \"have I done lab 7?\"), call moodle_find_activity first rather than guessing a course; its completion field says whether they have done it (\"not-tracked\" is not \"not done\"). For deadlines or instructions staff posted, read moodle_announcements for the course.",

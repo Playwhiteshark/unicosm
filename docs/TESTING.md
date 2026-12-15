@@ -18,7 +18,7 @@ CI contains no UCL credentials, authenticated browser profile, reusable Moodle s
 
 ## Deterministic tests
 
-Current synthetic/public tests cover:
+Synthetic/public tests cover:
 
 - Talis module/list URL construction and same-host export restrictions;
 - UCL Discovery record/file restrictions and compact text extraction;
@@ -32,7 +32,7 @@ Current synthetic/public tests cover:
 - disposable document-cache persistence;
 - stable-source overwrite/invalidation behavior;
 - BM25-style lexical retrieval and Moodle provenance preservation;
-- cache reset producing an empty searchable store.
+- cache reset producing an empty searchable store;
 - Moodle quiz results from synthetic quiz view pages (`tests/fixtures/moodle-quiz-view-*.html` and their extracted snapshots):
   - a pre-4.4 attempts table with a final grade and feedback;
   - 4.4+ attempt cards with several attempts, a grade so far and an attempt awaiting manual grading;
@@ -42,39 +42,38 @@ Current synthetic/public tests cover:
   - visible-quiz and enrolled-course validation, the 10-page cap, and per-quiz versus session-wide failures;
   - grade-report coverage (activities missing from the report) and the warning for skipped data rows.
 - Moodle user grade report parsing from a synthetic Moodle 4.5 report (`tests/fixtures/moodle-grade-report-4.5.html` and its extracted snapshot): numeric, zero, not-shown, hidden-until-release, scale and error grades; excluded/empty weight hints; nested formative categories with external-tool items; category and course totals; feedback bounding; off-site link rejection; partial/unavailable/empty statuses; enrolled-course refusal; and no Moodle user ID or feedback file URL in output. Set `UCL_TEST_BROWSER_CHANNEL=msedge` (or `chromium`) to also run the production in-page extractor on the fixture HTML in a real browser and compare it with the committed snapshot; regenerate the snapshot with `npx tsx tests/grade-report-browser.ts <fixture.html> <snapshot.json>`.
-- Moodle activity search and completion (`tests/moodle-activity-search.test.ts`): course-state completion mapping (complete, pass, fail, incomplete, string values, 4.3+ overall completion, not-tracked versus unknown); rendered completion and activity dates from a synthetic Moodle 4.5 section page (`tests/fixtures/moodle-course-activities-4.5.html` and its snapshot: completion dropdown, condition lines, manual toggles, a failed condition, close dates, a label); search ranking (name over section over label text, labels below activities), word/case/accent/punctuation matching, snippets, modname filter and limit; and `findActivity` over synthetic multi-course state (both IPAC-style activities in one call, hidden activities skipped, a failing course reported under `incomplete`, session failures surfaced, non-enrolled IDs refused) plus outline completion and dates.
+- Moodle activity search and completion (`tests/moodle-activity-search.test.ts`): course-state completion mapping (complete, pass, fail, incomplete, string values, 4.3+ overall completion, not-tracked versus unknown); rendered completion and activity dates from a synthetic Moodle 4.5 section page (`tests/fixtures/moodle-course-activities-4.5.html` and its snapshot: completion dropdown, condition lines, manual toggles, a failed condition, close dates, a label); search ranking (name over section over label text, labels below activities), word/case/accent/punctuation matching, snippets, modname filter and limit; and `findActivity` over synthetic multi-course state (two similarly named activities in one call, hidden activities skipped, a failing course reported under `incomplete`, session failures surfaced, non-enrolled IDs refused) plus outline completion and dates.
 - Moodle announcements (`tests/moodle-announcements.test.ts`): synthetic Moodle 4.5 forum list and discussion pages (`tests/fixtures/moodle-forum-view-4.5.html`, `moodle-forum-discuss-4.5.html` and snapshots): discussion IDs, pinned flag and row times; opening-post subject, author, ISO time, sanitised body without script text, reply count and attachment names; link classification (activity links to module IDs, file links without URLs, credential-bearing and non-https links dropped); and the client's window/limit/stop logic with a fixed clock, warnings for unreadable discussions, Q&A forums never opened, and enrolled-course refusal. With `UCL_TEST_BROWSER_CHANNEL` set, the production in-page extractors are run on the fixture HTML and compared with the committed snapshots; regenerate them with `npx tsx tests/activity-browser.ts activities|forum|discussion <fixture.html> <snapshot.json>`.
 - home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path;
-- Pi admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol.
-- Pi Shortcut HTTP request/response framing, route allowlisting, size bounds and the admin agent's exact SSH/HTTP loopback targets.
-- relay client stream cleanup on disconnect/replacement, including pending OPEN cancellation, replacement races and isolation from relay-owned `/pi/*` streams;
-- Pi agent replacement of a stale duplicate stream ID without weakening the admin target allowlist.
+- egress admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol;
+- relay client stream cleanup on disconnect/replacement, including pending OPEN cancellation, replacement races and isolation from relay-owned streams;
+- egress agent replacement of a stale duplicate stream ID without weakening the admin target allowlist.
 
-Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed UCL document into the repository merely to make a test convenient.
+Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed document into the repository merely to make a test convenient.
 
-## Real UCL integration status
+## Real-account integration checks
 
-Issue #1 is complete. The actual public MCP surface has been exercised on the real account for:
+Real-account checks are explicit, opt-in and local; CI never holds credentials. Through the actual public MCP surface they cover:
 
-1. browser-session authentication through normal UCL/Microsoft SSO;
+1. browser-session authentication through normal SSO;
 2. `moodle_status`;
 3. enrolled courses through `moodle_courses`;
-4. real course structure through `moodle_course_outline`;
+4. course structure through `moodle_course_outline`;
 5. metadata-only resource listing through `moodle_resources`;
 6. explicit selected PDF fetch through `moodle_fetch_resource`;
 7. PDF extraction through `moodle_read_resource`;
 8. session reuse across connector/verifier process restarts;
 9. clean auth-required failure after local auth-state removal;
-10. fresh `npm run auth:moodle-browser` recovery followed by successful course listing and selected PDF fetch/extraction again.
+10. recovery by signing in again, followed by a successful course listing and selected PDF fetch/extraction.
 
-The accepted real file had valid PDF header/EOF integrity checks before extraction. No real account material is copied into CI as a result of those local acceptance tests.
+The fetched file should pass PDF header/EOF integrity checks before extraction. No real account material is copied into CI as a result.
 
 ## Moodle verification commands
 
-Authenticate/refresh:
+Authenticate/refresh the browser session:
 
 ```powershell
-npm run auth:moodle-browser
+unicosm signin recordings     # developers: npm run auth:moodle-browser
 ```
 
 Sanitized structural smoke test, no file download:
@@ -86,11 +85,11 @@ npm run smoke:moodle-browser
 Moodle app token transport (counts only; signs in first if needed):
 
 ```powershell
-npm run auth:moodle-app
+unicosm signin moodle         # developers: npm run auth:moodle-app
 npm run verify:moodle-app
 ```
 
-It checks status, every course's outline and resources, activity search, grades, quizzes and announcements, reads one file, and confirms a write function is refused before any request. On 15 December 2026 it passed on the real account (14 courses, 500 activities, 303 file IDs, PDF read). Unit tests with fixtures are in `tests/moodle-app-token.test.ts`.
+It checks status, every course's outline and resources, activity search, grades, quizzes and announcements, reads one file, and confirms a write function is refused before any request. Unit tests with fixtures are in `tests/moodle-app-token.test.ts`.
 
 The public MCP verifier below runs on whichever Moodle transport is active, so it covers the token path too.
 
@@ -100,10 +99,10 @@ Public MCP status/course listing:
 npm run verify:moodle-mcp
 ```
 
-Grades through the local stdio MCP server. This is opt-in and uses the real account. By default it prints only a redacted shape per course (status, columns, counts, row kinds, grade states) and checks that a non-enrolled course ID is refused. `--details` adds the full parsed report for private comparison with Moodle on this machine; never paste that output into issues, PRs, CI or shared chats.
+Grades through the local stdio MCP server. This is opt-in and uses a real account. By default it prints only a redacted shape per course (status, columns, counts, row kinds, grade states) and checks that a non-enrolled course ID is refused. `--details` adds the full parsed report for private comparison with Moodle on this machine; never paste that output into issues, PRs, CI or shared chats.
 
 ```powershell
-npm run verify:moodle-grades -- --courses COMP0202,COMP0203,COMP0204,COMP0205
+npm run verify:moodle-grades -- --courses ABCD0001,ABCD0002
 ```
 
 If the real report does not parse, `npm run diagnose:moodle-grades -- <courseId>` prints the report's table structure with names reduced to lengths and values masked.
@@ -134,9 +133,9 @@ npm run verify:moodle-mcp -- --course <index> --resource <index> --verify --form
 
 The verifier keeps listing/fetch/read in one MCP process because browser `fileId` values are deliberately random, process-local and short-lived. It prints only bounded extraction output and sanitized fetch metadata.
 
-## Proven browser transport
+## Browser transport
 
-Current UCL structure path:
+Structure path on UCL Moodle:
 
 ```text
 core_course_get_enrolled_courses_by_timeline_classification
@@ -144,18 +143,7 @@ core_course_get_enrolled_courses_by_timeline_classification
  -> local section/module/resource mapping
 ```
 
-Routine Windows calls default to headless Edge to guarantee no visible browser. Earlier real testing remains evidence that one saved state was accepted only in headed Edge; hosted acceptance therefore uses headed Chromium under Xvfb.
-
-### Windows unattended-runtime verification (18 November 2026)
-
-- `npm ci`, typecheck, the 46-test baseline and build passed before the change.
-- After the change, typecheck and 50 deterministic tests passed.
-- `npm run verify:moodle-mcp` returned the expected authentication-expired failure through headless runtime without opening a new visible browser.
-- The project-owned launcher started a connected idle companion with three processes. Two samples measured 231.9/190.7 MiB and 194.1/150.6 MiB aggregate working-set/private memory respectively.
-- Launcher Stop left zero processes from the measured companion tree.
-- Starting a second Windows companion while another device was connected produced the relay's expected invalid-session-count refusal; after Windows Stop, the remaining companion served `connector_status` and authenticated `union_status`, while Moodle correctly reported reauthentication required.
-
-Do not label the remaining companion as OCI-proven from relay behavior alone. OCI host identity, native ARM64 build, provider state source-IP acceptance and laptop-off reads require the explicit #56 host acceptance.
+Routine local calls default to a headless browser to guarantee no visible window. A saved state may be accepted only in a headed browser, so hosted acceptance uses headed Chromium under Xvfb.
 
 For selected files:
 
@@ -168,7 +156,7 @@ same-host Moodle resource activity
  -> extraction
 ```
 
-A final document host may differ from `moodle.ucl.ac.uk`; that redirect is accepted only after the selected current Moodle activity initiated the browser navigation. Final authenticated/private file URLs must not be logged or returned.
+A final document host may differ from the configured Moodle host; that redirect is accepted only after the selected current Moodle activity initiated the browser navigation. Final authenticated/private file URLs must not be logged or returned.
 
 ## Cache/retrieval tests
 
@@ -185,13 +173,13 @@ Deterministic tests must prove:
 - clearing the cache leaves an empty store and has no provider-side effect;
 - corrupt disposable cache records do not make providers unavailable.
 
-For UCL browser-session resources, current invalidation uses SHA-256 of the downloaded source bytes on explicit re-read. `core_courseformat_get_state` does not expose a reliable resource modified timestamp for this purpose, so tests must not invent one.
+For browser-session resources, invalidation uses SHA-256 of the downloaded source bytes on explicit re-read. `core_courseformat_get_state` does not expose a reliable resource modified timestamp for this purpose, so tests must not invent one.
 
 `document_search` itself is local-only and must never trigger Moodle/file downloads. A provider-side change is observed the next time that source is explicitly read, not by a background watcher.
 
-## Real cache acceptance for Issue #3
+## Real cache acceptance
 
-After this implementation is merged/pulled locally, the real-account acceptance sequence should be:
+The real-account acceptance sequence is:
 
 ```text
 npm run cache:clear
@@ -216,17 +204,17 @@ Use synthetic data for parsing, ranking, cache keys/invalidation, provenance, er
 
 ### Adapter/contract tests
 
-Use public/non-secret responses or small synthetic schema fixtures where practical. UCL browser-session behavior remains an explicit local integration check because normal CI must not hold authenticated state.
+Use public/non-secret responses or small synthetic schema fixtures where practical. Browser-session behavior remains an explicit local integration check because normal CI must not hold authenticated state.
 
 ### Provider integration tests
 
-Keep real-provider checks opt-in and minimal: one representative operation/file is enough to prove the boundary. Do not turn integration testing into mirroring or load testing of UCL systems.
+Keep real-provider checks opt-in and minimal: one representative operation/file is enough to prove the boundary. Do not turn integration testing into mirroring or load testing of provider systems.
 
 ## Security invariants
 
 Maintain tests/reviews for:
 
-- no provider write methods exposed in V1;
+- no provider write methods exposed;
 - explicit gating of full-content fetch;
 - browser resource IDs revalidated before fetch;
 - input/output size limits;

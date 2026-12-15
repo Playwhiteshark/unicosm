@@ -1,15 +1,52 @@
 {
-  "name": "ucl-study-connector",
+  "name": "unicosm-mcp",
   "version": "0.1.0",
-  "description": "Read-only MCP connector for UCL study resources.",
+  "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "private": true,
   "type": "module",
   "bin": {
+    "unicosm": "dist/cli.js",
+    "unicosm-mcp": "dist/cli.js",
     "study-connector": "dist/cli.js"
   },
   "engines": {
     "node": ">=22"
   },
+  "files": [
+    "dist/",
+    "profiles/",
+    "examples/settings.example.env",
+    "relay-worker/src/",
+    "relay-worker/package.json",
+    "relay-worker/package-lock.json",
+    "relay-worker/wrangler.jsonc",
+    "relay-worker/tsconfig.json",
+    "relay-worker/oauth-env.d.ts",
+    "relay-worker/env.d.ts",
+    "src/hosted/egress-protocol.ts",
+    "src/hosted/pi-shortcut-http.ts",
+    "THIRD_PARTY.md",
+    "SECURITY.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Playwhiteshark/unicosm.git"
+  },
+  "homepage": "https://github.com/Playwhiteshark/unicosm#readme",
+  "bugs": {
+    "url": "https://github.com/Playwhiteshark/unicosm/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "moodle",
+    "university",
+    "students",
+    "ucl",
+    "claude",
+    "chatgpt",
+    "study"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -51,7 +88,9 @@
     "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
     "hosted:call": "tsx src/hosted/push-state.ts call",
     "pi:ssh-proxy": "node tools/pi-ssh-proxy.mjs",
-    "relay:accounts": "tsx tools/relay-accounts.ts"
+    "relay:accounts": "tsx tools/relay-accounts.ts",
+    "prepublishOnly": "npm run check && npm run build",
+    "build:mcpb": "node scripts/build-mcpb.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",

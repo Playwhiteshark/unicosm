@@ -14,15 +14,26 @@ const TEXT_HEADERS = {
 
 export type PublicPageEnv = {
   OPENAI_APPS_CHALLENGE?: string;
+  /** Who to contact about this relay: an email address or an https:// page. Set per relay. */
+  SUPPORT_CONTACT?: string;
 };
+
+/** The relay owner's contact as HTML, from SUPPORT_CONTACT. */
+export function supportContactHtml(env: PublicPageEnv): string {
+  const contact = env.SUPPORT_CONTACT?.trim();
+  if (!contact) return "the person who runs this relay";
+  if (/^https:\/\//i.test(contact)) return `<a href="${escapeHtml(contact)}">${escapeHtml(contact)}</a>`;
+  if (/^[^\s@<>"]+@[^\s@<>"]+$/.test(contact)) return `<a href="mailto:${escapeHtml(contact)}">${escapeHtml(contact)}</a>`;
+  return escapeHtml(contact);
+}
 
 export function publicPageResponse(pathname: string, env: PublicPageEnv): Response | null {
   switch (pathname) {
     case "/":
       return htmlPage(
-        "Study Connector for UCL",
+        "Unicosm",
         `
-<h1>Study Connector for UCL</h1>
+<h1>Unicosm</h1>
 <p>An independent, read-only connector that lets a signed-in user work with UCL study resources from ChatGPT.</p>
 <p>The connector supports Moodle course information, selected private Students' Union UCL account sections, ReadingLists@UCL, UCL Library discovery, UCL Discovery, and a local cache of documents the user has explicitly read.</p>
 <p>Private Moodle and Students' Union browser state and the local document cache stay on the user's own computer. The public relay handles OAuth and request transport and does not store UCL credentials or provider browser sessions.</p>
@@ -35,11 +46,11 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
       );
     case "/privacy":
       return htmlPage(
-        "Privacy — Study Connector for UCL",
+        "Privacy — Unicosm",
         `
 <h1>Privacy Policy</h1>
 <p><strong>Effective date:</strong> 16 September 2026</p>
-<p>Study Connector for UCL is an independent read-only connector. This policy describes the data handled by the public relay and paired local companion.</p>
+<p>Unicosm is an independent read-only connector. This policy describes the data handled by the public relay and paired local companion.</p>
 
 <h2>Data handled by the public relay</h2>
 <ul>
@@ -69,15 +80,15 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
 <p>OAuth provider state is retained as needed to keep authorized connections working. The relay does not intentionally store returned study/account content or tool arguments. Local extracted documents and provider browser sessions remain under the user's control on the paired computer.</p>
 
 <h2>Contact and policy updates</h2>
-<p>For privacy or support questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a> or use the <a href="/support">support page</a>. This policy may be updated if the implementation or data handling changes.</p>`,
+<p>For privacy or support questions, contact ${supportContactHtml(env)} or use the <a href="/support">support page</a>. This policy may be updated if the implementation or data handling changes.</p>`,
       );
     case "/terms":
       return htmlPage(
-        "Terms — Study Connector for UCL",
+        "Terms — Unicosm",
         `
 <h1>Terms of Use</h1>
 <p><strong>Effective date:</strong> 16 September 2026</p>
-<p>Study Connector for UCL is an independent software project that provides read-only access to study resources and selected authenticated Students' Union UCL account sections through supported provider interfaces and a paired local companion.</p>
+<p>Unicosm is an independent software project that provides read-only access to study resources and selected authenticated Students' Union UCL account sections through supported provider interfaces and a paired local companion.</p>
 
 <h2>Independent service</h2>
 <p>This project is not an official University College London or Students' Union UCL product and is not affiliated with, sponsored by, or endorsed by UCL, Students' Union UCL, or OpenAI. UCL, Moodle, ReadingLists@UCL, UCL Library, UCL Discovery, Students' Union UCL, ChatGPT, and OpenAI remain the property and services of their respective owners.</p>
@@ -99,12 +110,12 @@ export function publicPageResponse(pathname: string, env: PublicPageEnv): Respon
       );
     case "/support":
       return htmlPage(
-        "Support — Study Connector for UCL",
+        "Support — Unicosm",
         `
 <h1>Support</h1>
-<p>Study Connector for UCL is an independent project.</p>
+<p>Unicosm is an independent project.</p>
 <p>For connection problems, first check that the local companion is running and that the relevant Moodle or Students' Union UCL browser session is still authenticated. If the plugin reports that the paired device is offline, restart the companion before retrying.</p>
-<p>For support, plugin-review, privacy, or publication questions, contact <a href="mailto:relay-owner@example.com">relay-owner@example.com</a>.</p>
+<p>For support, plugin-review, privacy, or publication questions, contact ${supportContactHtml(env)}.</p>
 <p>This page is intentionally public so the submission listing has a stable support URL. It does not expose private repository access or UCL credentials.</p>`,
       );
     case "/.well-known/openai-apps-challenge": {

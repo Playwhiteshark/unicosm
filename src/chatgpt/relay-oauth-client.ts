@@ -68,7 +68,7 @@ export async function registerRelayOAuthClient(discovery: RelayOAuthDiscovery): 
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      client_name: "UCL Study Connector verifier",
+      client_name: "Unicosm verifier",
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -110,7 +110,8 @@ export async function openPairingPage(pending: PendingAuthorization): Promise<vo
     throw new Error(`Pairing page returned ${response.status}; expected 200.`);
   }
   const text = await response.text();
-  if (!text.includes("Connect UCL Study Connector")) {
+  // Relays deployed before the rename still say "Connect UCL Study Connector".
+  if (!text.includes("Connect Unicosm") && !text.includes("Connect UCL Study Connector")) {
     throw new Error("Authorization response did not contain the expected pairing page.");
   }
 }

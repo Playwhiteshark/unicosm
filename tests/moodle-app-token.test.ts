@@ -228,7 +228,7 @@ test("the launch redirect is parsed and its signature checked", () => {
   assert.ok(!signatureMatches(parsed.signature, SITE, "different"));
 });
 
-test("optional modules are chosen with STUDY_CONNECTOR_PROVIDERS", () => {
+test("optional modules are chosen with UNICOSM_PROVIDERS", () => {
   assert.equal(enabledProviders(undefined).size, 5);
   assert.deepEqual([...enabledProviders("moodle,readinglists")], ["readinglists"]);
   assert.equal(enabledProviders("none").size, 0);

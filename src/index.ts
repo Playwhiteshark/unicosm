@@ -32,10 +32,10 @@ const READ_ONLY = {
 
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: "ucl-study-connector", version: VERSION },
+    { name: "unicosm", version: VERSION },
     {
       instructions: [
-        "UCL Study Connector is read-only with respect to authoritative UCL/provider data.",
+        "Unicosm is read-only with respect to authoritative UCL/provider data.",
         "Use Moodle tools for the student's enrolled course content and moodle_course_grades for their own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: moodle_quiz_results), Students' Union tools for the student's authenticated Union account state, ReadingLists tools for lecturer-curated lists, library_* for broad UCL Explore discovery, and ucl_discovery_* for a known UCL Discovery open-access record/file.",
         "When the student names a Moodle activity without a course (\"open the IPAC thing\", \"have I done lab 7?\"), call moodle_find_activity first rather than guessing a course; its completion field says whether they have done it (\"not-tracked\" is not \"not done\"). For deadlines or instructions staff posted, read moodle_announcements for the course.",
         "For the student's own Union memberships, bookings, tickets, orders, elections or account state, prefer authenticated union_* data over public Union listings when both exist.",
@@ -49,7 +49,7 @@ export function createServer(): McpServer {
   server.registerTool(
     "connector_status",
     {
-      title: "UCL Study Connector status",
+      title: "Unicosm status",
       description: "Show enabled providers and local configuration state without revealing credentials.",
       inputSchema: z.object({}),
       annotations: READ_ONLY,
@@ -58,7 +58,7 @@ export function createServer(): McpServer {
       content: [{
         type: "text" as const,
         text: JSON.stringify({
-          name: "UCL Study Connector",
+          name: "Unicosm",
           version: VERSION,
           localDocumentCache: {
             enabled: true,
@@ -112,7 +112,7 @@ export function createServer(): McpServer {
 }
 
 void serveStdio(createServer);
-console.error(`UCL Study Connector ${VERSION} running on stdio`);
+console.error(`Unicosm ${VERSION} running on stdio`);
 
 async function shutdown(): Promise<void> {
   await Promise.allSettled([moodle.close(), union.close(), primo.close()]);
