@@ -3,6 +3,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { browserProxyOptions } from "../browser/proxy.js";
 import type { HostedBrowserState } from "./state-store.js";
 import type { SigninProvider } from "./signin-token.js";
+import { launchTarget } from "../browser/select.js";
 
 export type HostedSites = {
   moodle: string;
@@ -54,7 +55,7 @@ export function providerStartUrl(provider: SigninProvider, sites: HostedSites): 
 
 export async function launchHostedBrowser(channel: string): Promise<Browser> {
   return chromium.launch({
-    channel,
+    ...launchTarget(channel),
     // Hosted Linux runs headed Chromium inside Xvfb: UCL Moodle sits behind a
     // Cloudflare bot check that rejects headless browsers and plain HTTP.
     // UCL_HOSTED_BROWSER_HEADLESS=1 exists only for secret-free local smoke

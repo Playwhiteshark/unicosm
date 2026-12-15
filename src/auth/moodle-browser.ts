@@ -5,9 +5,10 @@ import process from "node:process";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
 import { browserStorageStatePath, cookieAppliesToHost } from "../moodle/browser-state.js";
+import { launchTarget, resolveBrowser } from "../browser/select.js";
+import { dataPath } from "../paths.js";
 
 const DEFAULT_SITE = "https://moodle.ucl.ac.uk";
-const DEFAULT_CHANNEL = process.platform === "win32" ? "msedge" : "chrome";
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 const LOGIN_POLL_MS = 500;
 
@@ -295,10 +296,10 @@ async function saveReusableMoodleState(
 
 async function main(): Promise<void> {
   const site = normalizeSite(env("UCL_MOODLE_URL") ?? DEFAULT_SITE);
-  const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? DEFAULT_CHANNEL;
-  const profileDirectory = path.resolve(env("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile");
+  const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? resolveBrowser(env("STUDY_CONNECTOR_BROWSER"));
+  const profileDirectory = path.resolve(env("UCL_MOODLE_BROWSER_PROFILE") ?? dataPath("moodle-browser-profile"));
   const storageStatePath = browserStorageStatePath(profileDirectory);
-  const reportPath = path.resolve(".local/moodle-browser-report.json");
+  const reportPath = dataPath("moodle-browser-report.json");
   const dashboardUrl = siteUrl(site, "/my/courses.php");
 
   await fs.mkdir(profileDirectory, { recursive: true });
@@ -311,7 +312,7 @@ async function main(): Promise<void> {
   let context: BrowserContext | undefined;
   try {
     context = await chromium.launchPersistentContext(profileDirectory, {
-      channel,
+      ...launchTarget(channel),
       headless: false,
       viewport: null,
     });
@@ -381,7 +382,7 @@ async function main(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     if (/channel|executable|browser/i.test(message)) {
       console.error(`Browser launch failed using channel '${channel}'.`);
-      console.error("On Windows the default is Microsoft Edge. Override UCL_MOODLE_BROWSER_CHANNEL=chrome if needed.");
+      console.error("The connector uses an installed Edge, Chrome, Brave or Chromium. Choose one with STUDY_CONNECTOR_BROWSER (edge, chrome, brave, chromium or a full path).");
     }
     throw error;
   } finally {

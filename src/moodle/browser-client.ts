@@ -59,6 +59,7 @@ import {
 } from "./announcements.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 import { browserProxyOptions } from "../browser/proxy.js";
+import { launchTarget } from "../browser/select.js";
 
 export interface BrowserMoodleConfig {
   siteUrl: string;
@@ -901,13 +902,13 @@ export class BrowserMoodleClient {
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
       this.lastVerifiedAt = 0;
       throw new Error(
-        "UCL Moodle browser session is not authenticated. Run `npm run auth:moodle-browser` locally, complete UCL SSO, then retry.",
+        "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.",
       );
     }
     if (!(await this.pageHasMoodleSession(page))) {
       this.lastVerifiedAt = 0;
       throw new Error(
-        "UCL Moodle browser session is not usable or has expired. Run `npm run auth:moodle-browser` locally to refresh it, then retry.",
+        "UCL Moodle browser session is not usable or has expired. Run `study-connector signin recordings` locally to refresh it, then retry.",
       );
     }
     return page;
@@ -1444,7 +1445,7 @@ export class BrowserMoodleClient {
     const expected = new URL(this.config.siteUrl);
     if (current.hostname !== expected.hostname || current.pathname.startsWith("/login/")) {
       throw new Error(
-        "UCL Moodle browser session is not authenticated. Run `npm run auth:moodle-browser` locally, complete UCL SSO, then retry.",
+        "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.",
       );
     }
 
@@ -1490,7 +1491,7 @@ export class BrowserMoodleClient {
           `(signals: sesskey=${authenticated.hasSesskey}, user=${authenticated.hasUserId}, ` +
           `logout=${authenticated.hasLogoutLink}, userMenu=${authenticated.hasUserMenu}, ` +
           `courseLinks=${authenticated.courseLinkCount}). ` +
-          "Run `npm run auth:moodle-browser` locally to refresh it, then retry.",
+          "Run `study-connector signin recordings` locally to refresh it, then retry.",
       );
     }
 
@@ -1505,7 +1506,7 @@ export class BrowserMoodleClient {
     if (this.opening) return this.opening;
     if (!this.profileExists) {
       throw new Error(
-        "No UCL Moodle browser authentication state exists. Run `npm run auth:moodle-browser` locally first.",
+        "No UCL Moodle browser authentication state exists. Run `study-connector signin recordings` locally first.",
       );
     }
 
@@ -1513,7 +1514,7 @@ export class BrowserMoodleClient {
       const storageState = browserStorageStatePath(this.config.profileDirectory);
       if (fs.existsSync(storageState)) {
         const browser = await chromium.launch({
-          channel: this.config.channel,
+          ...launchTarget(this.config.channel),
           headless: this.config.headless,
           ...browserProxyOptions(),
         });
@@ -1535,7 +1536,7 @@ export class BrowserMoodleClient {
       }
 
       const context = await chromium.launchPersistentContext(this.config.profileDirectory, {
-        channel: this.config.channel,
+        ...launchTarget(this.config.channel),
         headless: this.config.headless,
         viewport: null,
         ...browserProxyOptions(),

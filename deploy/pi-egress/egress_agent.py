@@ -22,10 +22,12 @@ CLOSE = 5
 MAX_STREAMS = 64
 CONNECT_TIMEOUT_SECONDS = 15
 
-ALLOWED_SUFFIXES = (
-    "ucl.ac.uk",
-    "panopto.eu",
-    "studentsunionucl.org",
+# The university's own sites (default: UCL). Set STUDY_CONNECTOR_EGRESS_HOSTS
+# to the same comma-separated domains as the connector for another university.
+_CONFIGURED = [h.strip().lower().strip(".") for h in os.environ.get("STUDY_CONNECTOR_EGRESS_HOSTS", "").split(",") if h.strip()]
+INSTITUTION_SUFFIXES = tuple(_CONFIGURED) or ("ucl.ac.uk", "panopto.eu", "studentsunionucl.org")
+
+ALLOWED_SUFFIXES = INSTITUTION_SUFFIXES + (
     "login.microsoftonline.com",
     "login.microsoft.com",
     "login.live.com",
@@ -35,7 +37,7 @@ ALLOWED_SUFFIXES = (
     "microsoftazuread-sso.com",
     "challenges.cloudflare.com",
 )
-ALLOWED_EXACT_HOSTS = {
+ALLOWED_EXACT_HOSTS = set() if _CONFIGURED else {
     "ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com",
 }
 

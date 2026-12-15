@@ -25,6 +25,7 @@ import {
   parseAccountRegistry,
   type RelayAccount,
 } from "../relay-worker/src/account-registry.js";
+import { dataPath } from "../src/paths.js";
 
 type RegistryFile = { version: 1; accounts: RelayAccount[] };
 
@@ -33,7 +34,7 @@ const OWNER_ACCOUNT_ID = "local_account";
 const REVIEWER_ACCOUNT_ID = "reviewer_demo";
 
 export function registryPath(root = repoRoot): string {
-  return process.env.UCL_RELAY_ACCOUNTS_FILE?.trim() || path.join(root, ".local", "relay-accounts.json");
+  return process.env.UCL_RELAY_ACCOUNTS_FILE?.trim() || dataPath("relay-accounts.json");
 }
 
 export function loadRegistry(file = registryPath()): RegistryFile {

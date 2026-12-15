@@ -5,9 +5,10 @@ import process from "node:process";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
 import { cookieAppliesToHost, unionStorageStatePath } from "../union/browser-state.js";
+import { launchTarget, resolveBrowser } from "../browser/select.js";
+import { dataPath } from "../paths.js";
 
 const DEFAULT_SITE = "https://studentsunionucl.org";
-const DEFAULT_CHANNEL = process.platform === "win32" ? "msedge" : "chrome";
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 const LOGIN_POLL_MS = 500;
 const KNOWN_ACCOUNT_LABELS = [
@@ -246,10 +247,10 @@ async function saveReusableUnionState(
 
 async function main(): Promise<void> {
   const site = normalizeSite(env("UCL_UNION_URL") ?? DEFAULT_SITE);
-  const channel = env("UCL_UNION_BROWSER_CHANNEL") ?? DEFAULT_CHANNEL;
-  const profileDirectory = path.resolve(env("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile");
+  const channel = env("UCL_UNION_BROWSER_CHANNEL") ?? resolveBrowser(env("STUDY_CONNECTOR_BROWSER"));
+  const profileDirectory = path.resolve(env("UCL_UNION_BROWSER_PROFILE") ?? dataPath("union-browser-profile"));
   const storageStatePath = unionStorageStatePath(profileDirectory);
-  const reportPath = path.resolve(".local/union-browser-report.json");
+  const reportPath = dataPath("union-browser-report.json");
   const loginUrl = new URL("/user/login-options?destination=home", `${site}/`).toString();
 
   await fs.mkdir(profileDirectory, { recursive: true });
@@ -262,7 +263,7 @@ async function main(): Promise<void> {
   let context: BrowserContext | undefined;
   try {
     context = await chromium.launchPersistentContext(profileDirectory, {
-      channel,
+      ...launchTarget(channel),
       headless: false,
       viewport: null,
     });

@@ -1,8 +1,88 @@
-# UCL Study Connector
+# Study Connector (UCL)
 
-A read-only MCP connector for conversational access to UCL study resources: Moodle as the core, plus optional modules for Panopto lecture recordings, the Students' Union, ReadingLists@UCL, UCL Explore/Primo and UCL Discovery.
+A read-only connector that lets AI assistants (Claude, ChatGPT, Codex, Cursor and other MCP clients) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus optional lecture recordings, reading lists, library search and your Students' Union account. It was built for UCL and works with any Moodle site for the Moodle parts.
 
-## Status
+It never submits, posts, enrols or changes anything, and it only ever sees what your own account can see.
+
+> **Not affiliated with UCL or Students' Union UCL.** This is an independent student project. It signs in as you through your university's normal login page and reads only your own pages. The Students' Union module works only with Students' Union UCL.
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```powershell
+git clone https://github.com/Playwhiteshark/UCL-Study-Connector.git
+cd UCL-Study-Connector
+npm ci
+npm run setup
+```
+
+`npm run setup` (the same as `study-connector setup` once linked with `npm link`) asks one thing at a time:
+
+1. your Moodle address (UCL by default) and time zone;
+2. which modules to include;
+3. which installed browser to use for recordings and the Union (see [Browser](#browser));
+4. how you'll use it (see [Ways to run it](#ways-to-run-it));
+5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored;
+6. offers to add the connector to Claude Desktop, Claude Code, Codex or Cursor on this computer (each one only if you say yes, with a backup of its config), and prints a snippet for anything else;
+7. for web and phone use, sets up your relay.
+
+`study-connector status` shows what is set up at any time, without showing any secrets.
+
+## Ways to run it
+
+| | Who can use it | What runs where | Extra you need |
+|---|---|---|---|
+| **1. Just this computer** | Assistants installed on this computer | They start `study-connector serve` themselves | Nothing |
+| **2. Web and phone, while this computer is on** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `study-connector helper` on this computer | A free Cloudflare account |
+| **3. Always on** | The same, with this computer off | The same relay + the connector on a machine that is always on | A machine you run |
+
+Each way adds to the one before. Modes 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. It stores no university passwords or files. `study-connector setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. See [docs/RUN-MODES.md](docs/RUN-MODES.md) for details.
+
+**Always on.** The connector does not care what machine it runs on. It needs:
+
+- Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both);
+- a display for the browser when signing in, or Xvfb (the container images include it);
+- an outbound internet connection. No inbound port is needed if it runs `study-connector helper`.
+
+Setting that machine up is up to you. `deploy/` holds worked examples, not requirements: Google Cloud Run (`deploy/cloud-run`, which also adds phone-friendly sign-in links through `study-connector server`), Oracle Cloud (`deploy/oci`) and a Raspberry Pi that lends a home connection (`deploy/pi-egress`).
+
+## Browser
+
+Moodle itself needs no browser: it uses Moodle's own app sign-in and API. Lecture recordings and the Students' Union need one, because those sites have no API for students.
+
+- The connector **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another, and never changes your default browser.
+- It always runs **hidden**, with **its own separate profile**. Your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
+- `STUDY_CONNECTOR_BROWSER` chooses: `auto` (default: Edge on Windows, Chrome on macOS and Linux, then whatever else is installed), `edge`, `chrome`, `brave`, `chromium`, or the full path to a Chromium-based browser.
+- Only if none is installed does setup offer to download a private copy of Chromium (about 150 MB, no shortcut, not your default browser), and only after you say yes.
+- Firefox and Safari can't be used: the browser automation works with Chromium-family browsers.
+
+## Settings
+
+Settings live in one file in your user folder, written by setup and safe to edit:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\study-connector` |
+| macOS | `~/Library/Application Support/study-connector` |
+| Linux | `~/.local/share/study-connector` (or `$XDG_DATA_HOME`) |
+
+The folder holds `settings.env`, the saved sign-ins (the Moodle app token and the separate browser profiles) and the document cache. Treat it like a password: never share or commit it. `STUDY_CONNECTOR_HOME` moves the whole folder. A `.env` in the project folder is also read and wins over `settings.env` (handy for development). A clone that already has a `.local` folder keeps using it. Every setting is listed in [`examples/settings.example.env`](examples/settings.example.env).
+
+**Another university.** Set `UCL_MOODLE_URL` to your Moodle. Moodle and recordings (if your Moodle uses Panopto) work as they are. Reading lists, the library and Discovery point at UCL's services unless you change their addresses (`UCL_READING_LISTS_BASE_URL`, `PRIMO_*`, `UCL_DISCOVERY_BASE_URL`), and the Union module is UCL-only. For always-on use through a home connection, set `STUDY_CONNECTOR_EGRESS_HOSTS` to your university's domains.
+
+## Commands
+
+```text
+study-connector setup | setup relay | status
+study-connector serve | helper | server | start
+study-connector signin moodle | recordings | union     (--status, --forget for moodle)
+study-connector server-push | server-link <moodle|union> | server-status
+```
+
+From a clone without `npm link`, use `npm run cli -- <command>`. The older `npm run auth:*`, `chatgpt:companion` and `hosted:*` scripts still work.
+
+## How it works today
 
 **Moodle runs on the Moodle app API (15 December 2026).** `npm run auth:moodle-app` signs in with normal UCL/Microsoft SSO through Moodle's own app-launch page and keeps the same token the official Moodle app gets. Every Moodle tool except lecture recordings then calls Moodle's REST and file endpoints directly, with no browser, cookies or Pi. It has been verified on the real account: 14 courses, 500 activities, files, grades, quizzes, announcements and PDF reads, through the public MCP surface. See [`docs/AUTH.md`](docs/AUTH.md) and [#92](https://github.com/Playwhiteshark/UCL-Study-Connector/issues/92).
 
@@ -20,12 +100,6 @@ Current components:
 - **UCL Explore / Primo.** Pinned `geheharidas/primo-mcp-server` through `uvx` against UCL's public Primo endpoint.
 - **ReadingLists@UCL.** Thin adapter over public Talis list-linking/export interfaces.
 - **UCL Discovery.** Public known-record/open-file adapter.
-
-## Always-on hosting
-
-The laptop-independent runtime targets **Google Cloud Run** (scale-to-zero, $0 within the free tier). It includes cloud-held sign-in state with silent SSO refresh, plus a private phone-friendly sign-in link for when UCL asks for a password or MFA again. See [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md).
-
-When UCL's Cloudflare rejects the Cloud Run source IP, the optional [home egress tunnel](docs/HOME-EGRESS.md) keeps Chromium in Cloud Run but carries only allowlisted HTTPS TCP connections through the user's outbound-connected Raspberry Pi. Provider TLS remains end-to-end and non-allowlisted traffic stays direct.
 
 ## MCP tools
 
@@ -62,55 +136,27 @@ ucl_discovery_fetch_open_file
 
 There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `moodle_find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`moodle_course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `moodle_announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
-## Install
-
-Requirements:
-
-- Node.js 20+
-- npm
-- Microsoft Edge on Windows for the default Moodle browser path, or another installed Playwright-supported browser channel
-- `uvx` on `PATH` if UCL Explore / Primo support is wanted
-
-```powershell
-cd "$env:USERPROFILE\CODING STUFF\UCL-Study-Connector"
-npm ci
-Copy-Item .env.example .env
-npm run check
-npm run build
-```
-
-`.env`, browser profiles, auth-state files, reports, caches and session state are local-only and gitignored.
-
 ## UCL Moodle authentication
 
 Sign in once with:
 
 ```powershell
-npm run auth:moodle-app
+study-connector signin moodle      # or: npm run auth:moodle-app
 ```
 
-A browser opens at UCL Moodle's own Moodle app sign-in page. Sign in normally; when Moodle hands the app token back, the browser closes and the token is saved to the gitignored `.local/moodle-app-token.json`. Run it again when tools say the token was rejected. `npm run auth:moodle-app -- --status` checks it and `-- --forget` deletes it. See [`docs/AUTH.md`](docs/AUTH.md).
+A browser opens at UCL Moodle's own Moodle app sign-in page. Sign in normally; when Moodle hands the app token back, the browser closes and the token is saved as `moodle-app-token.json` in your settings folder. Run it again when tools say the token was rejected. `study-connector signin moodle --status` checks it and `--forget` deletes it. See [`docs/AUTH.md`](docs/AUTH.md).
 
 ### Browser session (Panopto recordings, or Moodle without a token)
 
 Authenticate or refresh with:
 
 ```powershell
-npm run auth:moodle-browser
+study-connector signin recordings      # or: npm run auth:moodle-browser
 ```
 
-This opens UCL Moodle visibly in a dedicated Edge profile under:
+This opens UCL Moodle visibly in the chosen browser with a dedicated profile, `moodle-browser-profile` in your settings folder.
 
-```text
-.local/moodle-browser-profile
-```
-
-Complete UCL/Microsoft SSO normally. The script never asks for or stores your password. After successful Moodle authentication it writes:
-
-```text
-.local/moodle-browser-report.json
-.local/moodle-browser-storage-state.json
-```
+Complete UCL/Microsoft SSO normally. The script never asks for or stores your password. After successful Moodle authentication it writes `moodle-browser-report.json` and `moodle-browser-storage-state.json` to the same folder.
 
 Only the report is designed to be shareable for debugging. The profile and reusable storage state are credential-equivalent local authentication material and must never be uploaded or committed.
 
@@ -118,7 +164,7 @@ Real-account recovery testing has also proven the inverse path: if the dedicated
 
 ## Moodle browser transport
 
-Routine Windows calls default to **headless Edge** so assistant queries never create a visible window. Earlier real-account testing showed that one saved state worked in headed Edge but not headless Edge; an expired/incompatible state therefore produces a clear reauthentication-required error without opening login UI. Hosted Linux defaults to headed Chromium inside Xvfb, which has no visible Windows desktop window.
+Routine calls run the chosen browser **headless** on every system, so assistant queries never create a visible window. Earlier real-account testing showed that one saved state worked in headed Edge but not headless Edge; an expired/incompatible state therefore produces a clear reauthentication-required error without opening login UI. Hosted Linux defaults to headed Chromium inside Xvfb, which has no visible Windows desktop window.
 
 Moodle and Students' Union browsers launch lazily and close after 120 seconds without an active provider call. `UCL_BROWSER_IDLE_TIMEOUT_MS` changes the shared interval; provider-specific overrides are also available. Idle close does not delete saved authentication, Moodle file IDs, or document-cache state.
 

@@ -1,0 +1,53 @@
+/**
+ * `study-connector status`: what is set up on this computer, without secrets.
+ */
+import "./load-settings.js";
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+
+import { bundledChromiumPath, describeBrowser, installedBrowsers } from "./browser/select.js";
+import { loadConfig, OPTIONAL_PROVIDERS } from "./config.js";
+import { configuredMode, RUN_MODE_SUMMARY } from "./modes/index.js";
+import { dataDir, settingsFile } from "./paths.js";
+
+export function hasCommand(command: string): boolean {
+  try {
+    execFileSync(process.platform === "win32" ? "where" : "which", [command], { stdio: "ignore", timeout: 3_000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function statusLines(): string[] {
+  const config = loadConfig();
+  const mode = configuredMode();
+  const browsers = installedBrowsers();
+  const bundled = bundledChromiumPath();
+  const yesNo = (value: boolean) => (value ? "yes" : "no");
+  const lines = [
+    `Data folder:         ${dataDir()}`,
+    `Settings file:       ${settingsFile()}${fs.existsSync(settingsFile()) ? "" : " (not created yet; run: study-connector setup)"}`,
+    `Way to run:          ${mode} - ${RUN_MODE_SUMMARY[mode]}`,
+    `Moodle site:         ${config.moodle.siteUrl}`,
+    `Moodle sign-in:      ${config.moodle.token ? `app token (from ${config.moodle.tokenSource})` : "none yet (run: study-connector signin moodle)"}`,
+    `Modules on:        moodle${OPTIONAL_PROVIDERS.filter((name) => config.providers.has(name)).map((name) => `, ${name}`).join("")}`,
+    `Browser used:        ${describeBrowser(config.moodle.browserChannel)}`,
+    `Browsers found:      ${browsers.map((browser) => browser.name).join(", ") || "none"}${bundled ? " + private Chromium" : ""}`,
+  ];
+  if (config.providers.has("recordings")) {
+    lines.push(`Recordings sign-in:  ${yesNo(fs.existsSync(config.moodle.browserProfile))} (study-connector signin recordings)`);
+  }
+  if (config.providers.has("union")) {
+    lines.push(`Union sign-in:       ${yesNo(fs.existsSync(config.union.profileDirectory))} (study-connector signin union)`);
+  }
+  if (config.providers.has("library")) {
+    lines.push(`Library tool (uv):   ${hasCommand("uvx") ? "found" : "missing - install uv from https://docs.astral.sh/uv/ for library search"}`);
+  }
+  if (mode !== "local") {
+    lines.push(`Relay:               ${process.env.UCL_PUBLIC_RELAY_ORIGIN ?? "not set (run: study-connector setup relay)"}`);
+    lines.push(`Helper settings:     ${process.env.UCL_RELAY_WS_URL && process.env.UCL_RELAY_DEVICE_TOKEN ? "present" : "missing"}`);
+  }
+  return lines;
+}

@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { resolveBrowser } from "./browser/select.js";
+import { dataPath } from "./paths.js";
+
 export const PRIMO_MCP_CONSTRAINT = "mcp>=1.2,<2";
 export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
 
@@ -81,10 +84,10 @@ function optionalBoolean(name: string): boolean | undefined {
 }
 
 export function moodleAppTokenFile(): string {
-  return path.resolve(trimmed("UCL_MOODLE_APP_TOKEN_FILE") ?? ".local/moodle-app-token.json");
+  return path.resolve(trimmed("UCL_MOODLE_APP_TOKEN_FILE") ?? dataPath("moodle-app-token.json"));
 }
 
-/** The token written by `npm run auth:moodle-app`, if it is for this site. */
+/** The token written by `study-connector signin moodle`, if it is for this site. */
 function readTokenFile(siteUrl: string): string | undefined {
   try {
     const saved = JSON.parse(fs.readFileSync(moodleAppTokenFile(), "utf8")) as Partial<MoodleAppTokenFile>;
@@ -112,12 +115,14 @@ export function loadConfig(): AppConfig {
   const envToken = trimmed("UCL_MOODLE_TOKEN") ?? trimmed("MOODLE_TOKEN");
   const fileToken = envToken ? undefined : readTokenFile(moodleSite);
   const moodleToken = envToken ?? fileToken;
-  const browserProfile = path.resolve(trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? ".local/moodle-browser-profile");
-  const browserChannel =
-    trimmed("UCL_MOODLE_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
+  const browserProfile = path.resolve(trimmed("UCL_MOODLE_BROWSER_PROFILE") ?? dataPath("moodle-browser-profile"));
+  // One browser for everything (see src/browser/select.ts); the older
+  // per-provider channel settings still win when set.
+  const browser = resolveBrowser(trimmed("STUDY_CONNECTOR_BROWSER"));
+  const browserChannel = trimmed("UCL_MOODLE_BROWSER_CHANNEL") ?? browser;
   const unionSite = trimmed("UCL_UNION_URL") ?? "https://studentsunionucl.org";
-  const unionProfile = path.resolve(trimmed("UCL_UNION_BROWSER_PROFILE") ?? ".local/union-browser-profile");
-  const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL") ?? (process.platform === "win32" ? "msedge" : "chromium");
+  const unionProfile = path.resolve(trimmed("UCL_UNION_BROWSER_PROFILE") ?? dataPath("union-browser-profile"));
+  const unionChannel = trimmed("UCL_UNION_BROWSER_CHANNEL") ?? browser;
 
   const providers = enabledProviders();
   if (trimmed("UCL_STUDY_DISABLE_PRIMO") === "1") providers.delete("library");
@@ -130,10 +135,11 @@ export function loadConfig(): AppConfig {
       timeZone: trimmed("MOODLE_TIMEZONE") ?? "Europe/London",
       browserProfile,
       browserChannel,
-      // Windows assistant calls must not create visible browser windows. The
-      // explicit auth command remains headed. Hosted Linux defaults to headed
-      // Chromium under Xvfb because that is the proven portable session path.
-      browserHeadless: optionalBoolean("UCL_MOODLE_BROWSER_HEADLESS") ?? process.platform === "win32",
+      // Assistant calls never open a visible window. Sign-in commands are the
+      // only visible windows. The container images set this to 0 because they
+      // run headed Chromium inside a virtual display (Xvfb), the proven path
+      // past UCL's bot checks; nothing is shown on any screen there either.
+      browserHeadless: optionalBoolean("UCL_MOODLE_BROWSER_HEADLESS") ?? true,
       browserIdleTimeoutMs: browserIdleTimeoutMs("UCL_MOODLE_BROWSER_IDLE_TIMEOUT_MS"),
     },
     union: {
@@ -171,6 +177,6 @@ export function loadConfig(): AppConfig {
       "",
     ),
     discoveryBaseUrl: (trimmed("UCL_DISCOVERY_BASE_URL") ?? "https://discovery.ucl.ac.uk").replace(/\/+$/, ""),
-    documentCacheDirectory: path.resolve(trimmed("UCL_DOCUMENT_CACHE_DIR") ?? ".local/document-cache"),
+    documentCacheDirectory: path.resolve(trimmed("UCL_DOCUMENT_CACHE_DIR") ?? dataPath("document-cache")),
   };
 }

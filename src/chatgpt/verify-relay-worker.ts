@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 

@@ -73,11 +73,11 @@ test("hosted state parser rejects malformed input", () => {
 });
 
 test("auth-required errors map to the right provider and drop laptop-only advice", () => {
-  const moodle = "UCL Moodle browser session is not authenticated. Run `npm run auth:moodle-browser` locally, complete UCL SSO, then retry.";
+  const moodle = "UCL Moodle browser session is not authenticated. Run `study-connector signin recordings` locally, complete UCL SSO, then retry.";
   assert.equal(authProviderForError("moodle_courses", moodle), "moodle");
   assert.equal(authProviderForError("union_status", moodle), null);
   assert.equal(
-    authProviderForError("union_status", "Students' Union browser session is no longer authenticated. Run `npm run auth:union-browser` locally and sign in again."),
+    authProviderForError("union_status", "Students' Union browser session is no longer authenticated. Run `study-connector signin union` locally and sign in again."),
     "union",
   );
   assert.equal(authProviderForError("moodle_courses", "Unknown or expired fileId."), null);

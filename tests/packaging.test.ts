@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { describeBrowser, installedBrowsers, launchTarget, preferenceOrder, resolveBrowser } from "../src/browser/select.js";
+import { connectorChildEnv } from "../src/chatgpt/production-mcp-session.js";
+import { egressHostAllowed, egressRouteViaHome, institutionHosts } from "../src/hosted/egress-protocol.js";
+import { configuredMode } from "../src/modes/index.js";
+import { userDataDir } from "../src/paths.js";
+import { mergeCodexToml, mergeJsonConfig, snippets } from "../src/setup/assistants.js";
+import { launchAgentPlist, systemdUnit } from "../src/setup/autostart.js";
+import { localWranglerConfig, parseKvId, parseWorkerUrl, stripJsonComments } from "../src/setup/relay.js";
+import { quoteArg } from "../src/setup/run-tool.js";
+import { mergeSettings, parseSettings, updateSettingsFile } from "../src/setup/settings-file.js";
+import { defaultModules } from "../src/setup/wizard.js";
+
+const norm = (file: string) => file.replace(/\\/g, "/");
+const onlyThese = (...files: string[]) => (file: string) => files.some((wanted) => norm(file).endsWith(wanted));
+
+test("browser detection prefers each system's usual browser and finds Brave by path", () => {
+  const windows = installedBrowsers({
+    platform: "win32",
+    env: { PROGRAMFILES: "C:\\Program Files", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" },
+    exists: onlyThese("Google/Chrome/Application/chrome.exe", "BraveSoftware/Brave-Browser/Application/brave.exe"),
+  });
+  assert.deepEqual(windows.map((browser) => browser.name), ["chrome", "brave"]);
+
+  const mac = installedBrowsers({ platform: "darwin", env: { HOME: "/Users/a" }, exists: onlyThese("Brave Browser.app/Contents/MacOS/Brave Browser") });
+  assert.deepEqual(mac.map((browser) => browser.name), ["brave"]);
+
+  const linux = installedBrowsers({
+    platform: "linux",
+    env: { HOME: "/home/a" },
+    exists: () => false,
+    which: (command) => (command === "chromium" ? "/usr/bin/chromium" : undefined),
+  });
+  assert.deepEqual(linux, [{ name: "chromium", executablePath: "/usr/bin/chromium" }]);
+  assert.deepEqual(preferenceOrder("win32").slice(0, 2), ["edge", "chrome"]);
+});
+
+test("resolveBrowser keeps Edge/Chrome as channels, Brave as its path, and never installs anything", () => {
+  const braveOnly = {
+    platform: "win32" as const,
+    env: { PROGRAMFILES: "C:\\Program Files" },
+    exists: onlyThese("brave.exe"),
+  };
+  assert.match(norm(resolveBrowser("auto", braveOnly)), /Brave-Browser\/Application\/brave\.exe$/);
+  assert.match(norm(resolveBrowser("brave", braveOnly)), /brave\.exe$/);
+  assert.equal(resolveBrowser("edge", braveOnly), "msedge");
+  assert.equal(resolveBrowser("chrome", braveOnly), "chrome");
+  assert.equal(resolveBrowser(undefined, { ...braveOnly, exists: () => false }), "chromium");
+  assert.equal(resolveBrowser("brave", { ...braveOnly, exists: () => false }), "brave");
+  assert.throws(() => launchTarget("brave"), /Brave is not installed/);
+  assert.throws(() => launchTarget(path.join(os.tmpdir(), "no-such-browser.exe")), /No browser at/);
+  assert.deepEqual(launchTarget("msedge"), { channel: "msedge" });
+  assert.equal(describeBrowser("msedge"), "Microsoft Edge");
+  assert.match(describeBrowser("C:\\B\\BraveSoftware\\brave.exe"), /^Brave/);
+});
+
+test("per-user settings folder follows each system's convention", () => {
+  assert.equal(norm(userDataDir({ APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "win32")), "C:/Users/a/AppData/Roaming/study-connector");
+  assert.equal(norm(userDataDir({ HOME: "/Users/a" }, "darwin")), "/Users/a/Library/Application Support/study-connector");
+  assert.equal(norm(userDataDir({ HOME: "/home/a" }, "linux")), "/home/a/.local/share/study-connector");
+  assert.equal(norm(userDataDir({ HOME: "/home/a", XDG_DATA_HOME: "/data/x" }, "linux")), "/data/x/study-connector");
+});
+
+test("settings file keeps comments, updates in place and appends new keys", () => {
+  const before = "# mine\nUCL_MOODLE_URL=https://old\n\nKEEP=1\n";
+  const after = mergeSettings(before, { UCL_MOODLE_URL: "https://moodle.example.ac.uk", MOODLE_TIMEZONE: "Europe/Paris", KEEP: undefined });
+  assert.equal(after, "# mine\nUCL_MOODLE_URL=https://moodle.example.ac.uk\nMOODLE_TIMEZONE=Europe/Paris\n");
+  assert.equal(parseSettings(mergeSettings("", { A: "has space" })).get("A"), "has space");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "settings-"));
+  try {
+    const file = path.join(dir, "nested", "settings.env");
+    updateSettingsFile(file, { STUDY_CONNECTOR_TEST_VALUE: "1" });
+    assert.equal(parseSettings(fs.readFileSync(file, "utf8")).get("STUDY_CONNECTOR_TEST_VALUE"), "1");
+    if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  } finally {
+    delete process.env.STUDY_CONNECTOR_TEST_VALUE;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("assistant configs gain our entry without losing theirs", () => {
+  const launch = { command: "C:\\Program Files\\nodejs\\node.exe", args: ["C:\\x\\dist\\cli.js", "serve"] };
+  const json = JSON.parse(mergeJsonConfig('{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}', launch));
+  assert.deepEqual(Object.keys(json.mcpServers), ["other", "study-connector"]);
+  assert.equal(json.theme, "dark");
+
+  const toml = mergeCodexToml('model = "x"\n\n[mcp_servers.study-connector]\ncommand = "old"\n\n[other]\na = 1\n', launch);
+  assert.equal((toml.match(/\[mcp_servers\.study-connector\]/g) ?? []).length, 1);
+  assert.match(toml, /command = 'C:\\Program Files\\nodejs\\node\.exe'/);
+  assert.match(toml, /\[other\]\na = 1/);
+  assert.match(toml, /^model = "x"/);
+  assert.match(snippets(launch), /claude mcp add --scope user study-connector -- "C:\\Program Files\\nodejs\\node\.exe"/);
+});
+
+test("relay setup helpers read Wrangler's output and keep the template's settings", () => {
+  const template = '{\n  // comment\n  "name": "x", "url": "https://a//b", /* block */ "kv_namespaces": [{"binding":"OAUTH_KV","id":"owner"}],\n  "vars": {"DEV_ACCOUNT_ID": "local_account"}\n}';
+  assert.equal(JSON.parse(stripJsonComments(template)).url, "https://a//b");
+  const local = JSON.parse(localWranglerConfig(template, "my-relay", "a".repeat(32)));
+  assert.equal(local.name, "my-relay");
+  assert.equal(local.kv_namespaces[0].id, "a".repeat(32));
+  assert.equal(local.vars.DEV_ACCOUNT_ID, "local_account");
+  assert.equal(parseKvId('{ "binding": "x", "id": "0123456789abcdef0123456789abcdef" }'), "0123456789abcdef0123456789abcdef");
+  assert.equal(parseWorkerUrl("Deployed my-relay\n  https://my-relay.someone.workers.dev\n"), "https://my-relay.someone.workers.dev");
+});
+
+test("login items run the helper", () => {
+  const launch = { command: "/usr/bin/node", args: ["/opt/sc/dist/cli.js", "helper"] };
+  assert.match(systemdUnit(launch), /ExecStart=\/usr\/bin\/node \/opt\/sc\/dist\/cli\.js helper/);
+  assert.match(launchAgentPlist(launch, "/tmp"), /<string>helper<\/string>/);
+  assert.equal(quoteArg("a b"), '"a b"');
+  assert.equal(quoteArg("plain"), "plain");
+});
+
+test("run mode and module defaults", () => {
+  assert.equal(configuredMode({}), "local");
+  assert.equal(configuredMode({ STUDY_CONNECTOR_MODE: "Helper" }), "helper");
+  assert.throws(() => configuredMode({ STUDY_CONNECTOR_MODE: "cloud" }), /must be one of/);
+  assert.equal(defaultModules("https://moodle.ucl.ac.uk/").length, 5);
+  assert.deepEqual(defaultModules("https://moodle.example.ac.uk"), ["recordings"]);
+});
+
+test("egress list defaults to UCL and can be set to another university", () => {
+  const saved = process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
+  try {
+    delete process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
+    assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), true);
+    assert.equal(egressRouteViaHome("x.panopto.eu", 443), false);
+    assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), true);
+    process.env.STUDY_CONNECTOR_EGRESS_HOSTS = "example.ac.uk, .example-panopto.com";
+    assert.deepEqual(institutionHosts(), ["example.ac.uk", "example-panopto.com"]);
+    assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), false);
+    assert.equal(egressHostAllowed("moodle.example.ac.uk", 443), true);
+    assert.equal(egressRouteViaHome("moodle.example.ac.uk", 443), true);
+    assert.equal(egressHostAllowed("login.microsoftonline.com", 443), true);
+    assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), false);
+  } finally {
+    if (saved === undefined) delete process.env.STUDY_CONNECTOR_EGRESS_HOSTS;
+    else process.env.STUDY_CONNECTOR_EGRESS_HOSTS = saved;
+  }
+});
+
+test("the helper passes connector settings to the connector but not the relay's secrets", () => {
+  const env = connectorChildEnv({
+    STUDY_CONNECTOR_HOME: "/data",
+    UCL_MOODLE_BROWSER_HEADLESS: "0",
+    MOODLE_TIMEZONE: "Europe/London",
+    UCL_RELAY_DEVICE_TOKEN: "secret",
+    UCL_RUNTIME_TOKEN: "secret",
+    UNRELATED_SECRET: "x",
+  });
+  assert.equal(env.STUDY_CONNECTOR_HOME, "/data");
+  assert.equal(env.UCL_MOODLE_BROWSER_HEADLESS, "0");
+  assert.equal(env.MOODLE_TIMEZONE, "Europe/London");
+  assert.equal(env.UCL_RELAY_DEVICE_TOKEN, undefined);
+  assert.equal(env.UCL_RUNTIME_TOKEN, undefined);
+  assert.equal(env.UNRELATED_SECRET, undefined);
+});

@@ -11,19 +11,39 @@ permissions:
 
 jobs:
   build-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+        exclude:
+          - os: windows-latest
+            node: 22
+          - os: macos-latest
+            node: 22
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm ci
       - name: Audit runtime dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm audit --omit=dev --audit-level=critical
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Command smoke (help, status, no-questions setup into a temporary folder)
+        shell: bash
+        env:
+          STUDY_CONNECTOR_HOME: ${{ runner.temp }}/study-connector-home
+        run: |
+          node dist/cli.js help
+          node dist/cli.js setup --yes --no-signin --no-assistants
+          node dist/cli.js status
+          test -f "$STUDY_CONNECTOR_HOME/settings.env"
 
   hosted-image:
     runs-on: ubuntu-latest

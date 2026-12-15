@@ -1,7 +1,7 @@
 /**
  * Read-only client for Moodle's mobile web service (`moodle_mobile_app`), the
  * API the official Moodle app uses. The token it needs comes from the app SSO
- * launch flow (`npm run auth:moodle-app`), see docs/AUTH.md.
+ * launch flow (`study-connector signin moodle`), see docs/AUTH.md.
  *
  * The token is a full-account key: the same service can submit work, post and
  * message. This client only ever calls functions on READ_ONLY_FUNCTIONS, and it
@@ -170,7 +170,7 @@ export class MoodleWsClient {
 }
 
 export const MOODLE_APP_TOKEN_EXPIRED =
-  "Moodle rejected the connector's Moodle app token (expired or reset). Run `npm run auth:moodle-app` to sign in again.";
+  "Moodle rejected the connector's Moodle app token (expired or reset). Run `study-connector signin moodle` to sign in again.";
 
 function wsException(code: string, message: string): MoodleWsError {
   if (code === "invalidtoken" || (code === "accessexception" && /token/i.test(message))) {

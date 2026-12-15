@@ -12,7 +12,7 @@
  * token file (UCL_MOODLE_APP_TOKEN_FILE, default .local/moodle-app-token.json)
  * and is never printed.
  */
-import "dotenv/config";
+import "../load-settings.js";
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
@@ -24,6 +24,7 @@ import { chromium } from "playwright-core";
 import { loadConfig, moodleAppTokenFile, type MoodleAppTokenFile } from "../config.js";
 import { MoodleWsClient, WS_USER_AGENT } from "../moodle/ws-client.js";
 import { parseLaunchValue, signatureMatches } from "./moodle-app-token-parse.js";
+import { launchTarget } from "../browser/select.js";
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
@@ -52,7 +53,7 @@ async function browserToken(siteUrl: string, channel: string): Promise<{ token: 
   const catchRedirect = (value: string | null | undefined): void => {
     if (!redirect && value?.startsWith("moodlemobile://")) redirect = value;
   };
-  const context = await chromium.launchPersistentContext(profile, { channel, headless: false, viewport: null });
+  const context = await chromium.launchPersistentContext(profile, { ...launchTarget(channel), headless: false, viewport: null });
   try {
     let closed = false;
     context.on("close", () => { closed = true; });
@@ -110,7 +111,7 @@ async function main(): Promise<void> {
   }
   if (args.includes("--status")) {
     if (!config.moodle.token) {
-      console.error("No Moodle app token configured. Run `npm run auth:moodle-app`.");
+      console.error("No Moodle app token configured. Run `study-connector signin moodle`.");
       process.exitCode = 1;
       return;
     }

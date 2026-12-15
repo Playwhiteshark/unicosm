@@ -5,6 +5,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { unionStorageStatePath } from "./browser-state.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
 import { browserProxyOptions } from "../browser/proxy.js";
+import { launchTarget } from "../browser/select.js";
 
 export interface UnionBrowserConfig {
   siteUrl: string;
@@ -196,7 +197,7 @@ export class UnionBrowserClient {
   }> {
     if (!this.profileExists) {
       throw new Error(
-        "Students' Union UCL is not authenticated locally. Run `npm run auth:union-browser`, complete UCL sign-in, then retry.",
+        "Students' Union UCL is not authenticated locally. Run `study-connector signin union`, complete UCL sign-in, then retry.",
       );
     }
 
@@ -221,14 +222,14 @@ export class UnionBrowserClient {
   private async assertAuthenticated(page: Page): Promise<void> {
     if (!sameHost(page.url(), this.config.siteUrl)) {
       throw new Error(
-        "Students' Union browser session left the Union host. Run `npm run auth:union-browser` locally and sign in again.",
+        "Students' Union browser session left the Union host. Run `study-connector signin union` locally and sign in again.",
       );
     }
 
     const current = new URL(page.url());
     if (current.pathname.startsWith("/user/login") || current.pathname.includes("/login-options")) {
       throw new Error(
-        "Students' Union browser session is no longer authenticated. Run `npm run auth:union-browser` locally and sign in again.",
+        "Students' Union browser session is no longer authenticated. Run `study-connector signin union` locally and sign in again.",
       );
     }
 
@@ -244,7 +245,7 @@ export class UnionBrowserClient {
 
     if (!authenticated) {
       throw new Error(
-        "Students' Union browser session could not confirm an authenticated account. Run `npm run auth:union-browser` locally and sign in again.",
+        "Students' Union browser session could not confirm an authenticated account. Run `study-connector signin union` locally and sign in again.",
       );
     }
   }
@@ -257,7 +258,7 @@ export class UnionBrowserClient {
 
     this.opening = (async () => {
       const browser = await chromium.launch({
-        channel: this.config.channel,
+        ...launchTarget(this.config.channel),
         headless: this.config.headless,
         ...browserProxyOptions(),
       });

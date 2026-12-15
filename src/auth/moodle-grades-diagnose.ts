@@ -1,10 +1,11 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import { chromium, type Page } from "playwright-core";
 
 import { loadConfig } from "../config.js";
 import { browserStorageStatePath } from "../moodle/browser-state.js";
 import { PAGE_FUNCTION_NAME_SHIM } from "../moodle/grades.js";
+import { launchTarget } from "../browser/select.js";
 
 /**
  * Sanitized structural probe of the Moodle grade reports for the stored
@@ -133,7 +134,7 @@ async function tableShape(page: Page) {
 async function main(): Promise<void> {
   const config = loadConfig().moodle;
   const storageState = browserStorageStatePath(config.browserProfile);
-  const browser = await chromium.launch({ channel: config.browserChannel, headless: config.browserHeadless });
+  const browser = await chromium.launch({ ...launchTarget(config.browserChannel), headless: config.browserHeadless });
   try {
     const context = await browser.newContext({ storageState, viewport: null });
     const page = await context.newPage();

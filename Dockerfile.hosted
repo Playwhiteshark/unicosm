@@ -13,6 +13,9 @@ RUN npm run build \
     && install -d -m 0700 /data /data/union-browser-profile /data/document-cache
 
 ENV NODE_ENV=production \
+    STUDY_CONNECTOR_HOME=/data \
+    STUDY_CONNECTOR_BROWSER=chromium \
+    UCL_MOODLE_BROWSER_HEADLESS=0 \
     UCL_MOODLE_BROWSER_PROFILE=/data/moodle-browser-profile \
     UCL_UNION_BROWSER_PROFILE=/data/union-browser-profile \
     UCL_DOCUMENT_CACHE_DIR=/data/document-cache

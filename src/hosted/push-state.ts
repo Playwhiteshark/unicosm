@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../load-settings.js";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +14,7 @@ import {
   parseHostedState,
   type HostedBrowserState,
 } from "./state-store.js";
+import { launchTarget } from "../browser/select.js";
 
 /**
  * Laptop-side helper for the hosted runtime.
@@ -43,7 +44,7 @@ function relevant(state: HostedBrowserState): HostedBrowserState {
 
 async function readMoodleProfile(profileDirectory: string, channel: string): Promise<HostedBrowserState> {
   if (!fs.existsSync(profileDirectory)) return { cookies: [], origins: [] };
-  const context = await chromium.launchPersistentContext(profileDirectory, { channel, headless: true });
+  const context = await chromium.launchPersistentContext(profileDirectory, { ...launchTarget(channel), headless: true });
   try {
     return await context.storageState() as HostedBrowserState;
   } finally {
@@ -99,7 +100,7 @@ async function main(): Promise<void> {
     : { cookies: [], origins: [] };
   const state = relevant(mergeHostedState(moodle, union));
   if (state.cookies.length === 0) {
-    throw new Error("No local sign-in cookies found. Run `npm run auth:moodle-browser` and/or `npm run auth:union-browser` first.");
+    throw new Error("No local sign-in cookies found. Run `study-connector signin recordings` and/or `study-connector signin union` first.");
   }
   console.error(`Uploading ${describeHostedState(state).cookieCount} sign-in cookies from ${path.basename(config.moodle.browserProfile)} and the Union state.`);
   const body = await call("/state", { method: "PUT", body: JSON.stringify(state) });
