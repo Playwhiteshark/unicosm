@@ -55,6 +55,9 @@ export class DiscoveryProvider {
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             redirect: "follow",
           });
+          if (response.headers.get("cf-mitigated") === "challenge") {
+            throw new Error(`UCL Discovery's bot check stopped this request (it challenges some server addresses, often Cloudflare's). Open the record directly: ${url}`);
+          }
           if (!response.ok) throw new Error(`UCL Discovery returned HTTP ${response.status}`);
 
           const html = await limitedText(response, MAX_RECORD_BYTES);

@@ -1,3 +1,4 @@
+import { searchSyracuse } from "../../../src/library/syracuse.js";
 import { DiscoveryProvider } from "../../../src/providers/discovery.js";
 import { TalisProvider } from "../../../src/providers/talis.js";
 import type { WorkerProfile } from "./profiles.js";
@@ -123,14 +124,13 @@ async function primoRecord(library: Library, recordId: string): Promise<ToolText
 }
 
 async function syracuseSearch(baseUrl: string, args: Record<string, unknown>): Promise<ToolText> {
-  const { searchSyracuse } = await import("../../../src/library/syracuse.js");
   try {
     const result = await searchSyracuse({
       baseUrl,
       query: String(args.query),
       limit: Number(args.limit ?? 10),
       page: Math.floor(Number(args.offset ?? 0) / Number(args.limit ?? 10)),
-      fetchImpl: fetch,
+      fetchImpl: (input, init) => fetch(input, init),
       userAgent: UA,
     });
     return { ok: true, text: JSON.stringify(result, null, 2) };

@@ -1,3 +1,4 @@
+import euBusinessSchool from "../../../profiles/eu-business-school.json";
 import ucl from "../../../profiles/ucl.json";
 import type { SiteChoice } from "./vault.js";
 
@@ -22,6 +23,7 @@ export interface WorkerProfile {
 
 export const BUNDLED_PROFILES: Record<string, Omit<WorkerProfile, "id">> = {
   ucl: { ...(ucl as Omit<WorkerProfile, "id">), unionSigninPath: "/ucl-login/start" },
+  "eu-business-school": euBusinessSchool as Omit<WorkerProfile, "id">,
 };
 
 type ProfileEnv = { UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };

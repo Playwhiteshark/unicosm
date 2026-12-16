@@ -34,7 +34,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
       runtime: "cloudflare-worker",
       university: profile?.name ?? null,
       moodleSite: profile?.moodleUrl ?? null,
-      moodle: state.moodle ? (state.moodle.invalidSince ? "sign-in expired" : `signed in since ${state.moodle.obtainedAt}`) : "not signed in",
+      moodle: !state.moodle ? "not signed in" : state.moodle.siteUrl !== profile?.moodleUrl ? `signed in to a different site (${state.moodle.siteUrl}); sign in again` : state.moodle.invalidSince ? "sign-in expired" : `signed in since ${state.moodle.obtainedAt}`,
       union: profile && moduleOn(profile, "union") ? (state.union ? (state.union.invalidSince ? "sign-in ended" : `signed in since ${state.union.obtainedAt}`) : "not signed in") : "not on",
       publicModules: profile ? ["readinglists", "library", "discovery"].filter((m) => moduleOn(profile, m)) : [],
       recordings: "need the computer helper",
