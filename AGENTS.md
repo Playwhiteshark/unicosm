@@ -40,9 +40,9 @@ Examples and templates contain variable names and clearly fake placeholders only
 
 Authentication rules:
 
-- Moodle uses the Moodle app token (`unicosm signin moodle`, `src/auth/moodle-app.ts`). Requests carry an honest `User-Agent`; never imitate the Moodle app or a browser to get past Cloudflare. Report challenges instead.
+- Moodle uses the Moodle app token (`unicosm signin moodle`, `src/auth/moodle-app.ts`; on Cloudflare only, the Worker's `/setup` pages in `relay-worker/src/builtin/pages.ts`). Requests carry Unicosm's own `User-Agent`. When a site's bot check challenges a request, report it with the address.
 - The RSS token on Moodle's Security keys page is not an API token. Never use it as one.
-- Never automate password or MFA replay, capture credentials remotely, or copy the user's normal browser profile. Sign-in uses a dedicated profile the student signs into themselves; deleting it must remain a valid way to revoke access.
+- Passwords and MFA codes are never stored or logged, and the user's normal browser profile is never copied. Sign-in happens on the university's own page, in a dedicated browser profile on a computer or a paste-back sign-in on the Worker. Where Moodle has its own username/password form, the Worker's setup page may send what the student types once to Moodle's official `login/token.php`. Revoking stays simple: deleting the browser profile, "forget everything" on `/setup`, cancelling the token in Moodle, or deleting the Worker.
 
 ## Where things live
 
@@ -56,11 +56,12 @@ Authentication rules:
 | `src/documents/`, `src/cache/` | extraction and the disposable document cache |
 | `src/hosted/` | always-on runtime, sign-in links, egress SOCKS |
 | `src/chatgpt/` | relay protocol, device companion and verification scripts |
-| `relay-worker/` | Cloudflare relay Worker (OAuth, device/runtime routing) |
+| `relay-worker/` | Cloudflare relay Worker (OAuth, device/runtime routing); `src/builtin/` serves Moodle, the Union and the public modules on Cloudflare alone |
+| `wrangler.jsonc`, `.dev.vars.example` (root) | the Cloudflare-only Worker for the Deploy button; `relay-worker/wrangler.jsonc` is the template `unicosm setup relay` uses |
 | `deploy/` | parameterised worked examples (Cloud Run, OCI, egress agent) |
 | `docs/` | current-truth documentation |
 
-Per-user data lives in the settings folder (`%APPDATA%\unicosm`, `~/Library/Application Support/unicosm`, `~/.local/share/unicosm`; `UNICOSM_HOME` moves it), never in the repository. Settings use the `UNICOSM_*` prefix (`STUDY_CONNECTOR_*` still works); existing `UCL_*` names are unchanged.
+Per-user data lives in the settings folder (`%APPDATA%\unicosm`, `~/Library/Application Support/unicosm`, `~/.local/share/unicosm`; `UNICOSM_HOME` moves it), or on Cloudflare only in the student's own Worker (`StudentVault` Durable Object and Worker secrets), never in the repository. Settings use the `UNICOSM_*` prefix (`STUDY_CONNECTOR_*` still works); existing `UCL_*` names are unchanged.
 
 ## Verification
 
