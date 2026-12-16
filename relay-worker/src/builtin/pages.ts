@@ -24,7 +24,7 @@ const cookieValue = (request: Request) => /(?:^|;\s*)unicosm_setup=([^;]+)/.exec
 const accessCookie = (value: string, maxAgeMs: number) => `${ACCESS_COOKIE}=${value}; Path=/setup; Max-Age=${Math.floor(maxAgeMs / 1000)}; HttpOnly; Secure; SameSite=Lax`;
 const date = (iso?: string) => (iso ? new Date(iso).toUTCString().replace(/:\d\d GMT$/, " UTC") : "");
 
-const PASTE_SCRIPT = `<script>document.querySelectorAll("[data-paste]").forEach(b=>b.addEventListener("click",async()=>{const box=document.getElementById(b.dataset.paste);if(box.value.trim()){box.form.requestSubmit();return}let denied=false;try{box.value=(await navigator.clipboard.readText()).trim()}catch(e){denied=true}if(box.value){box.form.requestSubmit()}else{box.focus();alert(denied?"Your browser didn't let this page read what you copied. Press and hold the box, choose Paste, then tap Paste and finish again.":"Nothing copied yet. Copy it first (step 2), then tap Paste and finish.")}}));</script>`;
+const PASTE_SCRIPT = `<script>const go=f=>f.requestSubmit?f.requestSubmit():f.submit();document.querySelectorAll("[data-paste]").forEach(b=>b.addEventListener("click",async()=>{const box=document.getElementById(b.dataset.paste);if(box.value.trim()){go(box.form);return}let denied=false;try{box.value=(await navigator.clipboard.readText()).trim()}catch(e){denied=true}if(box.value){go(box.form)}else{box.focus();alert(denied?"Your browser didn't let this page read what you copied. Press and hold the box, choose Paste, then tap Paste and finish again.":"Nothing copied yet. Copy it first (step 2), then tap Paste and finish.")}}));</script>`;
 
 /** The sign-ins a profile has, in the order "Sign in to everything" runs them. */
 type Step = "moodle" | "union";
