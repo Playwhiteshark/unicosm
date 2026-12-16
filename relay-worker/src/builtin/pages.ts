@@ -29,7 +29,7 @@ const PASTE_SCRIPT = `<script>document.querySelectorAll("[data-paste]").forEach(
 export async function handleSetup(request: Request, env: SetupEnv, origin: string): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/setup" && !url.pathname.startsWith("/setup/")) return null;
-  if (!env.PAIRING_SECRET) return page("Not ready", `<h1>Not ready</h1><p>This Worker has no PAIRING_SECRET secret yet. Set one (it's the code you'll type here), then reload.</p>`);
+  if (!env.PAIRING_SECRET || env.PAIRING_SECRET.length < 8) return page("Not ready", `<h1>Not ready</h1><p>This Worker has no PAIRING_SECRET yet (or it's shorter than 8 characters). Set it in the Cloudflare dashboard under the Worker's Settings → Variables and Secrets; it's the code you'll type here. Then reload.</p>`);
   const account = env.DEV_ACCOUNT_ID;
 
   // A private link from the assistant: turn it into a cookie and drop it from the address bar.

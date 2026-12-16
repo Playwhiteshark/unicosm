@@ -89,7 +89,8 @@
     "ssh-proxy": "node tools/server-ssh-proxy.mjs",
     "relay:accounts": "tsx tools/relay-accounts.ts",
     "prepublishOnly": "npm run check && npm run build",
-    "build:mcpb": "node scripts/build-mcpb.mjs"
+    "build:mcpb": "node scripts/build-mcpb.mjs",
+    "deploy": "npm ci --prefix relay-worker && node relay-worker/node_modules/wrangler/bin/wrangler.js deploy"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
@@ -110,5 +111,12 @@
     "@types/ws": "^8.18.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "PAIRING_SECRET": {
+        "description": "The code you'll type on your Worker's **/setup** page and when you connect your assistant. At least 8 characters; four random words work well. Keep it private."
+      }
+    }
   }
 }

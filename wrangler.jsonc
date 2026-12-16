@@ -1,0 +1,35 @@
+// Unicosm on Cloudflare only, for students without a computer to run it on.
+// Used by the "Deploy to Cloudflare" button in the README: Cloudflare copies
+// this repository to the student's GitHub, creates the KV namespace and
+// Durable Objects below in their own account, asks for PAIRING_SECRET
+// (see .dev.vars.example) and runs `npm run deploy`.
+//
+// The relay deployed by `unicosm setup relay` (with a computer helper) uses
+// relay-worker/wrangler.jsonc instead; keep the bindings of the two in step.
+{
+  "$schema": "relay-worker/node_modules/wrangler/config-schema.json",
+  "name": "unicosm",
+  "main": "relay-worker/src/index.ts",
+  "compatibility_date": "2026-09-13",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // No id: Cloudflare creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "DEVICE_SESSIONS", "class_name": "DeviceSession" },
+      { "name": "EGRESS_TUNNEL", "class_name": "EgressTunnel" },
+      { "name": "AUTH_LEDGER", "class_name": "AuthLedger" },
+      { "name": "STUDENT_VAULT", "class_name": "StudentVault" }
+    ]
+  },
+  "exports": {
+    "DeviceSession": { "type": "durable-object", "storage": "sqlite" },
+    "EgressTunnel": { "type": "durable-object", "storage": "sqlite" },
+    "AuthLedger": { "type": "durable-object", "storage": "sqlite" },
+    "StudentVault": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["23 5 * * *"] },
+  "secrets": { "required": ["PAIRING_SECRET"] },
+  "vars": { "DEV_ACCOUNT_ID": "local_account" }
+}

@@ -141,9 +141,14 @@ function signinConsumer(env: OAuthEnv, scope: string) {
   return (nonce: string, expiresAt: number) => authLedger(env).consumeOnce(`signin:${scope}:${nonce}`, expiresAt);
 }
 
+/** A secret counts only when it is set to something non-trivial; an unset one never matches. */
+function isSet(secret: string | undefined): secret is string {
+  return typeof secret === "string" && secret.length >= 8;
+}
+
 async function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): Promise<string | null> {
   const pairingSecret = form.get("pairing_secret");
-  if (typeof pairingSecret === "string" && constantTimeEqual(pairingSecret, env.PAIRING_SECRET)) {
+  if (typeof pairingSecret === "string" && isSet(env.PAIRING_SECRET) && constantTimeEqual(pairingSecret, env.PAIRING_SECRET)) {
     return env.DEV_ACCOUNT_ID;
   }
 
@@ -166,6 +171,7 @@ async function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): Promi
   if (
     reviewerUsername === REVIEWER_ACCOUNT_ID
     && typeof reviewerPassword === "string"
+    && isSet(env.REVIEWER_PAIRING_SECRET)
     && constantTimeEqual(reviewerPassword, env.REVIEWER_PAIRING_SECRET)
   ) {
     return REVIEWER_ACCOUNT_ID;
@@ -174,7 +180,8 @@ async function resolveAuthorizationAccount(form: FormData, env: OAuthEnv): Promi
 }
 
 async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> {
-  if (request.headers.get("Authorization") !== `Bearer ${env.DEVICE_TOKEN}`) {
+  // No DEVICE_TOKEN (a Worker deployed for phone-only use) means no computer helper can connect.
+  if (!isSet(env.DEVICE_TOKEN) || request.headers.get("Authorization") !== `Bearer ${env.DEVICE_TOKEN}`) {
     return new Response("Unauthorized", { status: 401 });
   }
   if (request.headers.get("x-ucl-account") !== env.DEV_ACCOUNT_ID) {
