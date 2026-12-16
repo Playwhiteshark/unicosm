@@ -147,7 +147,8 @@ export function srtToTranscript(srt: string): { text: string; cueCount: number }
     if (!text) continue;
     cueCount += 1;
     let speaker = "";
-    const speakerMatch = text.match(/^(Speaker \d+|[A-Z][\w .'-]{0,40}):\s+/);
+    // Only "Speaker <n>" or an ALL-CAPS name ("DR SMITH:") is a label; "Note:" or "Step 1:" is speech.
+    const speakerMatch = text.match(/^(Speaker \d+|\p{Lu}[\p{Lu} .'-]{0,38}[\p{Lu}.]):\s+/u);
     if (speakerMatch?.[1]) {
       speaker = speakerMatch[1];
       text = text.slice(speakerMatch[0].length);

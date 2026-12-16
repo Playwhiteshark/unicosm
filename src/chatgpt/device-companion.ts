@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket, { type RawData } from "ws";
 
 import { ProductionMcpSession } from "./production-mcp-session.js";
+import { splitMissingTools } from "./production-tool-policy.js";
 import type { CompanionToolExecutor } from "./relay-companion-handler.js";
 import {
   parseRelayToolCall,
@@ -51,8 +52,32 @@ export function loadDeviceCompanionConfig(env: NodeJS.ProcessEnv = process.env):
   };
 }
 
+export type CompanionSession = Pick<ProductionMcpSession, "connect" | "auditTools" | "callTool" | "close">;
+
+export function toolNotSwitchedOnMessage(tool: string): string {
+  return `${tool} is not switched on for this university/profile.`;
+}
+
+/**
+ * Wrap the local executor so calls for approved tools that this connector
+ * does not offer (an optional module that is off) fail with a clear message
+ * instead of reaching the local server.
+ */
+export function gateUnavailableTools(
+  executor: CompanionToolExecutor,
+  unavailable: () => ReadonlySet<string>,
+): CompanionToolExecutor {
+  return {
+    async callTool(name, argumentsValue) {
+      if (unavailable().has(name)) throw new Error(toolNotSwitchedOnMessage(name));
+      return await executor.callTool(name, argumentsValue);
+    },
+  };
+}
+
 export class DeviceCompanion {
   private readonly executor: CompanionToolExecutor;
+  private unavailableTools: ReadonlySet<string> = new Set();
   private socket: WebSocket | undefined;
   private reconnectTimer: NodeJS.Timeout | undefined;
   private reconnectAttempt = 0;
@@ -60,18 +85,25 @@ export class DeviceCompanion {
 
   constructor(
     private readonly config: DeviceCompanionConfig,
-    private readonly session: ProductionMcpSession = new ProductionMcpSession(),
+    private readonly session: CompanionSession = new ProductionMcpSession(),
   ) {
-    this.executor = session;
+    this.executor = gateUnavailableTools(session, () => this.unavailableTools);
   }
 
   async start(): Promise<void> {
     await this.session.connect();
     const audit = await this.session.auditTools();
-    if (audit.missing.length > 0) {
+    const missing = splitMissingTools(audit.missing);
+    if (missing.core.length > 0) {
       await this.session.close();
-      throw new Error(`Local connector is missing approved tools: ${audit.missing.join(", ")}`);
+      throw new Error(`Local connector is missing required tools: ${missing.core.join(", ")}`);
     }
+    if (missing.optional.length > 0) {
+      console.error(
+        `UCL Study Companion: not switched on for this university/profile, calls will be refused: ${missing.optional.join(", ")}.`,
+      );
+    }
+    this.unavailableTools = new Set(missing.optional);
     this.openSocket();
   }
 

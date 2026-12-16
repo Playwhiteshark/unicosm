@@ -44,7 +44,6 @@ export interface MoodleAppTokenFile {
   version: 1;
   siteUrl: string;
   token: string;
-  privateToken?: string;
   obtainedAt: string;
 }
 

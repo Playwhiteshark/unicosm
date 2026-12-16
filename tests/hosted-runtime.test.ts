@@ -185,6 +185,41 @@ test("Panopto SRT becomes merged, timestamped transcript lines", async () => {
   assert.deepEqual(text.split("\n"), ["[00:00:00] Speaker 1: Yeah. No. So today, springs.", "[00:01:02] Speaker 2: Question?"]);
 });
 
+test("Panopto speaker labels are only Speaker <n> or ALL-CAPS names, and only they carry forward", async () => {
+  const { srtToTranscript } = await import("../src/moodle/panopto.js");
+  const cue = (n: number, start: string, text: string) => `${n}\n${start},000 --> ${start},900\n${text}\n`;
+  const srt = [
+    cue(1, "00:00:01", "Speaker 1: Welcome back."),
+    cue(2, "00:00:05", "Note: this is on the exam."),
+    cue(3, "00:00:09", "Example 3: a mass on a spring."),
+    cue(4, "00:01:00", "Step 1: write down Hooke's law."),
+    cue(5, "00:02:00", "DR O'BRIEN-SMITH: Any questions?"),
+    cue(6, "00:02:04", "JOHN: Is this assessed?"),
+    cue(7, "00:03:00", "Yes, in week 5."),
+    cue(8, "00:04:00", "Résumé: still speech."),
+    cue(9, "00:05:00", "A: one letter is not a name."),
+    cue(10, "00:05:30", "JOSÉ: Thanks."),
+  ].join("\n");
+  const { text, cueCount } = srtToTranscript(srt);
+  assert.equal(cueCount, 10);
+  assert.deepEqual(text.split("\n"), [
+    "[00:00:01] Speaker 1: Welcome back. Note: this is on the exam. Example 3: a mass on a spring.",
+    "[00:01:00] Speaker 1: Step 1: write down Hooke's law.",
+    "[00:02:00] DR O'BRIEN-SMITH: Any questions?",
+    "[00:02:04] JOHN: Is this assessed?",
+    "[00:03:00] JOHN: Yes, in week 5.",
+    "[00:04:00] JOHN: Résumé: still speech.",
+    "[00:05:00] JOHN: A: one letter is not a name.",
+    "[00:05:30] JOSÉ: Thanks.",
+  ]);
+});
+
+test("Panopto captions without labels never invent a speaker from a capitalised prefix", async () => {
+  const { srtToTranscript } = await import("../src/moodle/panopto.js");
+  const srt = "1\n00:00:01,000 --> 00:00:03,000\nNote: units are metres.\n\n2\n00:01:10,000 --> 00:01:12,000\nThen we integrate.\n";
+  assert.deepEqual(srtToTranscript(srt).text.split("\n"), ["[00:00:01] Note: units are metres.", "[00:01:10] Then we integrate."]);
+});
+
 test("Panopto session rows map to safe recording summaries", async () => {
   const { summarizeSessions, isPanoptoHost, panoptoListFrameInfo } = await import("../src/moodle/panopto.js");
   const rows = summarizeSessions([

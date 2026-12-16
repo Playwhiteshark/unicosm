@@ -71,7 +71,8 @@ The relay forwards calls to the computer running `unicosm helper`.
 - Is the computer on and is the helper running? Start it with `npx -y unicosm-mcp helper` (or `unicosm start`) and watch for a "connected to relay" line. "relay disconnected; retrying" means it can't reach the relay; check the internet connection and the relay address.
 - `status` should show `Helper settings: present`. If `missing`, run `setup relay` again from the clone.
 - If setup was asked to start the helper at login: Windows uses a Task Scheduler task, macOS a LaunchAgent, Linux a systemd user service. Check that it's enabled.
-- "Local connector is missing approved tools" means the helper's local server doesn't offer a tool the relay expects; usually the computer's code is older or newer than the relay. Update both and redeploy the relay with `setup relay`.
+- "Local connector is missing required tools" means the helper's local server doesn't offer one of the core tools (status, document cache, Moodle); usually the computer's code is older or newer than the relay. Update both and redeploy the relay with `setup relay`.
+- "<tool> is not switched on for this university/profile" is expected when that module (recordings, Union, reading lists, library, Discovery) is off in this setup; the helper still runs. Switch the module on with `unicosm setup` if the university has it, then restart the helper.
 
 ## Relay pairing problems
 
