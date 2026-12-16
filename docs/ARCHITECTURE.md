@@ -332,6 +332,33 @@ The tool posts, replies, subscribes and marks nothing, and stores nothing. Moodl
 
 Broad scholarly discovery starts with Primo. The Discovery adapter handles a known public repository record and one explicitly selected same-host OA file; it is not a generic URL fetcher.
 
+## Relay Worker built-in runtime
+
+For the Cloudflare-only way to run it ([`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer)), the relay Worker answers tools itself from [`relay-worker/src/builtin/`](../relay-worker/src/builtin). It reuses runtime-agnostic connector code rather than a second implementation: `MoodleWsClient`/`TokenMoodleClient` with the same `READ_ONLY_FUNCTIONS` allowlist, the Talis and UCL Discovery providers, the Syracuse client and the Moodle app-link parser (`src/auth/moodle-app-token-parse.ts`). Primo is called through Primo VE's public REST search API directly, because the Python child cannot run in a Worker.
+
+Routing for the owner account, in the relay's `forward` (`relay-worker/src/index.ts`):
+
+```text
+tool call
+  -> RUNTIME_URL set?                 -> always-on runtime
+  -> runBuiltin (builtin/runtime.ts)  -> answered in the Worker when a university is chosen
+                                         and the tool is a Moodle, Union or public tool
+  -> DeviceSession WebSocket          -> computer helper, if connected
+  -> otherwise                        -> "needs Unicosm running on a computer" for helper-only tools
+```
+
+`HELPER_ONLY_TOOLS` (recordings, transcripts, `document_search`, `document_cache_status`, `library_suggest`, `library_cite`) always skip the Worker. With no university chosen, every call goes to the helper as before.
+
+Inside the Worker:
+
+- **Sign-ins** live in the `StudentVault` Durable Object, one per account (see [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker)). Moodle file IDs are opaque and short-lived as on a computer, and are kept in the vault between requests.
+- **Moodle** tools call Moodle's web services with the app token. `moodle_read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters. Nothing is cached.
+- **Students' Union** pages are read with plain HTTPS and the stored session cookies, the same account sections as the local module, text capped at 40,000 characters. Refreshed cookies are written back to the vault.
+- **Public modules**: reading lists (Talis), library search (Primo VE, or Syracuse) and `library_record` (Primo), and UCL Discovery records, as the profile switches them on.
+- **`/setup` pages** (`pages.ts`) choose the university and run the sign-ins; a daily cron trigger checks the Moodle token and keeps the union session in use.
+
+It is configured for the Workers Free plan (10 ms CPU and 50 subrequests per request at the time of writing).
+
 ## Metadata versus content
 
 Provider discovery/structure and full content remain separate:
@@ -361,4 +388,7 @@ src/
 ├── hosted/           always-on server runtime, sign-in links, egress tunnel
 ├── chatgpt/          relay protocol, companion and verification scripts
 └── mcp/              child-MCP helper
+relay-worker/src/     Cloudflare relay (OAuth, device/runtime routing)
+└── builtin/          tools the Worker answers itself (Cloudflare only)
+wrangler.jsonc        root Worker config for the "Deploy to Cloudflare" button
 ```

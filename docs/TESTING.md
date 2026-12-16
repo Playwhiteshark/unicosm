@@ -48,7 +48,8 @@ Synthetic/public tests cover:
 - home-egress frame encoding, hostname label-boundary policy and a fully local SOCKS/WebSocket/TCP echo integration path;
 - egress admin-agent exact-target enforcement and byte-for-byte parity between the SSH proxy's standalone frame codec and the canonical egress protocol;
 - relay client stream cleanup on disconnect/replacement, including pending OPEN cancellation, replacement races and isolation from relay-owned streams;
-- egress agent replacement of a stale duplicate stream ID without weakening the admin target allowlist.
+- egress agent replacement of a stale duplicate stream ID without weakening the admin target allowlist;
+- the relay Worker's built-in runtime (`tests/relay-builtin.test.ts`): setup access values verify only for the same secret, account and lifetime, and setup links point at the Worker's own `/setup`; Moodle addresses are normalised from what a student pastes; the launch URL always asks for the confirmation page and keeps the passport; tokens are accepted from any app scheme (including a branded app) only with a matching signature, and web addresses are refused; HTML helpers keep links and readable text.
 
 Use synthetic fixtures for cache/retrieval behavior. Never check a real authenticated Moodle page, browser state, cookie, sesskey, final private file URL or licensed document into the repository merely to make a test convenient.
 
@@ -68,6 +69,10 @@ Real-account checks are explicit, opt-in and local; CI never holds credentials. 
 10. recovery by signing in again, followed by a successful course listing and selected PDF fetch/extraction.
 
 The fetched file should pass PDF header/EOF integrity checks before extraction. No real account material is copied into CI as a result.
+
+### Cloudflare-only Worker
+
+The built-in runtime was checked end to end on a test deployment of the root `wrangler.jsonc`: OAuth sign-in with the pairing code, then MCP `tools/list` and `tools/call` against the Worker's `/mcp`.
 
 ## Moodle verification commands
 

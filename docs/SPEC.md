@@ -93,6 +93,10 @@ ucl_discovery_search(query, filters?)   # not implemented
 
 Authoritative for the student's own account state (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items), through `union_status` and `union_account_section`. See [`STUDENT-UNION-INTEGRATION.md`](./STUDENT-UNION-INTEGRATION.md).
 
+## Where the tools run
+
+The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer or always-on runtime every tool is available. In the Cloudflare-only way, the relay Worker serves `connector_status`, the Moodle tools except recordings, the Students' Union tools, reading lists, `library_search`, `library_record` (Primo) and `ucl_discovery_record` itself; recordings, transcripts, the document cache tools, `library_suggest` and `library_cite` need a connected computer helper and otherwise say so. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
+
 ## V1 functional scope
 
 V1 proves a useful end-to-end retrieval path rather than complete every provider feature.

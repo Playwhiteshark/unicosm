@@ -86,6 +86,8 @@ one-time headed browser login
 
 The Union gets its own dedicated browser profile. Moodle and Union cookies are not mixed.
 
+On a Cloudflare-only Worker there is no browser: the student signs in on Microsoft in their own browser, pastes the union's return address into the Worker's `/setup` page, and the Worker then reads the same account sections over plain HTTPS with the union's session cookies. See [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker).
+
 The connector never asks for or stores the UCL password. Identity-provider DOM/state is not copied into the reusable session file.
 
 ## Local tools

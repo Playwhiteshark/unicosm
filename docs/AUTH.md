@@ -2,7 +2,7 @@
 
 ## Decision
 
-Moodle uses the **Moodle app (mobile web service) token**. `unicosm signin moodle` (developers: `npm run auth:moodle-app`) opens a visible browser at Moodle's own app-launch page (`/admin/tool/mobile/launch.php?service=moodle_mobile_app`), the student signs in with their normal university SSO, and Moodle hands back the same token the official Moodle app gets. The connector then calls Moodle's REST API (`webservice/rest/server.php`) and file endpoint (`webservice/pluginfile.php`) directly. No browser, cookies or home egress are needed for Moodle after sign-in, so this also works from a cloud host.
+Moodle uses the **Moodle app (mobile web service) token**. `unicosm signin moodle` (developers: `npm run auth:moodle-app`) opens a visible browser at Moodle's own app-launch page (`/admin/tool/mobile/launch.php?service=moodle_mobile_app`), the student signs in with their normal university SSO, and Moodle hands back the same token the official Moodle app gets. The connector then calls Moodle's REST API (`webservice/rest/server.php`) and file endpoint (`webservice/pluginfile.php`) directly. No browser, cookies or home egress are needed for Moodle after sign-in, so this also works from a cloud host. A Cloudflare-only Worker uses the same launch page from the student's own browser; see [Sign-in on a Cloudflare-only Worker](#sign-in-on-a-cloudflare-only-worker).
 
 How the sign-in hands the token back:
 
@@ -223,7 +223,41 @@ Revoking: delete the token file, or remove the secret, and reset "Moodle mobile 
 
 When the token expires, tools say "Moodle rejected the connector's Moodle app token". Run `unicosm signin moodle` again (and `set-moodle-token.ps1` for Cloud Run). The token's lifetime is set by the university.
 
-Do not use username/password calls to `/login/token.php` for UCL SSO and do not automate Microsoft credentials.
+The computer sign-in never uses username/password calls to `/login/token.php`. The Cloudflare-only Worker offers such a form only where Moodle's own login page has a username/password form (see below); UCL signs in through Microsoft SSO, where that form is not offered. Microsoft credentials are never automated.
+
+## Sign-in on a Cloudflare-only Worker
+
+In the Cloudflare-only way to run it ([`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer)) there is no local browser to catch Moodle's hand-off, so the student does the sign-in in their own browser and pastes the result into the Worker's `/setup` pages. The code is in [`relay-worker/src/builtin/`](../relay-worker/src/builtin).
+
+**Opening `/setup`.** The pages open with either:
+
+- the pairing code (`PAIRING_SECRET`), compared in constant time; or
+- a private link `https://<your-worker>/setup?k=...` that tool errors include when a sign-in is missing or has stopped working. `k` is an expiry time plus an HMAC-SHA256 signature over the account and that time, keyed from `PAIRING_SECRET` (`links.ts`). It works for 2 hours, and the page drops it from the address bar straight away.
+
+Either one sets a signed cookie (`Path=/setup`, `HttpOnly`, `Secure`, `SameSite=Lax`): 30 days after the pairing code, 2 hours after a link. Changing `PAIRING_SECRET` invalidates every link and cookie.
+
+**Choosing the university.** The student picks a bundled profile (`ucl`, `eu-business-school`) or types any Moodle address. For an address the Worker calls Moodle's public `tool_mobile_get_public_config` and refuses the site if the Moodle app (mobile web services) is switched off there.
+
+**Moodle**, three ways:
+
+1. **Paste the app link (normal).** The page opens Moodle's official app-launch URL, `admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=<random>&urlscheme=moodlemobile&confirmed=1` (or the `launchurl` the site's public config gives). The student signs in normally, including SSO and MFA, then copies the "open the app" link instead of tapping it and pastes it back within 20 minutes. Any URL scheme is accepted, so universities with their own branded Moodle app work. The Worker checks the signature against `md5(wwwroot + passport)` for this sign-in and keeps only the web-service token, as on a computer.
+2. **Paste a token.** A bare 32-character hexadecimal Moodle app token (for example one from `unicosm signin moodle`) is accepted as it is.
+3. **Username and password.** Only where Moodle's public config reports `showloginform: 1` (Moodle's own login page has a username/password form, not only SSO). The Worker sends them once to Moodle's official `login/token.php` with `service=moodle_mobile_app` and keeps the token it gets back. The password is not stored.
+
+Each way ends with `core_webservice_get_site_info`, and the token is kept only if Moodle accepts it.
+
+**Students' Union** (UCL: a Drupal site with "Login via UCL", which goes to Microsoft). The Worker starts the union's own sign-in (`unionSigninPath`, `/ucl-login/start` for UCL, or the university sign-in link it finds on `/user/login`) and keeps the cookies from that start. The student signs in on Microsoft in their own browser and ends on the union's return address, which may say the sign-in failed because the browser lacks the Worker's cookies. They copy that whole address and paste it back within 15 minutes; the Worker replays it with the cookies it kept and checks that the union now shows a signed-in page. After that the union's pages are read with plain HTTPS requests carrying the session cookies, no browser.
+
+**Where sign-ins are stored.** In a per-account `StudentVault` Durable Object in the student's own Cloudflare account: the chosen university, the Moodle token and site, the union cookies, sign-ins in progress, and short-lived Moodle file IDs (at most 500, dropped when they expire). Nothing goes to any server other than the student's own Worker and the university's sites. Tool results never contain the token or cookies, and setup-page errors blank out `token=` values.
+
+**Renewal.** A daily cron trigger (`23 5 * * *`) calls `core_webservice_get_site_info` with the token and marks it invalid if Moodle rejects it. Moodle tokens usually last about 12 weeks (`tokenduration`, a site setting). The same run visits the union once, which keeps its session in use, refreshes the cookies and marks the sign-in ended if the union no longer shows a signed-in page: the union's Drupal session ends on the server after about two days without use, even though its cookie lasts about 23 days. When a sign-in has stopped working, the next tool call returns a private 2-hour setup link instead of data.
+
+**Revoking.**
+
+- **Forget all sign-ins** on the `/setup` page deletes everything in the vault.
+- Moodle → Preferences → Security keys → reset "Moodle mobile web service" cancels the token at Moodle.
+- Changing `PAIRING_SECRET` invalidates setup links and cookies (assistant grants are separate OAuth grants).
+- Deleting the Worker in the Cloudflare dashboard ends all access through it. Use **Forget all sign-ins** first so the stored sign-ins are deleted as well.
 
 ## Forbidden approaches
 
