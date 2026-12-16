@@ -7,6 +7,31 @@ export interface LaunchTokens {
 }
 
 /**
+ * Moodle's app-launch page for one sign-in request. confirmed=1 makes
+ * launch.php render its "open the app" page (a#launchapp) on every platform,
+ * not only on phones, so there is always a link to read.
+ */
+export function appLaunchUrl(siteUrl: string, passport: string, launchUrl?: string): string {
+  const base = launchUrl ?? `${siteUrl.replace(/\/+$/, "")}/admin/tool/mobile/launch.php`;
+  return `${base}?service=moodle_mobile_app&passport=${encodeURIComponent(passport)}&urlscheme=moodlemobile&confirmed=1`;
+}
+
+/** Web and file schemes are never an app-launch link, even if followed by `token=`. */
+const NOT_APP_SCHEMES = new Set(["http", "https", "ws", "wss", "ftp", "file"]);
+
+/**
+ * Is this Moodle's final app-launch link, `<scheme>://token=<base64>`?
+ * The scheme is `moodlemobile` unless the site sets `forcedurlscheme` (a
+ * university's own branded Moodle app), in which case launch.php uses that
+ * scheme instead of the one requested. Any URL scheme is accepted except
+ * web and file schemes.
+ */
+export function isAppLaunchLink(value: string): boolean {
+  const scheme = value.trim().match(/^([a-z][a-z0-9+.-]*):\/\/token=/i)?.[1];
+  return scheme !== undefined && !NOT_APP_SCHEMES.has(scheme.toLowerCase());
+}
+
+/**
  * The Moodle app login ends with a redirect to
  *   <scheme>://token=<base64("signature:::token[:::privatetoken]")>
  * where signature = md5(siteUrl + passport). Accepts the whole redirect URL,

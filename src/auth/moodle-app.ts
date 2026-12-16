@@ -3,7 +3,7 @@
  * resulting Moodle app (mobile web service) token for the connector.
  *
  *   npm run auth:moodle-app                 headed browser, normal SSO
- *   npm run auth:moodle-app -- --paste      read a token or moodlemobile:// link from stdin
+ *   npm run auth:moodle-app -- --paste      read a token or app link (moodlemobile://token=...) from stdin
  *   npm run auth:moodle-app -- --status     check the saved token
  *   npm run auth:moodle-app -- --forget     delete the saved token file
  *
@@ -23,7 +23,7 @@ import { chromium } from "playwright-core";
 
 import { loadConfig, moodleAppTokenFile, type MoodleAppTokenFile } from "../config.js";
 import { MoodleWsClient, WS_USER_AGENT } from "../moodle/ws-client.js";
-import { parseLaunchValue, signatureMatches } from "./moodle-app-token-parse.js";
+import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, signatureMatches } from "./moodle-app-token-parse.js";
 import { launchTarget } from "../browser/select.js";
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
@@ -47,11 +47,12 @@ async function publicConfig(siteUrl: string): Promise<{ wwwroot?: string; launch
 async function browserToken(siteUrl: string, channel: string): Promise<{ token: string; privateToken?: string }> {
   const site = (await publicConfig(siteUrl)) ?? {};
   const passport = randomBytes(8).toString("hex");
-  const launch = `${site.launchurl ?? `${siteUrl}/admin/tool/mobile/launch.php`}?service=moodle_mobile_app&passport=${passport}&urlscheme=moodlemobile`;
+  const launch = appLaunchUrl(siteUrl, passport, site.launchurl);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "ucl-moodle-app-login-"));
   let redirect: string | undefined;
+  // Sites with their own branded app set forcedurlscheme, so the scheme is not always moodlemobile://.
   const catchRedirect = (value: string | null | undefined): void => {
-    if (!redirect && value?.startsWith("moodlemobile://")) redirect = value;
+    if (!redirect && value && isAppLaunchLink(value)) redirect = value.trim();
   };
   const context = await chromium.launchPersistentContext(profile, { ...launchTarget(channel), headless: false, viewport: null });
   try {
@@ -63,15 +64,15 @@ async function browserToken(siteUrl: string, channel: string): Promise<{ token: 
     const page = context.pages()[0] ?? (await context.newPage());
     console.error(`A browser window is opening at ${siteUrl}. Sign in there as you normally would.`);
     page.goto(launch).catch(() => {
-      // The final redirect to moodlemobile:// aborts navigation; that is the success case.
+      // The final redirect to the app's URL scheme aborts navigation; that is the success case.
     });
     const deadline = Date.now() + LOGIN_TIMEOUT_MS;
     while (!redirect && !closed && Date.now() < deadline) {
       for (const p of context.pages()) {
-        const href = await p
-          .evaluate(() => (document.querySelector('a[href^="moodlemobile://"]') as HTMLAnchorElement | null)?.href ?? null)
-          .catch(() => null);
-        catchRedirect(href);
+        const hrefs = await p
+          .evaluate(() => Array.from(document.querySelectorAll('a[href*="://token="]'), (a) => a.getAttribute("href") ?? ""))
+          .catch(() => [] as string[]);
+        for (const href of hrefs) catchRedirect(href);
       }
       await new Promise((resolve) => setTimeout(resolve, 750));
     }
