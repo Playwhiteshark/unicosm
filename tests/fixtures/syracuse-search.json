@@ -1,0 +1,123 @@
+{
+  "errors": [],
+  "executionDuration": 12,
+  "message": null,
+  "success": true,
+  "d": {
+    "FacetCollectionList": [
+      {
+        "FacetField": "TypeOfDocument_exact",
+        "FacetId": 1,
+        "FacetLabel": "Type de document",
+        "FacetList": [
+          {
+            "Count": 14,
+            "IsSelected": false,
+            "Label": "Livre"
+          },
+          {
+            "Count": 6,
+            "IsSelected": false,
+            "Label": "Vidéo"
+          },
+          {
+            "Count": 3,
+            "DisplayLabel": "Pages du site",
+            "IsSelected": false,
+            "Label": "Page du Portail"
+          }
+        ]
+      },
+      {
+        "FacetField": "Language_exact",
+        "FacetId": 2,
+        "FacetLabel": "Langue",
+        "FacetList": []
+      }
+    ],
+    "HtmlResult": null,
+    "Query": {
+      "FacetFilter": "{}",
+      "ForceSearch": true,
+      "Page": 0,
+      "QueryString": "orbital gardening",
+      "ResultSize": 10,
+      "ScenarioCode": "DEFAULT",
+      "SearchTerms": "orbital gardening"
+    },
+    "Results": [
+      {
+        "CompactResult": "<h3 class=\"title\">ignored</h3>",
+        "FriendlyUrl": "https://catalogue.example.edu/Default/doc/SYRACUSE/501/orbital-gardening-for-beginners",
+        "HasDigitalReady": false,
+        "HasPrimaryDocs": true,
+        "PrimaryDocs": [
+          {
+            "Label": "Read online",
+            "Link": "https://ebooks.example.com/books/9780000000017"
+          },
+          {
+            "Label": "Not a web link",
+            "Link": "javascript:void(0)"
+          }
+        ],
+        "Resource": {
+          "AvNt": null,
+          "BasketCount": 0,
+          "Crtr": "Ada Example; Ben Placeholder",
+          "Culture": 1036,
+          "Desc": "A <b>made-up</b> textbook about growing vegetables in orbit.&nbsp;It covers soil, light &amp; water.<br/><br/>",
+          "Frmt": "MONO",
+          "Id": "isbn:978-0-00-000001-7",
+          "RscBase": "SYRACUSE",
+          "RscId": "501",
+          "RscUid": 9001,
+          "Subj": "Gardening/Space",
+          "Ttl": "Orbital Gardening for Beginners",
+          "Type": "Livre"
+        },
+        "SeekForHoldings": true
+      },
+      {
+        "FriendlyUrl": "https://elsewhere.example.net/doc/502",
+        "PrimaryDocs": [],
+        "Resource": {
+          "Desc": "Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence. Lorem ipsum dolor sit amet, synthetic description sentence.",
+          "Dt": "2021",
+          "Frmt": "MONE",
+          "Id": "isbn:978-0-00-000002-4",
+          "Pbls": "Imaginary Press",
+          "RscBase": "SYRACUSE",
+          "RscId": "502",
+          "Ttl": "Hydroponics in Microgravity / Cara Fictional",
+          "Type": "Livre numérique"
+        }
+      },
+      {
+        "FriendlyUrl": "https://catalogue.example.edu/Default/doc/SYRACUSE/503/lesson-3-seed-trays-mp4",
+        "Resource": {
+          "Frmt": "AUVI",
+          "Id": "title:lesson-3-seed-trays.mp4",
+          "RscBase": "SYRACUSE",
+          "RscId": "503",
+          "Ttl": "lesson-3-seed-trays.mp4",
+          "Type": "Vidéo"
+        }
+      },
+      {
+        "FriendlyUrl": "https://catalogue.example.edu/Default/doc/SYRACUSE/504/no-resource"
+      }
+    ],
+    "SearchInfo": {
+      "NBResults": 23,
+      "Page": 0,
+      "PageMax": 2,
+      "PageSizeResult": [
+        10,
+        5,
+        25,
+        50
+      ]
+    }
+  }
+}
