@@ -10,6 +10,7 @@ import { loadConfig, PRIMO_UPSTREAM_COMMIT } from "./config.js";
 import { DiscoveryProvider } from "./providers/discovery.js";
 import { MoodleProvider } from "./providers/moodle.js";
 import { PrimoProvider } from "./providers/primo.js";
+import { SyracuseProvider } from "./providers/syracuse.js";
 import { TalisProvider } from "./providers/talis.js";
 import { UnionProvider } from "./providers/union.js";
 
@@ -20,6 +21,7 @@ const enabled = config.providers;
 const moodle = new MoodleProvider(config.moodle, documentCache, { recordings: enabled.has("recordings") });
 const union = new UnionProvider(config.union);
 const primo = new PrimoProvider(config.primo);
+const syracuse = new SyracuseProvider(config.syracuse);
 const talis = new TalisProvider(config.readingListsBaseUrl);
 const discovery = new DiscoveryProvider(config.discoveryBaseUrl);
 
@@ -36,7 +38,7 @@ export function createServer(): McpServer {
     {
       instructions: [
         "Unicosm is read-only with respect to authoritative UCL/provider data.",
-        "Use Moodle tools for the student's enrolled course content and moodle_course_grades for their own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: moodle_quiz_results), Students' Union tools for the student's authenticated Union account state, ReadingLists tools for lecturer-curated lists, library_* for broad UCL Explore discovery, and ucl_discovery_* for a known UCL Discovery open-access record/file.",
+        "Use Moodle tools for the student's enrolled course content and moodle_course_grades for their own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: moodle_quiz_results), Students' Union tools for the student's authenticated Union account state, ReadingLists tools for lecturer-curated lists, library_* for broad library catalogue discovery (UCL Explore at UCL), and ucl_discovery_* for a known UCL Discovery open-access record/file.",
         "When the student names a Moodle activity without a course (\"open the IPAC thing\", \"have I done lab 7?\"), call moodle_find_activity first rather than guessing a course; its completion field says whether they have done it (\"not-tracked\" is not \"not done\"). For deadlines or instructions staff posted, read moodle_announcements for the course.",
         "For the student's own Union memberships, bookings, tickets, orders, elections or account state, prefer authenticated union_* data over public Union listings when both exist.",
         "Use document_search only for local extracted text from documents the user explicitly read earlier; it never crawls providers.",
@@ -90,6 +92,13 @@ export function createServer(): McpServer {
               auth: "public discovery endpoint",
               upstreamCommit: PRIMO_UPSTREAM_COMMIT,
             },
+            ...(config.libraryType === "syracuse" ? {
+              syracuse: {
+                enabled: syracuse.enabled,
+                baseUrl: config.syracuse.baseUrl,
+                auth: "public catalogue search service",
+              },
+            } : {}),
             discovery: {
               enabled: enabled.has("discovery"),
               baseUrl: config.discoveryBaseUrl,
@@ -106,7 +115,10 @@ export function createServer(): McpServer {
   moodle.register(server);
   if (enabled.has("union")) union.register(server);
   if (enabled.has("readinglists")) talis.register(server);
-  if (enabled.has("library")) primo.register(server);
+  if (enabled.has("library")) {
+    if (config.libraryType === "syracuse") syracuse.register(server);
+    else primo.register(server);
+  }
   if (enabled.has("discovery")) discovery.register(server);
   return server;
 }

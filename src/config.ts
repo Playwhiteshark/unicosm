@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { resolveBrowser } from "./browser/select.js";
 import { dataPath } from "./paths.js";
-import { loadProfile } from "./profiles.js";
+import { libraryType, loadProfile, type LibraryType } from "./profiles.js";
 
 export const PRIMO_MCP_CONSTRAINT = "mcp>=1.2,<2";
 export const PRIMO_UPSTREAM_COMMIT = "9637a0d31df506db0aecec181d33c3b09d8c88ac";
@@ -36,6 +36,12 @@ export interface PrimoConfig {
   env: Record<string, string>;
 }
 
+export interface SyracuseConfig {
+  enabled: boolean;
+  /** Catalogue address, e.g. https://library.example.edu. */
+  baseUrl: string;
+}
+
 /** Optional modules. Moodle is the core and is always on. */
 export const OPTIONAL_PROVIDERS = ["recordings", "union", "readinglists", "library", "discovery"] as const;
 export type OptionalProvider = (typeof OPTIONAL_PROVIDERS)[number];
@@ -55,7 +61,10 @@ export interface AppConfig {
   providers: Set<OptionalProvider>;
   moodle: MoodleConfig;
   union: UnionConfig;
+  /** Which catalogue software the library module talks to (the profile's library.type). */
+  libraryType: LibraryType;
   primo: PrimoConfig;
+  syracuse: SyracuseConfig;
   readingListsBaseUrl: string;
   discoveryBaseUrl: string;
   documentCacheDirectory: string;
@@ -135,11 +144,14 @@ export function loadConfig(): AppConfig {
   const providers = enabledProviders(undefined, profile.modules);
   if (trimmed("UCL_STUDY_DISABLE_PRIMO") === "1") providers.delete("library");
   const library = profile.library;
-  const primoBase = trimmed("PRIMO_BASE_URL") ?? library?.baseUrl;
+  const libraryKind = libraryType(library);
+  // PRIMO_* settings apply to Primo only; a Syracuse catalogue comes from the profile.
+  const primoBase = libraryKind === "primo" ? trimmed("PRIMO_BASE_URL") ?? library?.baseUrl : undefined;
+  const syracuseBase = libraryKind === "syracuse" ? library?.baseUrl.replace(/\/+$/, "") : undefined;
   const readingListsBaseUrl = (trimmed("UCL_READING_LISTS_BASE_URL") ?? profile.readingListsUrl ?? "").replace(/\/+$/, "");
   const discoveryBaseUrl = (trimmed("UCL_DISCOVERY_BASE_URL") ?? profile.discoveryUrl ?? "").replace(/\/+$/, "");
   // A module whose address nobody gave stays off rather than guessing.
-  if (!primoBase) providers.delete("library");
+  if (!primoBase && !syracuseBase) providers.delete("library");
   if (!readingListsBaseUrl) providers.delete("readinglists");
   if (!discoveryBaseUrl) providers.delete("discovery");
   if (!unionSite) providers.delete("union");
@@ -170,8 +182,9 @@ export function loadConfig(): AppConfig {
       headless: optionalBoolean("UCL_UNION_BROWSER_HEADLESS") ?? true,
       idleTimeoutMs: browserIdleTimeoutMs("UCL_UNION_BROWSER_IDLE_TIMEOUT_MS"),
     },
+    libraryType: libraryKind,
     primo: {
-      enabled: providers.has("library"),
+      enabled: providers.has("library") && libraryKind === "primo",
       command: "uvx",
       args: [
         // Upstream does not bound its `mcp` dependency; mcp 2.x removed
@@ -189,6 +202,10 @@ export function loadConfig(): AppConfig {
         PRIMO_TAB_EVERYTHING: trimmed("PRIMO_TAB_EVERYTHING") ?? library?.tab ?? "Everything",
         PRIMO_SCOPE_COMBINED: trimmed("PRIMO_SCOPE_COMBINED") ?? library?.scope ?? "MyInst_and_CI",
       },
+    },
+    syracuse: {
+      enabled: providers.has("library") && libraryKind === "syracuse",
+      baseUrl: syracuseBase ?? "",
     },
     readingListsBaseUrl,
     discoveryBaseUrl,
