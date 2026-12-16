@@ -50,7 +50,7 @@ Recordings and the Union need a Chromium-family browser (Edge, Chrome, Brave or 
 
 ## Library tools missing or failing
 
-Library search runs a pinned Python tool through `uv`. `status` shows `Library tool (uv): missing` if it isn't installed. Install uv from https://docs.astral.sh/uv/getting-started/installation/, then restart the server. The first library call can be slow while `uvx` downloads the tool. Everything else works without uv.
+Library search for Primo catalogues runs a pinned Python tool through `uv`; Syracuse catalogues need nothing extra (`status` shows `Library catalogue: Syracuse at <address>`). `status` shows `Library tool (uv): missing` if it isn't installed. Install uv from https://docs.astral.sh/uv/getting-started/installation/, then restart the server. The first library call can be slow while `uvx` downloads the tool. Everything else works without uv.
 
 ## A module's tools aren't there
 

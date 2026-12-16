@@ -14,7 +14,7 @@ All tools are read-only. Tool names below are the server's own names; your clien
 | Recordings | `moodle_recordings` (Panopto list for a course), `moodle_recording_transcript` (timestamped captions; `maxChars` default 150,000) |
 | Earlier reads | `document_search` (searches only text already read through `moodle_read_resource` or `moodle_recording_transcript`) |
 | Reading lists | `reading_list_for_module` (by module code), `reading_list_items` (a list's items, CSV or RIS) |
-| Library | `library_search`, `library_record`, `library_suggest`, `library_cite` |
+| Library | `library_search`, `library_record`, `library_suggest`, `library_cite` (Primo); only `library_search` for Syracuse catalogues |
 | UCL Discovery | `ucl_discovery_record` (by eprint ID), `ucl_discovery_fetch_open_file` |
 | Students' Union UCL | `union_account_overview`, `union_account_section` (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items) |
 

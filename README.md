@@ -72,7 +72,7 @@ Everything specific to one university lives in a **profile**: a small JSON file 
 
 - **Moodle** works at any university: choose "Somewhere else" in setup and give your Moodle address.
 - **Lecture recordings** work wherever Moodle links Panopto.
-- **Reading lists (Talis) and library search (Primo)** are used by many universities and only need their addresses in your profile.
+- **Reading lists (Talis) and library search (Primo, or Archimed Syracuse catalogues with `"type": "syracuse"`)** are used by many universities and only need their addresses in your profile.
 - **Anything else** (a different students' union, a timetable, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests.
 
 ## Commands
@@ -98,7 +98,7 @@ Components:
 
 - **Moodle app token: the default Moodle transport.** It uses a strict read-only allowlist of web service functions, honest identification, and opaque file IDs, so no token ever reaches the model. The code is in `src/moodle/ws-client.ts` and `src/moodle/token-client.ts`.
 - **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb. The RSS token visible in Moodle is not an API token.
-- **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables.
+- **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables; a Syracuse library comes from the profile only.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
 - **UCL Explore / Primo.** Pinned `geheharidas/primo-mcp-server` through `uvx` against UCL's public Primo endpoint.
