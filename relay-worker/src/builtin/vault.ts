@@ -41,6 +41,8 @@ export interface PendingUnion {
   siteUrl: string;
   cookies: Record<string, string>;
   expiresAt: number;
+  /** The union's registered return address, where the Worker sends the code. */
+  callbackUrl?: string;
 }
 
 export interface VaultState {

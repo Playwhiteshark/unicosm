@@ -194,9 +194,9 @@ function unionPage(authorizeUrl: string, profile: WorkerProfile): Response {
   return page("Sign in to the Students' Union", `<h1>Sign in to the Students' Union</h1>
 <section><ol>
 <li>Tap the button and sign in with your university account as usual.<a class="button" href="${h(authorizeUrl)}" target="_blank" rel="noopener">Sign in</a></li>
-<li>You land on a ${h(new URL(profile.unionUrl!).host)} page. It may say the sign-in failed; that's expected, because the sign-in belongs to this page. Tap the address bar and copy the whole address.</li>
+<li>You land on a ${h(new URL(profile.unionUrl!).host)} page. It may say the sign-in failed or show the home page; that's expected, because the sign-in belongs to this page. Tap the address bar and copy the whole address (it ends with a long <code>#code=…</code> part).</li>
 <li>Come back here straight away (the code in it expires within minutes), paste it and tap Finish.</li></ol>
-<form method="post" action="/setup/union"><label for="address">The copied address</label><textarea id="address" name="address" placeholder="https://${h(new URL(profile.unionUrl!).host)}/…?code=…" autocapitalize="none" spellcheck="false"></textarea>
+<form method="post" action="/setup/union"><label for="address">The copied address</label><textarea id="address" name="address" placeholder="https://${h(new URL(profile.unionUrl!).host)}/#code=…" autocapitalize="none" spellcheck="false"></textarea>
 <button type="button" class="quiet" data-paste="address">Paste</button><button>Finish</button></form></section>
 <p class="note">What's going on: your Worker started this sign-in, so the one-time code in that address can only be used by it. It finishes the sign-in and keeps the union site's session cookie in your Cloudflare account.</p>${PASTE_SCRIPT}`);
 }

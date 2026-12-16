@@ -101,7 +101,14 @@ export async function startUnionSignin(profile: WorkerProfile): Promise<{ pendin
   const location = response.headers.get("location");
   await response.body?.cancel();
   if (!location) throw new Error(`The union site's sign-in start answered HTTP ${response.status} without a redirect.`);
-  return { pending: { siteUrl: site, cookies: jar, expiresAt: Date.now() + 15 * 60_000 }, authorizeUrl: new URL(location, site).toString() };
+  const authorize = new URL(location, site);
+  // The union's own page would use up a code that arrives in the query (and
+  // then redirect away, so the student never sees it). Asking for the result
+  // after "#" keeps it out of the union's server and in the address the
+  // student copies; the Worker sends it to the union's return address itself.
+  const callbackUrl = authorize.searchParams.get("redirect_uri") ?? undefined;
+  if (authorize.searchParams.get("response_type") === "code" && callbackUrl) authorize.searchParams.set("response_mode", "fragment");
+  return { pending: { siteUrl: site, cookies: jar, expiresAt: Date.now() + 15 * 60_000, ...(callbackUrl ? { callbackUrl } : {}) }, authorizeUrl: authorize.toString() };
 }
 
 /** Step 2: finish with the address the student landed on after signing in. */
@@ -114,9 +121,20 @@ export async function finishUnionSignin(pending: PendingUnion, pasted: string): 
   }
   const site = new URL(pending.siteUrl);
   if (landed.host !== site.host) throw new Error(`That address is on ${landed.host}, not ${site.host}. Copy the address of the union page you land on after signing in.`);
-  if (!landed.searchParams.get("code")) throw new Error("That address has no sign-in code in it. Copy the address straight after signing in, before clicking anything else.");
+  const fromFragment = new URLSearchParams(landed.hash.replace(/^#/, ""));
+  if (fromFragment.get("error")) throw new Error(`The university sign-in didn't finish: ${fromFragment.get("error_description")?.split(/[.\n]/)[0] ?? fromFragment.get("error")}. Start again.`);
+  let callback: URL;
+  if (fromFragment.get("code")) {
+    callback = new URL(pending.callbackUrl ?? `${pending.siteUrl}${landed.pathname}`);
+    for (const [key, value] of fromFragment) callback.searchParams.set(key, value);
+  } else if (landed.searchParams.get("code")) {
+    callback = landed;
+  } else {
+    throw new Error("That address has no sign-in code in it. Copy the address straight after signing in, before tapping anything else.");
+  }
+  if (callback.host !== site.host) throw new Error("The sign-in's return address isn't on the union site.");
   const jar = { ...pending.cookies };
-  const page = await get(pending.siteUrl, landed.toString(), jar);
+  const page = await get(pending.siteUrl, callback.toString(), jar);
   const home = signedIn(pending.siteUrl, page) ? page : await get(pending.siteUrl, `${pending.siteUrl}/`, jar);
   if (!signedIn(pending.siteUrl, home)) throw new Error("The union site did not accept that sign-in. Sign-in codes work once and only for a few minutes: start again and paste the new address straight away.");
   const now = new Date().toISOString();
