@@ -116,11 +116,13 @@ How to find these values without guessing:
 - **Many unions on one platform:** unions that run on the same platform usually share paths and labels. One adapted label set often covers all of them; note which platform you tested.
 
 **The Worker version** (`relay-worker/src/builtin/union.ts`, Cloudflare only) uses the same markers and section labels (`UNION_SECTIONS`) but plain HTTP with a cookie jar instead of a browser, and a paste-back sign-in:
-1. It opens the union's sign-in start (`unionSigninPath` in the profile, `/ucl-login/start` at UCL; otherwise the sign-in link it finds on `/user/login`), keeps the union's cookies, and gives the student the university sign-in address it was redirected to.
-2. The student signs in and lands back on the union's site with `code=...` in the address; they paste that address.
-3. The Worker replays it with its own cookies, so the state matches, and checks it is signed in.
+1. It opens the union's sign-in start (`unionSigninPath` in the profile, `/ucl-login/start` at UCL; otherwise the sign-in link it finds on `/user/login`), keeps the union's cookies, and gives the student the university sign-in address it was redirected to, changed to `response_mode=fragment`.
+2. The student signs in and lands back on the union's site with `#code=...` in the address; they copy that address and paste it.
+3. The Worker sends the code and state to the union's return address (`redirect_uri`) with its own cookies, so the state matches, and checks it is signed in.
 
-This suits union sites whose university sign-in returns with the code in the address (OpenID Connect or OAuth with `response_mode=query`, as at UCL). A sign-in that returns by a form POST (SAML, or `response_mode=form_post`) has no address to paste; such a site works with the browser sign-in on a computer. A daily visit keeps the session in use (Drupal ends idle sessions after about two days, even though its cookie lasts about 23 days).
+Why the fragment: with the union's default `response_mode=query`, the union's own return page receives the code first, can't match the state (the student's browser doesn't have the Worker's cookies), shows "could not log you in" and redirects to the home page, so the code is used up and gone from the address. Anything after `#` never reaches the union's server, and browsers keep it across the union's redirect, so the student lands on the home page (still signed out) with `#code=…` at the end of the address. Tapping the union's own Log in button at that point starts a separate sign-in and loses the code; the setup page says not to.
+
+How to check another union: open its sign-in start without following redirects and look at the Microsoft (or other) authorize address. If it is OpenID Connect or OAuth with `response_type=code`, the fragment change works as long as the identity provider accepts `response_mode=fragment` (Microsoft Entra does; most OpenID Connect providers do). A SAML sign-in (which returns by a form POST) has no address to paste; such a site works with the browser sign-in on a computer. A daily visit keeps the session in use (Drupal ends idle sessions after about two days, even though its cookie lasts about 23 days).
 
 A university with no separate union site (or whose union account lives inside Moodle or the university portal) has nothing for this module to read; that would be a different module.
 

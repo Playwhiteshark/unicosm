@@ -80,9 +80,19 @@ function signedIn(site: string, page: Fetched): boolean {
   const url = new URL(page.url);
   if (url.host !== new URL(site).host || LOGIN_PATHS.test(url.pathname)) return false;
   const body = /<body\b[^>]*class=["']([^"']*)["']/i.exec(page.html)?.[1] ?? "";
-  return /(^|\s)(user-logged-in|logged-in)(\s|$)/.test(body)
-    || /href=["'][^"']*\/user\/logout/i.test(page.html)
-    || anchors(page.html, page.url).some((a) => /^my\s+account$/i.test(a.text));
+  if (/(^|\s)(user-logged-in|logged-in)(\s|$)/.test(body)) return true;
+  // Menus can carry "My account" and "Log out" links for everyone (UCL's footer
+  // does), so those only count when the page offers no way to log in.
+  const links = anchors(page.html, page.url);
+  const offersLogin = links.some((a) => /^(log\s*in|sign\s*in|login)\b/i.test(a.text) || LOGIN_PATHS.test(new URL(a.href).pathname));
+  return !offersLogin && links.some((a) => /\/user\/logout|\/logout\b/i.test(new URL(a.href).pathname));
+}
+
+/** The site's own status or error message on a page (Drupal's "messages" area), for sign-in errors. */
+function siteMessage(html: string): string | undefined {
+  const block = /<div[^>]+(?:role=["']alert["']|class=["'][^"']*\bmessages?\b[^"']*["'])[^>]*>([\s\S]{0,1500}?)<\/div>/i.exec(html)?.[1];
+  const text = block ? htmlToText(block).replace(/\s+/g, " ").trim() : "";
+  return text ? text.slice(0, 200) : undefined;
 }
 
 /** Step 1: start the university sign-in from the Worker; returns the address the student opens. */
@@ -130,13 +140,16 @@ export async function finishUnionSignin(pending: PendingUnion, pasted: string): 
   } else if (landed.searchParams.get("code")) {
     callback = landed;
   } else {
-    throw new Error("That address has no sign-in code in it. Copy the address straight after signing in, before tapping anything else.");
+    throw new Error("That address has no sign-in code in it (it should end with a long #code=… part). This happens when the union site's own Log in button is tapped after landing, or the page is reloaded. Start again, and copy the address as soon as the union page appears.");
   }
   if (callback.host !== site.host) throw new Error("The sign-in's return address isn't on the union site.");
   const jar = { ...pending.cookies };
   const page = await get(pending.siteUrl, callback.toString(), jar);
   const home = signedIn(pending.siteUrl, page) ? page : await get(pending.siteUrl, `${pending.siteUrl}/`, jar);
-  if (!signedIn(pending.siteUrl, home)) throw new Error("The union site did not accept that sign-in. Sign-in codes work once and only for a few minutes: start again and paste the new address straight away.");
+  if (!signedIn(pending.siteUrl, home)) {
+    const said = siteMessage(page.html) ?? siteMessage(home.html);
+    throw new Error(`The union site did not accept that sign-in${said ? ` (it said: "${said}")` : ""}. Sign-in codes work once and only for a few minutes: start again and paste the new address straight away.`);
+  }
   const now = new Date().toISOString();
   return { siteUrl: pending.siteUrl, cookies: jar, obtainedAt: now, lastCheckedAt: now, ...(page.expires ?? home.expires ? { cookieExpiresAt: (page.expires ?? home.expires)! } : {}) };
 }
