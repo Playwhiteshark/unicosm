@@ -1,6 +1,6 @@
 # Make Unicosm work at the student's university
 
-You build the university-specific parts for the student. Work in this order and stop where the student's needs are met. Most universities need only step 1.
+You build the university-specific parts for the student. Work in this order and stop when the student has what they need. Most universities need only step 1.
 
 ## 1. Use what already works: write a profile
 
@@ -62,33 +62,32 @@ Then:
 2. Run setup again (`npx -y unicosm-mcp setup`, or `node dist/cli.js setup` in a clone), choose the university, and switch on the modules it now offers. Or set `UNICOSM_PROFILE=<id>` in `settings.env`.
 3. Restart the Unicosm server and test one call per module (for example `reading_list_for_module` with one of the student's module codes, `library_search` for a known book). Report what worked.
 
-## 2. Before building anything new: check the rules
+On Cloudflare only (no computer), the Worker reads the profile from, in order: the Worker variable `UNICOSM_PROFILE_JSON` (the whole profile as JSON), the variable `UNICOSM_PROFILE` (the id of a bundled profile), or the university chosen on its `/setup` page. To offer a new profile on the setup page, add the file to `profiles/` in the student's GitHub copy and to `BUNDLED_PROFILES` in `relay-worker/src/builtin/profiles.ts`; Cloudflare redeploys on the push. The Union in the Worker can also take `unionSigninPath`, the path that starts the union's university sign-in (`/ucl-login/start` at UCL); without it the Worker looks for the sign-in link on `/user/login`.
 
-Only when the student wants a system that no existing module covers and [how-it-works.md](how-it-works.md) can't adapt (for example a timetable, a different recordings platform, or a union site that works differently from UCL's). Before writing any code:
+## 2. Before building something new: find the best way in
 
-1. Read the site's **terms of use**.
-2. Read the university's **IT acceptable use policy** (and the students' union's terms if it's a union site).
-3. Read the site's **`robots.txt`**.
-4. Look for an **official route first**: a public or student API, an official app sign-in (like Moodle's mobile app token), an export (iCal, CSV, RIS), or an integration the university documents.
+When the student wants a system no existing module covers and [how-it-works.md](how-it-works.md) can't adapt (a timetable, another recordings platform, a union site that works differently), look at how the site can be reached before writing code. Routes that the site itself offers to apps are the most stable, so check, roughly in this order:
 
-Report what you found to the student, with links and the relevant wording quoted briefly.
+1. **An official API or app sign-in.** A documented student API, an OAuth client the university or vendor lets users create (Panopto, for example, lets users create API clients), or the token route the site's own mobile app uses (like Moodle's).
+2. **An export or feed.** iCal calendars, CSV or RIS exports, RSS.
+3. **The JSON the site's own pages call.** Many catalogues and portals load their data from a JSON service (Syracuse's search service is one); the browser's network tab shows it.
+4. **The pages themselves**, read with the student's own session.
 
-**Stop and tell the student it can't be built** if:
+Also note what the site says about automated access (its terms of use, the university's IT policy, `robots.txt`) and whether it puts a bot check in front of the route you'd use. Tell the student what you found, with links and the relevant wording, so they can decide; it doesn't settle the technical choice for you.
 
-- the terms or policy forbid automated access, scraping or third-party tools; or
-- the only way in needs getting past bot protection, a CAPTCHA, rate limits or other access controls.
+## 3. How Unicosm modules are built
 
-Don't look for workarounds in either case. If the rules are unclear, say so and suggest the student asks the university's IT service before going further.
+These are the conventions the existing modules follow, so a new module fits in with them:
 
-## 3. Hard limits for any new module
-
-- **Read-only.** No submitting, posting, booking, paying, enrolling or changing settings. Tools carry read-only annotations.
-- **Only the student's own pages.** No reading other people's data, and no scraping public pages to collect information about other people.
-- **Sign-in only through the university's normal page in a visible browser window**, done by the student. Never collect, type, log or store passwords. Keep only what the site returns (a token or a session) in the settings folder.
-- **Identify Unicosm honestly.** Use the official app route or a normal browser the student signs in to; direct requests carry Unicosm's own `User-Agent`.
-- **Light use.** One or two page loads per question. No crawling, no background polling, no bulk downloads.
+- **Read tools.** Tools fetch and return information; they carry read-only annotations. Unicosm has no write tools.
+- **The student's own account.** A module reads what the signed-in student can see.
+- **Sign-in on the site's own page**, by the student: a visible browser window on a computer, or a paste-back sign-in on the Worker's setup page. The module keeps what the site returns (a token or session) in the settings folder or the Worker's `StudentVault`.
+- **A plain `User-Agent`.** Direct requests send Unicosm's own (`Unicosm/0.1`).
+- **Light use.** One or two requests per question, no crawling or bulk downloads. This also keeps a module inside the Cloudflare free plan (50 subrequests and about 10 ms of CPU per request) if it should run in the Worker.
 
 ## 4. Build it the way existing modules are built
+
+A module that should also work on Cloudflare only needs a fetch-only client (no browser): write it as a pure function that takes `fetchImpl` (like `src/library/syracuse.ts`), call it from the local provider, and from `relay-worker/src/builtin/` for the Worker (`public.ts` for modules without sign-in, `moodle.ts` and `union.ts` for signed-in ones, routing in `runtime.ts`). Call `fetch` unbound (`(input, init) => fetch(input, init)`); Workers reject `fetch` called as a method of another object.
 
 Use the Students' Union module as the model: `src/providers/union.ts` (the provider) and `src/union/browser-client.ts` (the site client) in the repository. The pattern:
 
@@ -103,7 +102,7 @@ Use the Students' Union module as the model: `src/providers/union.ts` (the provi
 
 Ask the student whether to:
 
-- **contribute it back** as a pull request to https://github.com/Playwhiteshark/unicosm: a new `profiles/<id>.json` (addresses only, no personal data) and/or the new module with its scrubbed tests, including in the description what you checked in step 2; or
+- **contribute it back** as a pull request to https://github.com/Playwhiteshark/unicosm: a new `profiles/<id>.json` (addresses only, no personal data) and/or the new module with its scrubbed tests, including in the description what you found in step 2; or
 - **keep it local**: the profile stays in their settings folder; a module stays in their own clone or fork.
 
 Never open a pull request, push, or post anything without the student's explicit yes.

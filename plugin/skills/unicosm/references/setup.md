@@ -1,6 +1,13 @@
 # Set up Unicosm for the student
 
-Work through these steps with the student. Explain what each step does before you run it. Everything here runs on the student's own computer.
+Work through these steps with the student. Explain what each step does before you run it.
+
+## Where will it run?
+
+- **The student has a computer they can leave Unicosm on** (or just wants it in an assistant on that computer): follow steps 0-5 below. Everything works, including lecture recordings and the document cache.
+- **The student only has a phone** (or doesn't want to install anything): follow [Phone only: Cloudflare](#phone-only-cloudflare) at the end. Moodle, the Students' Union, reading lists, library search and repository records work; recordings and the document cache don't.
+
+They can start with the phone route and add a computer later.
 
 ## 0. Before you start
 
@@ -33,10 +40,9 @@ If the student installed the Unicosm Claude Code plugin, Claude Code already has
 
 ## 2. Sign-ins
 
-Each sign-in opens one visible browser window at the university's normal login page. The student signs in themselves, as usual, including any multi-factor prompt. The window closes on its own.
+Each sign-in opens one visible browser window at the university's normal login page. The student signs in there as usual, including any multi-factor prompt, and the window closes on its own. Unicosm keeps only what the site gives back (a Moodle app token, or a browser session) in the settings folder; the password stays between the student and the university.
 
-- **Never ask for the student's username or password, never type into the sign-in window for them, and never read the window's contents.** Unicosm doesn't store passwords. It keeps only what the site gives back (a Moodle app token, or a browser session) in the settings folder.
-- `npx -y unicosm-mcp signin moodle` gets a Moodle mobile-app token. This is the core sign-in. `--status` checks it; `--forget` deletes it.
+- `npx -y unicosm-mcp signin moodle` gets a Moodle mobile-app token. This is the core sign-in. `--status` checks it; `--forget` deletes it; `--paste` reads an app link or token from the terminal instead of opening a window (for universities with their own branded Moodle app; see [how-it-works.md](how-it-works.md#moodle)).
 - `npx -y unicosm-mcp signin recordings` signs the hidden browser in to Moodle for Panopto recordings.
 - `npx -y unicosm-mcp signin union` signs in to Students' Union UCL (choose "Log in with UCL").
 
@@ -70,7 +76,7 @@ Restart the assistant afterwards. The first start can take a while because `npx`
 
 Web and phone assistants (claude.ai, ChatGPT, the mobile apps) can't start a program on the student's computer, so they need an internet address. That is the relay: a small Cloudflare Worker in the repository's `relay-worker/` folder, deployed to the student's own free Cloudflare account. It stores no university passwords or files.
 
-1. The relay code ships with Unicosm (the npm package and a clone both have it).
+1. The relay code ships with Unicosm (the npm package and a clone both have it). A relay deployed this way also answers Moodle, Union, reading list, library and repository tools on its own when the computer is off (see the phone route below for its setup page), and sends the rest to the helper.
 2. Run `npx -y unicosm-mcp setup relay` (or `node dist/cli.js setup relay` in a clone) in a visible terminal. It signs Wrangler in to Cloudflare in a browser window (the student does this), creates the relay's storage, generates three random secrets and deploys.
 3. At the end it prints the relay address and a **pairing code**. The student adds a custom connector with the address `https://<their-relay>/mcp` (claude.ai: Settings > Connectors; ChatGPT: Settings > Apps), and types the pairing code when the relay's approval page asks. The pairing code proves the new assistant belongs to them.
 4. Keep `unicosm helper` running on the computer (setup can start it at login), or set up an always-on machine (see the repository's `docs/RUN-MODES.md`).
@@ -80,3 +86,23 @@ Secrets: setup shows the pairing code once so the student can use it. Don't copy
 ## 5. Check it works
 
 Run `npx -y unicosm-mcp status`, then ask the assistant to call `connector_status` and `moodle_courses`. If courses come back, Moodle works. For problems, see [troubleshooting.md](troubleshooting.md).
+
+## Phone only: Cloudflare
+
+Unicosm runs as a Worker in the student's own Cloudflare account. The student's sign-ins stay in that Worker; nothing goes to anyone else's server. It is set up for Cloudflare's **free plan** (Workers Free: no card needed).
+
+What the student needs: a phone or any browser, a free Cloudflare account, and a GitHub account (Cloudflare copies Unicosm into it, and redeploys when they update that copy).
+
+1. **Deploy.** Open https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm and follow Cloudflare's steps: sign in or create the Cloudflare account, connect GitHub, keep the suggested names, and fill in **PAIRING_SECRET**: a private code of at least 8 characters (four random words work well). Then "Create and deploy". The first build takes a few minutes. The Worker's address is shown at the end, like `https://unicosm.<their-subdomain>.workers.dev`.
+2. **Set up.** Open `https://<their-worker>/setup`, type the pairing code, and:
+   - **University:** pick it from the list (UCL, EU Business School) or choose "Another university (any Moodle)" and give the Moodle address. The page checks the address with Moodle's public settings and says if the Moodle app is switched off there.
+   - **Moodle:** tap "Open Moodle sign-in", sign in as usual, then copy the link on the page Moodle ends on ("open the app" or similar: press and hold, Copy Link) and paste it back on the setup page. Where Moodle signs in with its own username/password form (no university or Microsoft page), the setup page also offers that form.
+   - **Students' Union** (when the profile has one): tap the sign-in button, sign in on the university page, and when the browser lands back on the union's site, copy that page's full address and paste it on the setup page. That union page may say the sign-in failed; that's expected, because the sign-in belongs to the Worker, which finishes it with the pasted address.
+3. **Connect the assistant.** Add a custom connector with the address `https://<their-worker>/mcp` (claude.ai: Settings > Connectors; ChatGPT: Settings > Apps, developer mode) and type the pairing code when the Worker's approval page asks.
+4. **Check.** Ask the assistant to call `connector_status`, then `moodle_courses`.
+
+**Keeping it working.** Once a day the Worker checks the Moodle sign-in and visits the Union so its session stays in use. Moodle sign-ins usually last about 12 weeks (each university sets this); a Union session lasts until the union or university ends it. When one stops working, the next tool call returns a private setup link that works for 2 hours; the student opens it on any device and signs in again. The setup page also shows each sign-in's state and has "forget everything".
+
+**Adding a computer later.** `unicosm setup relay` on a computer deploys its own relay and helper, which add recordings and the document cache.
+
+**A university not in the list.** "Another university (any Moodle)" covers Moodle. For reading lists, library or Union at another university, write a profile ([add-a-university.md](add-a-university.md)) and either add it to `profiles/` in the student's GitHub copy (and to `BUNDLED_PROFILES` in `relay-worker/src/builtin/profiles.ts`), or paste it as the Worker variable `UNICOSM_PROFILE_JSON` in the Cloudflare dashboard (Worker > Settings > Variables and Secrets).

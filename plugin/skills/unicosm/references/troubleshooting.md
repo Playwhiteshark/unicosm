@@ -8,7 +8,9 @@ npx -y unicosm-mcp status
 
 (or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local, helper, server), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server.
 
-Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see, and never handle their password.
+Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see.
+
+On Cloudflare only (no computer), there is no `status` command: call `connector_status` and open `https://<their-worker>/setup`, which shows the university and each sign-in's state. See [Cloudflare only](#cloudflare-only-no-computer) below.
 
 ## The server doesn't start or the tools don't appear
 
@@ -27,7 +29,7 @@ A token is tied to one Moodle address. If the student changed the Moodle address
 
 ## The Moodle sign-in window never finishes after the student signs in
 
-The university probably uses its own branded copy of the Moodle app, which changes the link Moodle ends with. Check with the public config call in [how-it-works.md](how-it-works.md#moodle), then use the paste sign-in described there (`signin moodle --paste`). If the public config shows `enablemobilewebservice` as `0`, the university has switched the app off and the Moodle module can't sign in there.
+The university may use its own branded copy of the Moodle app, which changes the link Moodle ends with. Check with the public config call in [how-it-works.md](how-it-works.md#moodle), then use the paste sign-in described there (`signin moodle --paste`). If the public config shows `enablemobilewebservice` as `0`, the university has switched the app's interface off, so there is no token to get.
 
 ## Recordings: "browser session is not authenticated" / "not usable or has expired" / "No ... browser authentication state exists"
 
@@ -78,8 +80,22 @@ The relay forwards calls to the computer running `unicosm helper`.
 
 - The pairing code is set when the relay is first deployed and saved as `UCL_RELAY_PAIRING_SECRET` in `settings.env` in the settings folder. Tell the student where it is; don't print it into chat.
 - The connector address must end in `/mcp`: `https://<their-relay>/mcp`.
-- `setup relay` needs the repository's `relay-worker/` folder, which isn't in the npm package. Run it from a clone.
+- `setup relay` uses the `relay-worker/` folder that ships in the npm package and in a clone. If it says the folder is missing, update the package or use a clone.
 - Wrangler sign-in problems are between the student and Cloudflare: run `npx wrangler login` in `relay-worker/` and retry.
+
+## Cloudflare only (no computer)
+
+- **The setup page says "Not ready".** The Worker has no `PAIRING_SECRET` (or it's under 8 characters). Set it in the Cloudflare dashboard: Workers & Pages > the Worker > Settings > Variables and Secrets, as a secret. Then reload.
+- **The Deploy button's build failed.** Open the build log in the Cloudflare dashboard (the Worker > Deployments, or Builds). A missing `PAIRING_SECRET` stops the deploy with "required secrets have not been set"; add it as above and retry the build.
+- **"That code doesn't match."** The pairing code is the `PAIRING_SECRET` value chosen when deploying. It can't be read back from Cloudflare; set a new one as above if it's lost (that also ends every setup link and cookie).
+- **A tool returns a setup link.** A sign-in is missing, for another Moodle site, or no longer accepted. Show the link as given; it works for 2 hours on any device. After signing in, retry the tool.
+- **Moodle paste: "That is a web address."** The student copied the page's address. They need the link behind the "open the app" button on that page (press and hold it, Copy Link); it starts with `moodlemobile://` or the university's own app name.
+- **Moodle paste: "That link answers a different sign-in."** The link came from an older or a different sign-in attempt. Start again from the button on the setup page and paste the new link.
+- **"That sign-in timed out."** A started Moodle sign-in lasts 20 minutes (a Union one 15). Start again.
+- **Union paste doesn't sign in.** The pasted address must be the union page the browser landed on after the university sign-in, with `code=` in it, and must be pasted within 15 minutes. If the union's sign-in never comes back to an address with `code=`, it uses a form-post sign-in that only the computer route can handle (see [how-it-works.md](how-it-works.md#students-union-account)).
+- **"needs Unicosm running on a computer (the helper)."** Recordings, `document_search` and the library's suggest and cite tools aren't in the Worker. Everything else is.
+- **A file or record is stopped by a bot check.** Some sites challenge requests from Cloudflare's addresses. The error includes the address so the student can open it directly.
+- **Changing university.** Choose it again on the setup page and sign in to that Moodle; the old Moodle sign-in no longer applies.
 
 ## Still stuck
 

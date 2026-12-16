@@ -5,7 +5,7 @@ Read this when the student's university is close to one Unicosm already supports
 - what is the same everywhere;
 - which parts are specific to one site, where those parts live in the code, and how to check a new site from public pages.
 
-Change only the site-specific parts. Keep the rules in [add-a-university.md](add-a-university.md) (read-only, the student signs in themselves, bounded output) whatever you change.
+Change only the site-specific parts; the conventions in step 3 of [add-a-university.md](add-a-university.md) describe how modules are built. The last two sections cover the Cloudflare-only Worker and the differences that come up most often between universities.
 
 ## Moodle
 
@@ -28,20 +28,21 @@ Change only the site-specific parts. Keep the rules in [add-a-university.md](add
 
   The Moodle address is the part before `/login/`.
 - **Whether the mobile app is allowed.** POST `[{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]` with `Content-Type: application/json` to `<address>/lib/ajax/service-nologin.php`. This needs no sign-in. In the answer:
-  - `enablewebservices` and `enablemobilewebservice` must both be `1`. If either is `0`, the Moodle module can't work there; tell the student.
+  - `enablewebservices` and `enablemobilewebservice` are both `1` where the Moodle app is allowed. If either is `0`, the university has switched off the interface the Moodle tools use.
   - `launchurl` is the sign-in address Unicosm opens. It already reads this value.
-  - `typeoflogin` `2` or `3` means the app signs in through a browser, which is the case Unicosm's sign-in was built for. `1` means the app shows its own username and password form. Unicosm hasn't been tested against such a site, so say so if sign-in fails there.
+  - `typeoflogin` `2` or `3`: the app signs in through a browser (single sign-on). `1`: the app shows its own username and password form, which posts to Moodle's `login/token.php`. The browser sign-in (`launch.php`) works in both cases.
+  - `showloginform` `1`: the site has a plain username/password form. The Worker's setup page then also offers a username and password form, which it sends once to `login/token.php` with `service=moodle_mobile_app`.
 - **Branded apps.** Some universities publish their own copy of the Moodle app. The signs:
   - `tool_mobile_androidappid` is set to something other than `com.moodle.moodlemobile`; or
   - `tool_mobile_setuplink` points to the university's own app.
 
-  Such a site can force its own link scheme, so the final link starts `<their-scheme>://token=` rather than `moodlemobile://`. The automatic sign-in window only watches for `moodlemobile://`, so there it may never finish. Use the paste sign-in instead:
+  Such a site can force its own link scheme (Moodle's `forcedurlscheme`), so the final link starts `<their-scheme>://token=` rather than `moodlemobile://`. Unicosm accepts any scheme, in the sign-in window, in `--paste` and on the Worker's setup page. If the window still doesn't finish, use the paste sign-in:
   1. The student opens `<launchurl>?service=moodle_mobile_app&passport=<any random letters>&urlscheme=moodlemobile&confirmed=1` in their normal browser and signs in. `confirmed=1` makes Moodle show a page with a link instead of trying to open the app.
   2. They copy the link under "Click here if the app does not open automatically" (or similar wording).
   3. They run `unicosm signin moodle --paste` in a terminal and paste the link there themselves, not into chat.
 
-  The paste reader accepts any scheme. It has no passport to compare against, so it skips that check.
-- **Bot protection in front of Moodle.** Some sites put Moodle behind a bot check. The web-service address is usually exempt, so the Moodle tools still work. A page or file can still be blocked; Unicosm reports that as a challenge and doesn't try to get round it.
+  The terminal paste reader has no passport to compare against, so it skips that check; the Worker's setup page starts its own sign-in, so it does check the passport.
+- **Bot protection in front of Moodle.** Some sites put Moodle behind a bot check. The web-service address is usually exempt, so the Moodle tools still work. A page or file can still be blocked; Unicosm reports that as a bot check ("challenge") with the address, so the student can open it themselves.
 
 ## Lecture recordings (Panopto)
 
@@ -60,6 +61,7 @@ Change only the site-specific parts. Keep the rules in [add-a-university.md](add
 All three are plain public requests with no sign-in, so they work wherever the site exposes the same public interface.
 - **Reading lists:** Talis Aspire `<base>/modules/<code>.json` and list exports (`src/providers/talis.ts`).
 - **Library search:** the Ex Libris Primo VE public search, `<host>/primaws/rest/pub/pnxs` (`src/providers/primo.ts`).
+- **Library search (Syracuse):** the Archimed Syracuse portal's JSON search service, `POST <host>/Portal/Recherche/Search.svc/Search` (`src/library/syracuse.ts`). The catalogue's own pages sit behind Syracuse's browser check; this service doesn't.
 - **Repository records:** EPrints record pages, `<base>/id/eprint/<n>/` (`src/providers/discovery.ts`).
 
 Use [add-a-university.md](add-a-university.md) for the profile values.
@@ -113,11 +115,43 @@ How to find these values without guessing:
 - **Signed-in pages:** ask the student, after they've signed in in their own browser, what the account menu is called and which items it lists. If a parser needs the real page, ask the student to save it, then scrub it into a fixture as described in [add-a-university.md](add-a-university.md).
 - **Many unions on one platform:** unions that run on the same platform usually share paths and labels. One adapted label set often covers all of them; note which platform you tested.
 
-Keep these when adapting:
-- the student signs in themselves in a visible window;
-- only the saved session is kept;
-- read-only, same-host navigation only, bounded text;
-- sensitive pages are left out;
-- the rules check in step 2 of [add-a-university.md](add-a-university.md) comes first.
+**The Worker version** (`relay-worker/src/builtin/union.ts`, Cloudflare only) uses the same markers and section labels (`UNION_SECTIONS`) but plain HTTP with a cookie jar instead of a browser, and a paste-back sign-in:
+1. It opens the union's sign-in start (`unionSigninPath` in the profile, `/ucl-login/start` at UCL; otherwise the sign-in link it finds on `/user/login`), keeps the union's cookies, and gives the student the university sign-in address it was redirected to.
+2. The student signs in and lands back on the union's site with `code=...` in the address; they paste that address.
+3. The Worker replays it with its own cookies, so the state matches, and checks it is signed in.
 
-A university with no separate union site (or whose union account lives inside Moodle or the university portal) has nothing for this module to read. Say so rather than adapting it to a different kind of site.
+This suits union sites whose university sign-in returns with the code in the address (OpenID Connect or OAuth with `response_mode=query`, as at UCL). A sign-in that returns by a form POST (SAML, or `response_mode=form_post`) has no address to paste; such a site works with the browser sign-in on a computer. A daily visit keeps the session in use (Drupal ends idle sessions after about two days, even though its cookie lasts about 23 days).
+
+A university with no separate union site (or whose union account lives inside Moodle or the university portal) has nothing for this module to read; that would be a different module.
+
+## The Cloudflare-only Worker
+
+Code: `relay-worker/src/builtin/`. When the relay's owner account has no always-on runtime (`RUNTIME_URL`), `runtime.ts` answers tools inside the Worker:
+- **Moodle** (`moodle.ts`): the same web-service calls and token client as the local server, with the token from the setup page. Selected files are converted to text with Workers AI `toMarkdown` (free for documents), up to 25 MB per file.
+- **Union** (`union.ts`): as described above.
+- **Reading lists, library, repository** (`public.ts`): the same Talis and Discovery handlers as the local server, Primo VE search and record lookups, and Syracuse search.
+- **Not in the Worker:** recordings, the document cache, `library_suggest` and `library_cite`. These go to the computer helper when one is connected, and otherwise say they need it.
+
+Sign-ins and short-lived file IDs live in the `StudentVault` Durable Object, one per account (`vault.ts`). The `/setup` pages (`pages.ts`) open with the pairing code or with a signed link valid for 2 hours (`links.ts`), which tool errors include when a sign-in is missing. A cron (`23 5 * * *`) checks the Moodle token and visits the Union daily (`dailyCheck`).
+
+Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `moodle_find_activity` across many courses is the heaviest call.
+
+Some sites treat Cloudflare's addresses differently from a home connection: a site behind its own bot check may challenge the Worker (UCL Discovery sometimes does) or block it outright, and a few block Cloudflare's own browser service. The tools report this with the address, so the student can open the page themselves.
+
+## Differences between universities
+
+What tends to vary, and how to tell from public pages:
+
+| Area | Common variants | Supported now | How to tell |
+|---|---|---|---|
+| Moodle name | "Moodle", "intranet", "campus", "VLE", a brand name | all (it's still Moodle) | `/login/index.php`, `M.cfg` in the page source |
+| Moodle sign-in | single sign-on (Microsoft, Google, Shibboleth/SAML, CAS), or Moodle's own form | all, through `launch.php`; plain form also through `login/token.php` | public config `typeoflogin`, `showloginform`, `identityproviders` |
+| Moodle app | standard app or the university's own branded app | both | public config `tool_mobile_androidappid`, `tool_mobile_setuplink` |
+| Bot check in front of Moodle | none, Cloudflare, another vendor | web service usually exempt | a "Just a moment" or "checking your browser" page on `/login/index.php` |
+| Recordings | Panopto, Echo360, Kaltura, YuJa, Moodle-hosted video | Panopto (`panoptocourseembed`) | module names in `moodle_course_outline` |
+| Reading lists | Talis Aspire, Ex Libris Leganto, lists inside Moodle | Talis | the reading list site's address and footer |
+| Library catalogue | Ex Libris Primo VE, Archimed Syracuse, EBSCO EDS, ProQuest Summon, OCLC WorldCat Discovery, Koha and other OPACs | Primo VE, Syracuse | the catalogue's address (`/discovery/search?vid=` is Primo VE), page footer, the JSON its pages load |
+| Repository | EPrints, DSpace, Pure | EPrints | record addresses (`/id/eprint/`, `/handle/`, `/portal/en/publications/`) |
+| Students' union site | Drupal (UCL), MSL and other union platforms, or none | UCL's Drupal site | response headers (`x-generator`), login path, page source |
+| Union sign-in | university single sign-on (OpenID Connect, SAML), union's own accounts | OpenID Connect returning a code in the address; browser sign-in on a computer for others | where "log in" sends the browser, and whether it comes back with `code=` in the address |
+
