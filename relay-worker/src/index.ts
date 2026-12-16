@@ -48,9 +48,9 @@ function createServer(env: RelayEnv, origin: string): McpServer {
     // Owner without a cloud runtime: the Worker itself answers what it can
     // (Moodle, the Students' Union, public modules); the paired computer
     // helper answers the rest when it is connected.
-    const builtin = await runBuiltin(env, env.DEV_ACCOUNT_ID, origin, call);
-    if (builtin) return builtin;
     const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
+    const builtin = await runBuiltin(env, env.DEV_ACCOUNT_ID, origin, call, () => stub.online());
+    if (builtin) return builtin;
     const result = await stub.forward(call);
     if (!result.ok && /device is offline/i.test(result.error) && (HELPER_ONLY_TOOLS.has(call.tool) || call.tool.startsWith("moodle_") || call.tool.startsWith("union_"))) {
       return { ...result, error: HELPER_ONLY_TOOLS.has(call.tool) ? helperOfflineMessage(call.tool) : `${result.error} Open /setup on this connector's address to sign in from any device without a computer.` };

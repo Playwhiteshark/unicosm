@@ -22,14 +22,18 @@ const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: 
  * computer helper instead: recordings and the local document cache, and
  * anything whose sign-in exists only on the computer.
  */
-export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall): Promise<DeviceToolResult | null> {
+export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall, helperOnline: () => Promise<boolean> = async () => false): Promise<DeviceToolResult | null> {
   if (HELPER_ONLY_TOOLS.has(call.tool)) return null;
   const vault = vaultFor(env, accountId);
   const state = await readVault(vault);
   const profile = resolveProfile(env, state.site);
+  const moodleReady = !!state.moodle && !state.moodle.invalidSince && state.moodle.siteUrl === profile?.moodleUrl;
+  const unionReady = !!state.union && !state.union.invalidSince;
   const hint = async () => `Open this private link on any device to sign in (it works for 2 hours): ${await setupLink(origin, env.PAIRING_SECRET, accountId)}`;
 
   if (call.tool === "connector_status") {
+    // A connected computer with the Worker not signed in to anything: the computer's status is the useful one.
+    if (!moodleReady && !unionReady && await helperOnline()) return null;
     return done(call, { ok: true, text: JSON.stringify({
       runtime: "cloudflare-worker",
       university: profile?.name ?? null,
@@ -50,12 +54,15 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
 
   if (MOODLE_TOOLS.has(call.tool)) {
     if (!state.moodle && !profile.moodleUrl) return null;
+    // Signed in only on the computer: let the connected helper answer.
+    if (!moodleReady && await helperOnline()) return null;
     return done(call, await runMoodleTool({ profile, state, vault, ...(env.AI ? { ai: env.AI } : {}), signinHint: hint }, call.tool, call.arguments));
   }
 
   if (UNION_TOOLS.has(call.tool)) {
     if (!moduleOn(profile, "union")) return done(call, { ok: false, error: `${call.tool} is not switched on for ${profile.name}.` });
     const signin = state.union;
+    if (!unionReady && await helperOnline()) return null;
     if (!signin || signin.invalidSince) return done(call, { ok: false, error: `The Students' Union isn't signed in${signin?.invalidSince ? " any more (the site ended the sign-in)" : ""}. ${await hint()}` });
     const outcome = await runUnionTool(signin, call.tool, call.arguments);
     if (outcome.ok || outcome.signin) await vault.setValue("union", outcome.ok ? outcome.signin : outcome.signin!);

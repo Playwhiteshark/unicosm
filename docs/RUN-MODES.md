@@ -103,7 +103,7 @@ The sign-ins are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only
 | Students' Union: `union_status`, `union_account_section` | `library_suggest`, `library_cite` |
 | `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record` (Primo), `ucl_discovery_record` | |
 
-Tools in the right-hand column go to the computer helper when one is connected to the same Worker; otherwise they answer that they need Unicosm running on a computer. Once a university is chosen on `/setup`, the Worker answers the Moodle, Union and public tools itself even when a helper is connected. Without a university chosen, every call goes to the helper as in mode 2.
+Tools in the right-hand column go to the computer helper when one is connected to the same Worker; otherwise they answer that they need Unicosm running on a computer. Once a university is chosen on `/setup`, the Worker answers the public tools itself, and the Moodle and Union tools when it holds a working sign-in for them; without one, those calls go to a connected helper, and only return a setup link when no helper is connected. Without a university chosen, every call goes to the helper as in mode 2.
 
 `moodle_read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters and is not cached, so `document_search` has nothing to search in this mode.
 

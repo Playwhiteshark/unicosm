@@ -17,7 +17,7 @@ An always-on `unicosm server` can sit behind the relay instead of a WebSocket he
 For the owner account, a call goes to the first of these that applies:
 
 1. `RUNTIME_URL` is set: the always-on runtime answers every call;
-2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings) and the tool is one it serves;
+2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings) and the tool is one it serves; Moodle and Union tools go on to the helper instead when the Worker has no working sign-in for them and a helper is connected;
 3. the helper's WebSocket; if no helper is connected, tools the Worker can't serve answer that they need Unicosm running on a computer.
 
 Additional accounts from `ACCOUNT_REGISTRY` always go to their own runtimes.

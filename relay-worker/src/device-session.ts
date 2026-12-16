@@ -34,6 +34,11 @@ export class DeviceSession extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** Whether exactly one computer helper is connected right now. */
+  async online(): Promise<boolean> {
+    return this.ctx.getWebSockets("device").filter((socket) => socket.readyState === 1).length === 1;
+  }
+
   async forward(call: DeviceToolCall): Promise<DeviceToolResult> {
     if (this.pending.has(call.requestId)) {
       return failure(call.requestId, "Duplicate request is already pending.");
