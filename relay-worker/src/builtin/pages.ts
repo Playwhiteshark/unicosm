@@ -24,7 +24,28 @@ const cookieValue = (request: Request) => /(?:^|;\s*)unicosm_setup=([^;]+)/.exec
 const accessCookie = (value: string, maxAgeMs: number) => `${ACCESS_COOKIE}=${value}; Path=/setup; Max-Age=${Math.floor(maxAgeMs / 1000)}; HttpOnly; Secure; SameSite=Lax`;
 const date = (iso?: string) => (iso ? new Date(iso).toUTCString().replace(/:\d\d GMT$/, " UTC") : "");
 
-const PASTE_SCRIPT = `<script>document.querySelectorAll("[data-paste]").forEach(b=>b.addEventListener("click",async()=>{try{document.getElementById(b.dataset.paste).value=(await navigator.clipboard.readText()).trim()}catch(e){alert("Your browser didn't allow pasting from here. Press and hold the box and choose Paste.")}}));</script>`;
+const PASTE_SCRIPT = `<script>document.querySelectorAll("[data-paste]").forEach(b=>b.addEventListener("click",async()=>{const box=document.getElementById(b.dataset.paste);if(box.value.trim()){box.form.requestSubmit();return}let denied=false;try{box.value=(await navigator.clipboard.readText()).trim()}catch(e){denied=true}if(box.value){box.form.requestSubmit()}else{box.focus();alert(denied?"Your browser didn't let this page read what you copied. Press and hold the box, choose Paste, then tap Paste and finish again.":"Nothing copied yet. Copy it first (step 2), then tap Paste and finish.")}}));</script>`;
+
+/** The sign-ins a profile has, in the order "Sign in to everything" runs them. */
+type Step = "moodle" | "union";
+const STEP_NAMES: Record<Step, string> = { moodle: "Moodle", union: "the Students' Union" };
+function stepsFor(profile: WorkerProfile | null): Step[] {
+  if (!profile) return [];
+  return [...(profile.moodleUrl ? (["moodle"] as Step[]) : []), ...(moduleOn(profile, "union") ? (["union"] as Step[]) : [])];
+}
+/** The step after \`current\` when running all of them, from the ?all=1 in the address. */
+function nextStep(profile: WorkerProfile | null, current: Step, all: boolean): Step | undefined {
+  if (!all) return undefined;
+  const steps = stepsFor(profile);
+  return steps[steps.indexOf(current) + 1];
+}
+const pasteButtons = (box: string) => `<button type="button" data-paste="${box}">Paste and finish</button><button class="quiet">Finish</button>`;
+/** "Step 2 of 2" when running all sign-ins, otherwise nothing. */
+function progress(profile: WorkerProfile | null, current: Step, all: boolean): string {
+  const steps = stepsFor(profile);
+  return all && steps.length > 1 ? `<p class="note">Step ${steps.indexOf(current) + 1} of ${steps.length}</p>` : "";
+}
+const doneNote = (done: string | null) => (done === "moodle" || done === "union" ? `<p class="ok">${h(STEP_NAMES[done].replace(/^the /, "The "))} connected.</p>` : "");
 
 export async function handleSetup(request: Request, env: SetupEnv, origin: string): Promise<Response | null> {
   const url = new URL(request.url);
@@ -54,6 +75,10 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
     switch (url.pathname) {
       case "/setup":
         return dashboard(state, profile, origin, env);
+      case "/setup/all": {
+        const first = stepsFor(profile)[0];
+        return redirect(first ? `/setup/${first}?all=1` : "/setup");
+      }
       case "/setup/university": {
         if (!form) return redirect("/setup");
         const profileId = field("profile");
@@ -75,7 +100,8 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
       }
       case "/setup/moodle": {
         if (!profile?.moodleUrl) return redirect("/setup");
-        if (!form) return await moodleStart(vault, profile.moodleUrl);
+        const all = url.searchParams.get("all") === "1";
+        if (!form) return await moodleStart(vault, profile.moodleUrl, undefined, progress(profile, "moodle", all), all);
         const pending = state.pendingMoodle;
         let token: string;
         if (field("username")) {
@@ -84,26 +110,31 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
           // A bare Moodle app token (for people who already have one, e.g. from `unicosm signin moodle`).
           token = field("link");
         } else {
-          if (!pending || pending.expiresAt < Date.now()) return await moodleStart(vault, profile.moodleUrl, "That sign-in timed out. Start again below.");
+          if (!pending || pending.expiresAt < Date.now()) return await moodleStart(vault, profile.moodleUrl, "That sign-in timed out. Start again below.", progress(profile, "moodle", all), all);
           token = tokenFromLink(pending, field("link"));
         }
         const signin = await verifyMoodleToken(profile.moodleUrl, token);
         await vault.setValue("moodle", signin);
         await vault.setValue("pendingMoodle", null);
+        const then = nextStep(profile, "moodle", all);
+        if (then) return redirect(`/setup/${then}?all=1&done=moodle`);
         return page("Moodle connected", `<h1>Moodle connected</h1><p class="ok">Signed in to ${h(signin.siteName)}.</p><p>You can close this page and go back to your assistant.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
       case "/setup/union": {
         if (!profile || !moduleOn(profile, "union")) return redirect("/setup");
+        const all = url.searchParams.get("all") === "1";
         if (!form) {
           const { pending, authorizeUrl } = await startUnionSignin(profile);
           await vault.setValue("pendingUnion", pending);
-          return unionPage(authorizeUrl, profile);
+          return unionPage(authorizeUrl, profile, all, url.searchParams.get("done"), progress(profile, "union", all));
         }
         const pending = state.pendingUnion;
-        if (!pending || pending.expiresAt < Date.now()) return redirect("/setup/union");
+        if (!pending || pending.expiresAt < Date.now()) return redirect(`/setup/union${all ? "?all=1" : ""}`);
         const signin = await finishUnionSignin(pending, field("address"));
         await vault.setValue("union", signin);
         await vault.setValue("pendingUnion", null);
+        const then = nextStep(profile, "union", all);
+        if (then) return redirect(`/setup/${then}?all=1&done=union`);
         return page("Union connected", `<h1>Students' Union connected</h1><p class="ok">Signed in.</p><p class="note">The site says this sign-in lasts until ${h(date(signin.cookieExpiresAt)) || "it ends"}. Unicosm visits it once a day to keep it in use and will ask you to sign in again when it ends.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
       case "/setup/forget": {
@@ -117,7 +148,7 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return page("Something went wrong", `<h1>That didn't work</h1><p class="bad">${h(message.replace(/token=[^&\s]+/gi, "token=…"))}</p><a class="button" href="${h(url.pathname)}">Try again</a><a class="button quiet" href="/setup">Back to setup</a>`);
+    return page("Something went wrong", `<h1>That didn't work</h1><p class="bad">${h(message.replace(/token=[^&\s]+/gi, "token=…"))}</p><a class="button" href="${h(url.pathname + (url.searchParams.get("all") === "1" ? "?all=1" : ""))}">Try again</a><a class="button quiet" href="/setup">Back to setup</a>`);
   }
 }
 
@@ -158,8 +189,14 @@ function dashboard(state: VaultState, profile: WorkerProfile | null, origin: str
     ? ["readinglists", "library", "discovery"].filter((name) => moduleOn(profile, name)).map((name) => ({ readinglists: "reading lists", library: "library search", discovery: "research repository" })[name]).join(", ")
     : "";
 
+  const steps = stepsFor(profile);
+  const everything = steps.length > 1
+    ? `<a class="button" href="/setup/all">Sign in to everything</a><p class="note">Signs in to ${h(steps.map((step) => STEP_NAMES[step]).join(", then "))}, one after the other.</p>`
+    : "";
+
   return page("Unicosm setup", `<h1>Unicosm setup</h1>
 ${error ? `<p class="bad">${error}</p>` : ""}
+${everything}
 <h2>University</h2><section>${university}</section>
 <h2>Moodle</h2><section>${moodle}</section>
 ${union}
@@ -169,34 +206,35 @@ ${extras ? `<h2>Also on, no sign-in needed</h2><section><p>${h(extras)}</p></sec
 <form method="post" action="/setup/forget"><input type="hidden" name="what" value="all"><button class="quiet" onclick="return confirm('Delete every sign-in stored in this Worker?')">Forget all sign-ins</button></form>`);
 }
 
-async function moodleStart(vault: ReturnType<typeof vaultFor>, siteUrl: string, notice?: string): Promise<Response> {
+async function moodleStart(vault: ReturnType<typeof vaultFor>, siteUrl: string, notice?: string, step = "", all = false): Promise<Response> {
+  const action = `/setup/moodle${all ? "?all=1" : ""}`;
   const config = await moodlePublicConfig(siteUrl);
   const passport = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   await vault.setValue("pendingMoodle", { siteUrl, wwwroot: (config?.wwwroot ?? siteUrl).replace(/\/+$/, ""), passport, expiresAt: Date.now() + 20 * 60_000 });
   const launch = launchUrl(config, siteUrl, passport);
   const passwordOption = config?.showloginform === 1
     ? `<h2>Or: username and password</h2><section><p class="note">If your Moodle signs in with a plain username and password (not a university or Microsoft sign-in page), you can type them here instead. They go once from your Worker to Moodle's own app sign-in and aren't stored.</p>
-<form method="post" action="/setup/moodle"><label for="u">Moodle username</label><input id="u" name="username" autocomplete="username" autocapitalize="none"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password"><button class="quiet">Sign in</button></form></section>`
+<form method="post" action="${action}"><label for="u">Moodle username</label><input id="u" name="username" autocomplete="username" autocapitalize="none"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password"><button class="quiet">Sign in</button></form></section>`
     : "";
-  return page("Sign in to Moodle", `<h1>Sign in to Moodle</h1>
+  return page("Sign in to Moodle", `${step}<h1>Sign in to Moodle</h1>
 ${notice ? `<p class="bad">${h(notice)}</p>` : ""}
 <section><ol>
 <li>Tap the button and sign in to ${h(config?.sitename ?? "Moodle")} as you normally do.<a class="button" href="${h(launch)}" target="_blank" rel="noopener">Open Moodle sign-in</a></li>
 <li>Moodle then shows a page with a link to open the Moodle app. Don't tap it. <b>Phone:</b> press and hold the link, then tap <b>Copy Link</b>. <b>Computer:</b> right-click it and choose <b>Copy link address</b>.</li>
-<li>Come back here, paste it and tap Finish.</li></ol>
-<form method="post" action="/setup/moodle"><label for="link">The copied link</label><textarea id="link" name="link" placeholder="moodlemobile://token=…" autocapitalize="none" spellcheck="false"></textarea>
-<button type="button" class="quiet" data-paste="link">Paste</button><button>Finish</button></form></section>
+<li>Come back here and tap <b>Paste and finish</b>.</li></ol>
+<form method="post" action="${action}"><label for="link">The copied link</label><textarea id="link" name="link" placeholder="moodlemobile://token=…" autocapitalize="none" spellcheck="false"></textarea>
+${pasteButtons("link")}</form></section>
 <p class="note">What's going on: this is Moodle's official sign-in for its mobile app. It gives a key that the app normally keeps; here your own Cloudflare Worker keeps it, so your assistant can read your courses. Your password only goes to your university. You can cancel the key any time in Moodle under Preferences → Security keys.</p>
 ${passwordOption}${PASTE_SCRIPT}`);
 }
 
-function unionPage(authorizeUrl: string, profile: WorkerProfile): Response {
-  return page("Sign in to the Students' Union", `<h1>Sign in to the Students' Union</h1>
+function unionPage(authorizeUrl: string, profile: WorkerProfile, all = false, done: string | null = null, step = ""): Response {
+  return page("Sign in to the Students' Union", `${doneNote(done)}${step}<h1>Sign in to the Students' Union</h1>
 <section><ol>
 <li>Tap the button and sign in with your university account as usual.<a class="button" href="${h(authorizeUrl)}" target="_blank" rel="noopener">Sign in</a></li>
 <li>You land on the ${h(new URL(profile.unionUrl!).host)} home page, still showing you as signed out. That's expected: the sign-in belongs to this page, not to the union site. <strong>Don't tap the site's own Log in button</strong> (that starts a different sign-in and replaces the address). Tap the address bar straight away and copy the whole address; it ends with a long <code>#code=…</code> part.</li>
-<li>Come back here straight away (the code in it expires within minutes), paste it and tap Finish.</li></ol>
-<form method="post" action="/setup/union"><label for="address">The copied address</label><textarea id="address" name="address" placeholder="https://${h(new URL(profile.unionUrl!).host)}/#code=…" autocapitalize="none" spellcheck="false"></textarea>
-<button type="button" class="quiet" data-paste="address">Paste</button><button>Finish</button></form></section>
+<li>Come back here straight away (the code in it expires within minutes) and tap <b>Paste and finish</b>.</li></ol>
+<form method="post" action="/setup/union${all ? "?all=1" : ""}"><label for="address">The copied address</label><textarea id="address" name="address" placeholder="https://${h(new URL(profile.unionUrl!).host)}/#code=…" autocapitalize="none" spellcheck="false"></textarea>
+${pasteButtons("address")}</form></section>
 <p class="note">What's going on: your Worker started this sign-in, so the one-time code in that address can only be used by it. It finishes the sign-in and keeps the union site's session cookie in your Cloudflare account.</p>${PASTE_SCRIPT}`);
 }

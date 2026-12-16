@@ -53,7 +53,7 @@ The button deploys your own relay to your Cloudflare account, and the relay then
 
 1. Tap the button. Cloudflare copies this repository to your GitHub, creates the storage the relay needs and asks for `PAIRING_SECRET`: choose a code of at least 8 characters (four random words work). That is your pairing code.
 2. Open `https://<your-worker>/setup` and type the pairing code.
-3. Choose your university (UCL, EU Business School, or any other Moodle by its address), then sign in to Moodle and, at UCL, the Students' Union. You sign in on your university's own pages and paste back the link they end on.
+3. Choose your university (UCL, EU Business School, or any other Moodle by its address), then sign in to Moodle and, at UCL, the Students' Union. "Sign in to everything" takes you through them in turn: you sign in on your university's own pages, copy the link they end on, and tap Paste and finish.
 4. Add a custom connector with the address `https://<your-worker>/mcp` to Claude or ChatGPT and approve it with your pairing code.
 
 Your sign-ins are kept only in your own Worker. When one stops working, the assistant shows you a private link to sign in again.
