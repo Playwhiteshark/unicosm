@@ -25,13 +25,17 @@ Sign-in commands open a visible browser window and wait for the student. Run the
 
 A token is tied to one Moodle address. If the student changed the Moodle address in setup, they need a new sign-in.
 
+## The Moodle sign-in window never finishes after the student signs in
+
+The university probably uses its own branded copy of the Moodle app, which changes the link Moodle ends with. Check with the public config call in [how-it-works.md](how-it-works.md#moodle), then use the paste sign-in described there (`signin moodle --paste`). If the public config shows `enablemobilewebservice` as `0`, the university has switched the app off and the Moodle module can't sign in there.
+
 ## Recordings: "browser session is not authenticated" / "not usable or has expired" / "No ... browser authentication state exists"
 
 `npx -y unicosm-mcp signin recordings`, sign in normally, then retry. Restart the server if the retry still fails.
 
 ## Students' Union: "Students' Union UCL is not authenticated locally" or "session expired"
 
-`npx -y unicosm-mcp signin union`, choose "Log in with UCL", finish the normal UCL sign-in, then retry. The Union module exists only for UCL.
+`npx -y unicosm-mcp signin union`, choose "Log in with UCL", finish the normal UCL sign-in, then retry. The module is built for Students' Union UCL; for another union see [how-it-works.md](how-it-works.md#students-union-account).
 
 ## A tool error contains a sign-in link
 

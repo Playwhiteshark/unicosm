@@ -6,12 +6,12 @@ You build the university-specific parts for the student. Work in this order and 
 
 | Module | Works where | What it needs |
 |---|---|---|
-| Moodle | any Moodle site with the Moodle mobile app enabled (most are) | the Moodle address |
+| Moodle | any Moodle site with the Moodle mobile app enabled (most are), whatever the university calls it ("intranet", "campus", "VLE") | the Moodle address (check it with [how-it-works.md](how-it-works.md#moodle)) |
 | Lecture recordings | Moodle sites that embed Panopto | nothing extra |
 | Reading lists | Talis Aspire sites (common in the UK) | the Talis address, e.g. `https://<uni>.rl.talis.com` |
 | Library search | Ex Libris Primo VE catalogues | Primo address, view ID (`vid`), tab, scope, institution name |
 | Repository records | EPrints repositories (URLs like `/id/eprint/<number>/`) | the repository address |
-| Students' Union | UCL only (`studentsunionucl.org`) | a new module elsewhere (step 4) |
+| Students' Union | built for `studentsunionucl.org`; another union needs `unionUrl` plus the adjustments in [how-it-works.md](how-it-works.md#students-union-account) | the union site address |
 
 A profile is a JSON file at `<settings folder>/profiles/<id>.json`, where `<id>` is lowercase letters, digits and dashes (for example `kings-college-london`). The settings folder is `%APPDATA%\unicosm` (Windows), `~/Library/Application Support/unicosm` (macOS) or `~/.local/share/unicosm` (Linux). If the student ran setup and chose "Somewhere else", a profile with their Moodle address already exists there; edit it rather than starting again.
 
@@ -41,7 +41,8 @@ Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` mus
 
 Finding the values, from public pages only:
 
-- **Moodle:** the address of the student's Moodle front page, without a trailing slash.
+- **Moodle:** the address of the student's Moodle front page, without a trailing slash (the part before `/login/index.php`). Confirm the mobile app is allowed with the public check in [how-it-works.md](how-it-works.md#moodle).
+- **Students' Union:** the union site's home page address, as `unionUrl`. Then check the site against the table in [how-it-works.md](how-it-works.md#students-union-account) before switching the module on.
 - **Reading lists:** search the web or the library site for "reading lists" + the university; Talis sites are usually `https://<code>.rl.talis.com` or a `readinglists.<uni>.ac.uk` alias. Use the `rl.talis.com` form if both exist.
 - **Library (Primo VE):** open the university's library catalogue search. Its address looks like `https://<host>/discovery/search?vid=44ABC_INST:VIEW&tab=Everything&search_scope=MyInst_and_CI`. Then `baseUrl` is `https://<host>/primaws/rest/pub`, `vid` is the `vid` value, `tab` is the `tab` value, `scope` is the `search_scope` value. Use the university's short name as `institutionName`.
 - **Repository:** the EPrints repository's home page address. Check that a record page looks like `<address>/id/eprint/<number>/`.
@@ -55,7 +56,7 @@ Then:
 
 ## 2. Before building anything new: check the rules
 
-Only when the student wants a system that no existing module covers (for example a timetable, a different recordings platform, or a students' union account outside UCL). Before writing any code:
+Only when the student wants a system that no existing module covers and [how-it-works.md](how-it-works.md) can't adapt (for example a timetable, a different recordings platform, or a union site that works differently from UCL's). Before writing any code:
 
 1. Read the site's **terms of use**.
 2. Read the university's **IT acceptable use policy** (and the students' union's terms if it's a union site).
@@ -76,7 +77,7 @@ Don't look for workarounds in either case. If the rules are unclear, say so and 
 - **Read-only.** No submitting, posting, booking, paying, enrolling or changing settings. Tools carry read-only annotations.
 - **Only the student's own pages.** No reading other people's data, and no scraping public pages to collect information about other people.
 - **Sign-in only through the university's normal page in a visible browser window**, done by the student. Never collect, type, log or store passwords. Keep only what the site returns (a token or a session) in the settings folder.
-- **Honest identification.** Use a normal browser or the official app route; don't disguise traffic or pretend to be something else.
+- **Identify Unicosm honestly.** Use the official app route or a normal browser the student signs in to; direct requests carry Unicosm's own `User-Agent`.
 - **Light use.** One or two page loads per question. No crawling, no background polling, no bulk downloads.
 
 ## 4. Build it the way existing modules are built

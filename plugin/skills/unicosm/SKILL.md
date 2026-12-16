@@ -5,7 +5,7 @@ description: Read a student's own university material through the Unicosm MCP se
 
 # Unicosm
 
-Unicosm is a read-only MCP server that reads the student's own university material for them. Moodle works at any university (through Moodle's official mobile-app sign-in, no browser). Optional modules: lecture recordings (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo), UCL Discovery, and the Students' Union UCL account (UCL only). It is not affiliated with UCL or Students' Union UCL.
+Unicosm is a read-only MCP server that reads the student's own university material for them. Moodle works at any university (through Moodle's official mobile-app sign-in, no browser). Optional modules: lecture recordings (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo), UCL Discovery, and the Students' Union UCL account (built for UCL's union; see references/how-it-works.md to adapt it). It is not affiliated with UCL or Students' Union UCL.
 
 Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicosm-mcp`). If the student installed it globally (`npm install -g unicosm-mcp`) or linked a clone, `unicosm <command>` is the same thing; from a clone without linking, use `node dist/cli.js <command>`.
 
@@ -17,6 +17,7 @@ Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicos
 | ask about courses, deadlines, grades, recordings, reading, the library | [references/using-the-tools.md](references/using-the-tools.md) |
 | fix an error, an expired sign-in or a missing module | [references/troubleshooting.md](references/troubleshooting.md) |
 | make it work at their university, or add a new site | [references/add-a-university.md](references/add-a-university.md) |
+| adapt a module to a site that differs slightly (Moodle under another name, a branded Moodle app, another students' union) | [references/how-it-works.md](references/how-it-works.md) |
 
 ## Rules that always apply
 
