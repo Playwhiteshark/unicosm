@@ -26,6 +26,44 @@ export const PRODUCTION_TOOL_NAMES = [
 
 export type ProductionToolName = typeof PRODUCTION_TOOL_NAMES[number];
 
+/**
+ * Approved tools the connector registers whatever the university profile:
+ * connector_status, the document cache and the core Moodle tools. The rest
+ * (recordings, union, reading lists, library, discovery) exist only when that
+ * module is switched on, so a helper must not require them.
+ */
+export const CORE_PRODUCTION_TOOL_NAMES = [
+  "connector_status",
+  "document_cache_status",
+  "document_search",
+  "moodle_status",
+  "moodle_courses",
+  "moodle_course_outline",
+  "moodle_find_activity",
+  "moodle_announcements",
+  "moodle_course_grades",
+  "moodle_quiz_results",
+  "moodle_resources",
+  "moodle_read_resource",
+] as const satisfies readonly ProductionToolName[];
+
+const CORE_PRODUCTION_TOOL_SET = new Set<string>(CORE_PRODUCTION_TOOL_NAMES);
+
+export function isCoreProductionTool(name: string): boolean {
+  return CORE_PRODUCTION_TOOL_SET.has(name);
+}
+
+/** Split an audit's missing tools into required core tools and optional-module tools. */
+export function splitMissingTools(missing: readonly ProductionToolName[]): {
+  core: ProductionToolName[];
+  optional: ProductionToolName[];
+} {
+  return {
+    core: missing.filter((name) => isCoreProductionTool(name)),
+    optional: missing.filter((name) => !isCoreProductionTool(name)),
+  };
+}
+
 export type ProductionToolAnnotations = {
   readOnlyHint: boolean;
   destructiveHint: boolean;
