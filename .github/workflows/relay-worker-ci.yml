@@ -4,11 +4,17 @@ on:
   pull_request:
     paths:
       - "relay-worker/**"
+      - "src/**"
+      - "profiles/**"
+      - "wrangler.jsonc"
       - ".github/workflows/relay-worker-ci.yml"
   push:
     branches: [main]
     paths:
       - "relay-worker/**"
+      - "src/**"
+      - "profiles/**"
+      - "wrangler.jsonc"
       - ".github/workflows/relay-worker-ci.yml"
 
 jobs:
@@ -23,6 +29,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # The Worker's built-in runtime reuses code from the main package (../src), so its packages are needed too.
+      - name: Install the main package's dependencies
+        run: npm ci --ignore-scripts
+        working-directory: .
       - run: npm ci
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=critical
