@@ -9,6 +9,7 @@ How the sign-in hands the token back:
 - The launch URL carries a random `passport`, `urlscheme=moodlemobile` and `confirmed=1`. `confirmed=1` makes Moodle render its "open the app" page (a link with id `launchapp`) on every platform instead of only on phones, so the sign-in can always read the link from the page as well as from the redirect.
 - The final link is `<scheme>://token=<base64>`. The scheme is `moodlemobile` unless the site sets `forcedurlscheme` for its own branded Moodle app; Moodle then uses that scheme instead. Any scheme is accepted (`isAppLaunchLink` in `src/auth/moodle-app-token-parse.ts`) except web and file schemes such as `http`/`https`.
 - The decoded value is `signature:::token[:::privatetoken]`. The signature must equal `md5(wwwroot + passport)` for this request, or the answer is discarded.
+- Only the web-service token is kept. The `privatetoken` (which Moodle uses to open auto-login browser sessions) is dropped and never written to the token file. A token file written by an older version may still hold one; nothing reads it, and signing in again rewrites the file without it.
 
 The RSS token shown on Moodle's Security keys page is a different thing and is not an API token. Do not use it as `UCL_MOODLE_TOKEN`.
 

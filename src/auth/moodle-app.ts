@@ -21,9 +21,9 @@ import path from "node:path";
 
 import { chromium } from "playwright-core";
 
-import { loadConfig, moodleAppTokenFile, type MoodleAppTokenFile } from "../config.js";
+import { loadConfig, moodleAppTokenFile } from "../config.js";
 import { MoodleWsClient, WS_USER_AGENT } from "../moodle/ws-client.js";
-import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, signatureMatches } from "./moodle-app-token-parse.js";
+import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, savedTokenFile, signatureMatches } from "./moodle-app-token-parse.js";
 import { launchTarget } from "../browser/select.js";
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
@@ -44,7 +44,7 @@ async function publicConfig(siteUrl: string): Promise<{ wwwroot?: string; launch
   }
 }
 
-async function browserToken(siteUrl: string, channel: string): Promise<{ token: string; privateToken?: string }> {
+async function browserToken(siteUrl: string, channel: string): Promise<{ token: string }> {
   const site = (await publicConfig(siteUrl)) ?? {};
   const passport = randomBytes(8).toString("hex");
   const launch = appLaunchUrl(siteUrl, passport, site.launchurl);
@@ -86,7 +86,8 @@ async function browserToken(siteUrl: string, channel: string): Promise<{ token: 
   if ("signature" in parsed && !signatureMatches(parsed.signature, wwwroot, passport)) {
     throw new Error("The sign-in answer did not match this sign-in request, so it was discarded.");
   }
-  return "privateToken" in parsed && parsed.privateToken ? { token: parsed.token, privateToken: parsed.privateToken } : { token: parsed.token };
+  // Only the web-service token is kept; Moodle's privatetoken (for auto-login browser sessions) is dropped.
+  return { token: parsed.token };
 }
 
 async function readStdin(): Promise<string> {
@@ -123,14 +124,7 @@ async function main(): Promise<void> {
 
   const tokens = args.includes("--paste") ? parseLaunchValue(await readStdin()) : await browserToken(siteUrl, config.moodle.browserChannel);
   const info = await verify(siteUrl, tokens.token);
-  const privateToken = (tokens as { privateToken?: string }).privateToken;
-  const saved: MoodleAppTokenFile = {
-    version: 1,
-    siteUrl,
-    token: tokens.token,
-    ...(privateToken ? { privateToken } : {}),
-    obtainedAt: new Date().toISOString(),
-  };
+  const saved = savedTokenFile(siteUrl, tokens.token);
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, `${JSON.stringify(saved, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   console.error(`Signed in to ${info.sitename}. Moodle app token saved to ${file} (gitignored; never commit it).`);

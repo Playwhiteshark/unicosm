@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { MoodleAppTokenFile } from "../config.js";
+
 export interface LaunchTokens {
   token: string;
   privateToken?: string;
@@ -63,4 +65,12 @@ export function signatureMatches(signature: string, siteUrl: string, passport: s
     if (createHash("md5").update(v + passport).digest("hex") === signature.toLowerCase()) return true;
   }
   return false;
+}
+
+/**
+ * What `signin moodle` writes to the token file: the web-service token only.
+ * Moodle's privatetoken is never stored, even when the sign-in returned one.
+ */
+export function savedTokenFile(siteUrl: string, token: string, now = new Date()): MoodleAppTokenFile {
+  return { version: 1, siteUrl, token, obtainedAt: now.toISOString() };
 }

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, signatureMatches } from "../src/auth/moodle-app-token-parse.js";
+import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, savedTokenFile, signatureMatches } from "../src/auth/moodle-app-token-parse.js";
 import { enabledProviders, loadConfig } from "../src/config.js";
 import { extractDownloadedToolResult } from "../src/documents/extract.js";
 import { TokenMoodleClient } from "../src/moodle/token-client.js";
@@ -276,6 +276,15 @@ test("a branded app link (forcedurlscheme) parses and passes the signature check
   assert.equal(parsed.token, TOKEN);
   assert.ok(signatureMatches(parsed.signature, SITE, passport));
   assert.ok(!signatureMatches(parsed.signature, SITE, "ffffffffffffffff"));
+});
+
+test("the saved token file keeps the web-service token and never the private token", () => {
+  const privateToken = "PRIVATEsecretVALUE0123456789";
+  const parsed = parseLaunchValue(`moodlemobile://token=${Buffer.from(`sig:::${TOKEN}:::${privateToken}`).toString("base64")}`);
+  assert.equal("privateToken" in parsed && parsed.privateToken, privateToken, "parsing may still see it");
+  const saved = savedTokenFile(SITE, parsed.token, new Date("2026-01-02T03:04:05Z"));
+  assert.deepEqual(saved, { version: 1, siteUrl: SITE, token: TOKEN, obtainedAt: "2026-01-02T03:04:05.000Z" });
+  assert.ok(!JSON.stringify(saved).includes(privateToken));
 });
 
 test("optional modules are chosen with UNICOSM_PROVIDERS", () => {
