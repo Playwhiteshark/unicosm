@@ -22,6 +22,7 @@ Synthetic/public tests cover:
 
 - Talis module/list URL construction and same-host export restrictions;
 - UCL Discovery record/file restrictions and compact text extraction;
+- Archimed Syracuse library search (`tests/syracuse.test.ts`, synthetic `tests/fixtures/syracuse-search.json`): field mapping, description/facet bounds, same-host record URLs, request URL/method/body/User-Agent, 0-based paging across the server's page sizes, failure and browser-check errors, `library_search` tool output, and profile/config validation for Primo and Syracuse library types;
 - document MIME/extension classification and provider-error propagation;
 - UCL Moodle course-format state normalization, including UCL's observed numeric-string IDs;
 - Moodle page-fallback sparse-section enumeration, redirected/duplicate section handling, incomplete-result cache behavior, and non-file activity preservation;

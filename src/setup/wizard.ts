@@ -18,7 +18,7 @@ import { bundledChromiumPath, describeBrowser, installedBrowsers, resolveBrowser
 import { OPTIONAL_PROVIDERS, type OptionalProvider } from "../config.js";
 import { RUN_MODE_SUMMARY, type RunMode } from "../modes/index.js";
 import { dataDir, packageRoot, settingsFile } from "../paths.js";
-import { DEFAULT_PROFILE, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
+import { DEFAULT_PROFILE, libraryType, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
 import { assistantTargets, connectAssistant, snippets, type LaunchCommand } from "./assistants.js";
 import { helperCommand, installAutostart } from "./autostart.js";
@@ -34,6 +34,12 @@ const MODULE_TEXT: Record<OptionalProvider, string> = {
   library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
 };
+
+/** How setup describes a module for this profile. */
+export function moduleText(name: OptionalProvider, profile: UniversityProfile): string {
+  if (name === "library" && libraryType(profile.library) === "syracuse") return "Library catalogue search (Archimed Syracuse)";
+  return MODULE_TEXT[name];
+}
 
 /** Modules a profile can offer: recordings anywhere, the rest only where the profile gives their address. */
 export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
@@ -124,7 +130,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     : profile.modules ?? [];
   const modules: OptionalProvider[] = [];
   for (const name of offered) {
-    if (await prompt.yes(`- ${MODULE_TEXT[name]}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
+    if (await prompt.yes(`- ${moduleText(name, profile)}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
   }
 
   prompt.step(3, "Browser (only for recordings and the Union)");
@@ -155,7 +161,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.say("Not needed: Moodle itself works through Moodle's app API with no browser.");
   }
 
-  if (modules.includes("library") && !hasCommand("uvx")) {
+  if (modules.includes("library") && libraryType(profile.library) === "primo" && !hasCommand("uvx")) {
     prompt.say("The library search runs a small Python tool through uv, which isn't installed. Install uv (https://docs.astral.sh/uv/getting-started/installation/) and the library tools will work; everything else works without it.");
   }
 

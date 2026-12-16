@@ -10,6 +10,7 @@ You build the university-specific parts for the student. Work in this order and 
 | Lecture recordings | Moodle sites that embed Panopto | nothing extra |
 | Reading lists | Talis Aspire sites (common in the UK) | the Talis address, e.g. `https://<uni>.rl.talis.com` |
 | Library search | Ex Libris Primo VE catalogues | Primo address, view ID (`vid`), tab, scope, institution name |
+| Library search | Archimed Syracuse catalogues (common at French schools) | `"type": "syracuse"` and the catalogue address |
 | Repository records | EPrints repositories (URLs like `/id/eprint/<number>/`) | the repository address |
 | Students' Union | built for `studentsunionucl.org`; another union needs `unionUrl` plus the adjustments in [how-it-works.md](how-it-works.md#students-union-account) | the union site address |
 
@@ -37,7 +38,7 @@ The built-in UCL profile (`profiles/ucl.json` in the package or repository) is t
 }
 ```
 
-Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs `baseUrl`, `vid` and `institutionName` (`tab` and `scope` are optional); `modules` and `egressHosts` are lists of strings. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
+Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs an `https://` `baseUrl`; `library.type` is `"primo"` (the default when left out) or `"syracuse"`; a Primo library also needs `vid` and `institutionName` (`tab` and `scope` are optional), a Syracuse library needs nothing else; `modules` and `egressHosts` are lists of strings. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
 
 Finding the values, from public pages only:
 
@@ -45,6 +46,13 @@ Finding the values, from public pages only:
 - **Students' Union:** the union site's home page address, as `unionUrl`. Then check the site against the table in [how-it-works.md](how-it-works.md#students-union-account) before switching the module on.
 - **Reading lists:** search the web or the library site for "reading lists" + the university; Talis sites are usually `https://<code>.rl.talis.com` or a `readinglists.<uni>.ac.uk` alias. Use the `rl.talis.com` form if both exist.
 - **Library (Primo VE):** open the university's library catalogue search. Its address looks like `https://<host>/discovery/search?vid=44ABC_INST:VIEW&tab=Everything&search_scope=MyInst_and_CI`. Then `baseUrl` is `https://<host>/primaws/rest/pub`, `vid` is the `vid` value, `tab` is the `tab` value, `scope` is the `search_scope` value. Use the university's short name as `institutionName`.
+- **Library (Archimed Syracuse):** the catalogue's own pages show Syracuse's browser check ("Vérification de votre navigateur", "Protégé par Syracuse") to scripts, and record pages have addresses like `https://<host>/Default/doc/SYRACUSE/<number>/<title>`. Unicosm doesn't use the pages: it calls the portal's JSON search service, `POST https://<host>/Portal/Recherche/Search.svc/Search`, which has no browser check. To confirm a catalogue is Syracuse, that service answers a search such as `{"query":{"QueryString":"marketing","ResultSize":5,"Page":0,"ScenarioCode":"DEFAULT","FacetFilter":"{}","ForceSearch":true}}` (sent as `application/json`) with `{"success":true,"d":{"Results":[...]}}`. Then the profile's library is:
+
+  ```json
+  "library": { "type": "syracuse", "baseUrl": "https://library.example-school.fr" }
+  ```
+
+  Only `library_search` is available for Syracuse (no `library_record`, `library_suggest` or `library_cite`), and it needs no uv. Results carry title, creators, date, publisher, ISBN, the catalogue's document type, a link to the record page and any online-access links; shelf availability is not in the search results.
 - **Repository:** the EPrints repository's home page address. Check that a record page looks like `<address>/id/eprint/<number>/`.
 - **`egressHosts`:** only for an always-on setup that routes through a home connection; the university's own domains plus its Panopto domain.
 

@@ -245,4 +245,5 @@ Do not:
 - Students' Union UCL: authenticated browser state is also credential-equivalent and must follow the same hosted-state principles; see `STUDENT-UNION-INTEGRATION.md`.
 - ReadingLists@UCL: public Talis endpoints; no user credential.
 - UCL Explore / Primo: public discovery endpoint; no UCL account credential.
+- Archimed Syracuse library catalogues: the portal's public JSON search service; no account credential.
 - UCL Discovery: public repository record/OA-file access.

@@ -10,7 +10,7 @@ Unicosm is a **thin local MCP composition and policy layer**. Provider systems r
 - stdio parent server
 - provider-specific child processes/libraries where reuse is stronger than custom code
 
-The implementation is intentionally mixed-language where useful: Primo is a Python child through `uvx`; Moodle/browser/document/cache handling is local Node/TypeScript.
+The implementation is intentionally mixed-language where useful: Primo is a Python child through `uvx`; Syracuse library search, Moodle/browser/document/cache handling is local Node/TypeScript.
 
 The hosted runtime may also start a local SOCKS5 listener backed by the relay's `EgressTunnel` Durable Object and an outbound-connected egress agent running on an always-on device (for example a Raspberry Pi). Only reviewed HTTPS host suffixes and port 443 use that path; all other traffic remains direct. The tunnel forwards opaque TCP bytes, so browser-to-provider TLS and the existing provider/session boundaries are unchanged. See `docs/HOME-EGRESS.md`.
 
@@ -41,6 +41,7 @@ Unicosm
         |                                                       |
         +-- local document_search (cache only; no provider I/O) |
         +-- UCL Explore / Primo -> pinned primo-mcp-server ------+
+        +-- or Archimed Syracuse -> public JSON search service HTTP
         +-- ReadingLists@UCL -> public Talis HTTP
         +-- UCL Discovery -> public record/OA-file HTTP
 ```
@@ -70,9 +71,9 @@ reading_list_for_module
 reading_list_items
 
 library_search
-library_record
-library_suggest
-library_cite
+library_record      (Primo only)
+library_suggest     (Primo only)
+library_cite        (Primo only)
 
 ucl_discovery_record
 ucl_discovery_fetch_open_file
@@ -261,7 +262,11 @@ Removing both browser auth artifacts causes a clean auth-required failure; signi
 
 ### UCL Explore / Primo
 
-`PrimoProvider` launches the pinned `geheharidas/primo-mcp-server` through `uvx` using UCL's public Primo endpoint/view. No UCL user credential is supplied.
+`PrimoProvider` launches the pinned `geheharidas/primo-mcp-server` through `uvx` using UCL's public Primo endpoint/view. No UCL user credential is supplied. Primo is the default library type (`library.type` left out or `"primo"` in the profile).
+
+### Archimed Syracuse library catalogues
+
+When the profile's `library.type` is `"syracuse"`, `SyracuseProvider` registers only `library_search` (same name as Primo's) and no Python child is started. It calls the portal's JSON search service, `POST <baseUrl>/Portal/Recherche/Search.svc/Search` with `{"query":{"QueryString","ResultSize","Page","ScenarioCode":"DEFAULT","FacetFilter":"{}","ForceSearch":true}}`, sending `User-Agent: Unicosm/0.1 (personal study assistant)` and no credentials. Syracuse portal pages sit behind a JavaScript browser check; the search service does not, and the adapter never loads pages. `Page` is 0-based; the service only honours its own page sizes (typically 5, 10, 25, 50) and falls back to its default otherwise, so the client picks an offered size and follows the page and size the response echoes (at most three requests per call). Records keep provider ID (`<RscBase>:<RscId>`), title, creators, date, publisher, ISBN, type, format, subjects, a description capped at 500 characters, the catalogue record URL (same host only) and up to three https online-access links; facets are capped. Shelf availability is not in the search response. The client (`src/library/syracuse.ts`) has no Node or MCP imports and takes `fetch` as a parameter so a Worker can reuse it.
 
 ### ReadingLists@UCL
 
@@ -348,7 +353,8 @@ src/
 ├── auth/             sign-in commands and verification scripts
 ├── browser/          shared browser lifecycle and proxy selection
 ├── moodle/           token (web service) and browser transports, grades, quizzes, announcements
-├── providers/        Moodle, Primo, Talis, UCL Discovery adapters
+├── library/          runtime-agnostic library catalogue clients (Syracuse)
+├── providers/        Moodle, Primo, Syracuse, Talis, UCL Discovery adapters
 ├── union/            Students' Union account reader
 ├── documents/        extraction
 ├── cache/            disposable document cache and search

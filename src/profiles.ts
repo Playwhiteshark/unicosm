@@ -16,12 +16,27 @@ import { dataDir, packageRoot } from "./paths.js";
 
 export const DEFAULT_PROFILE = "ucl";
 
+/** Library catalogue software. "primo" when a profile leaves it out. */
+export const LIBRARY_TYPES = ["primo", "syracuse"] as const;
+export type LibraryType = (typeof LIBRARY_TYPES)[number];
+
 export interface LibraryProfile {
+  /** "primo" (Ex Libris Primo VE, the default) or "syracuse" (Archimed Syracuse). */
+  type?: LibraryType;
+  /** Primo: the primaws REST address. Syracuse: the catalogue's address, e.g. https://library.example.edu. */
   baseUrl: string;
-  vid: string;
-  institutionName: string;
+  /** Primo only. */
+  vid?: string;
+  /** Primo only. */
+  institutionName?: string;
+  /** Primo only. */
   tab?: string;
+  /** Primo only. */
   scope?: string;
+}
+
+export function libraryType(library: LibraryProfile | undefined): LibraryType {
+  return library?.type ?? "primo";
 }
 
 export interface UniversityProfile {
@@ -77,9 +92,16 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
     throw fail('"modules" must be a list of module names.');
   }
   if (profile.library !== undefined) {
+    if (!profile.library || typeof profile.library !== "object" || Array.isArray(profile.library)) throw fail('"library" must be an object.');
     const library = profile.library as Record<string, unknown>;
-    for (const key of ["baseUrl", "vid", "institutionName"]) {
-      if (typeof library[key] !== "string") throw fail(`"library.${key}" is required when "library" is given.`);
+    const type = library.type ?? "primo";
+    if (!(LIBRARY_TYPES as readonly unknown[]).includes(type)) throw fail(`"library.type" must be one of: ${LIBRARY_TYPES.join(", ")}.`);
+    if (typeof library.baseUrl !== "string") throw fail('"library.baseUrl" is required when "library" is given.');
+    if (!/^https:\/\//.test(library.baseUrl)) throw fail('"library.baseUrl" must be an https:// address.');
+    if (type === "primo") {
+      for (const key of ["vid", "institutionName"]) {
+        if (typeof library[key] !== "string") throw fail(`"library.${key}" is required for a Primo library ("type": "primo", the default).`);
+      }
     }
   }
   if (profile.egressHosts !== undefined && !(Array.isArray(profile.egressHosts) && profile.egressHosts.every((h) => typeof h === "string"))) {
