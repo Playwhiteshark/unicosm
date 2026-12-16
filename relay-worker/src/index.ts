@@ -1,11 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
+import { dailyCheck, helperOfflineMessage, HELPER_ONLY_TOOLS, runBuiltin } from "./builtin/runtime.js";
+import { StudentVault } from "./builtin/vault.js";
 import { forwardToCloudRuntime } from "./cloud-runtime.js";
 import { AuthLedger } from "./auth-ledger.js";
 import { DeviceSession, type DeviceToolCall, type DeviceToolResult } from "./device-session.js";
 import { EgressTunnel } from "./egress-tunnel.js";
-import { createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
+import { canonicalRelayOrigin, createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
 import { routeForAccount } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
@@ -17,9 +19,9 @@ import { registerUnionRelayTools } from "./relay-union-tools.js";
 import { installOAuthToolList } from "./relay-tools.js";
 import { forwardReviewerDemo } from "./reviewer-demo.js";
 
-export { AuthLedger, DeviceSession, EgressTunnel };
+export { AuthLedger, DeviceSession, EgressTunnel, StudentVault };
 
-function createServer(env: RelayEnv): McpServer {
+function createServer(env: RelayEnv, origin: string): McpServer {
   const server = new McpServer(
     { name: "ucl-study-connector-relay", version: "0.1.0" },
     {
@@ -43,9 +45,17 @@ function createServer(env: RelayEnv): McpServer {
       return { type: "tool_result", requestId: call.requestId, ok: false, error: "Authenticated relay account is not recognized." };
     }
     if (route.kind === "runtime") return await forwardToCloudRuntime(route.runtime, call);
-    // Owner without a cloud runtime: the paired device companion answers.
+    // Owner without a cloud runtime: the Worker itself answers what it can
+    // (Moodle, the Students' Union, public modules); the paired computer
+    // helper answers the rest when it is connected.
+    const builtin = await runBuiltin(env, env.DEV_ACCOUNT_ID, origin, call);
+    if (builtin) return builtin;
     const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
-    return await stub.forward(call);
+    const result = await stub.forward(call);
+    if (!result.ok && /device is offline/i.test(result.error) && (HELPER_ONLY_TOOLS.has(call.tool) || call.tool.startsWith("moodle_") || call.tool.startsWith("union_"))) {
+      return { ...result, error: HELPER_ONLY_TOOLS.has(call.tool) ? helperOfflineMessage(call.tool) : `${result.error} Open /setup on this connector's address to sign in from any device without a computer.` };
+    }
+    return result;
   };
 
   registerCoreRelayTools(server, forward);
@@ -67,7 +77,8 @@ function authenticatedAccountId(): string | null {
 
 const mcpApiHandler = {
   async fetch(request: Request, env: RelayEnv, ctx: ExecutionContext): Promise<Response> {
-    return await createMcpHandler(() => createServer(env))(request, env, ctx);
+    const origin = canonicalRelayOrigin(request, env);
+    return await createMcpHandler(() => createServer(env, origin))(request, env, ctx);
   },
 } satisfies RequiredFetchHandler;
 
@@ -75,5 +86,8 @@ export default {
   async fetch(request: Request, env: RelayEnv, ctx: ExecutionContext): Promise<Response> {
     const provider = createRelayOAuthProvider(request, mcpApiHandler, env);
     return await provider.fetch(request, env, ctx);
+  },
+  async scheduled(_controller: ScheduledController, env: RelayEnv, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(dailyCheck(env));
   },
 } satisfies ExportedHandler<RelayEnv>;

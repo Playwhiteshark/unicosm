@@ -1,0 +1,140 @@
+import { DiscoveryProvider } from "../../../src/providers/discovery.js";
+import { TalisProvider } from "../../../src/providers/talis.js";
+import type { WorkerProfile } from "./profiles.js";
+import type { ToolText } from "./moodle.js";
+
+/**
+ * Public, no-sign-in modules (reading lists, repository records, library
+ * search). Talis and Discovery reuse the local server's own tool handlers by
+ * registering them on a collector; Primo is called directly because the local
+ * server reaches it through a Python helper the Worker cannot run.
+ */
+
+type Handler = (args: Record<string, unknown>) => Promise<{ isError?: boolean; content: Array<{ type: string; text?: string }> }>;
+type Collected = { schema: { parse: (value: unknown) => unknown }; handler: Handler };
+
+class ToolCollector {
+  readonly tools = new Map<string, Collected>();
+  registerTool(name: string, config: { inputSchema: { parse: (value: unknown) => unknown } }, handler: Handler): void {
+    this.tools.set(name, { schema: config.inputSchema, handler });
+  }
+}
+
+function collect(profile: WorkerProfile): ToolCollector {
+  const collector = new ToolCollector();
+  if (profile.readingListsUrl && profile.modules.includes("readinglists")) {
+    new TalisProvider(profile.readingListsUrl).register(collector as never);
+  }
+  if (profile.discoveryUrl && profile.modules.includes("discovery")) {
+    new DiscoveryProvider(profile.discoveryUrl).register(collector as never);
+  }
+  return collector;
+}
+
+export const PUBLIC_TOOLS = new Set(["reading_list_for_module", "reading_list_items", "ucl_discovery_record", "library_search", "library_record"]);
+
+export async function runPublicTool(profile: WorkerProfile, tool: string, args: Record<string, unknown>): Promise<ToolText | null> {
+  if (tool === "library_search" || tool === "library_record") {
+    const library = profile.modules.includes("library") ? profile.library : undefined;
+    if (!library) return null;
+    if ((library.type ?? "primo") === "primo") return tool === "library_search" ? await primoSearch(library, args) : await primoRecord(library, String(args.recordId));
+    if (library.type === "syracuse" && tool === "library_search") return await syracuseSearch(library.baseUrl, args);
+    return null;
+  }
+  const found = collect(profile).tools.get(tool);
+  if (!found) return null;
+  const result = await found.handler(found.schema.parse(args) as Record<string, unknown>);
+  const text = result.content.map((item) => item.text ?? "").join("\n");
+  return result.isError ? { ok: false, error: text } : { ok: true, text };
+}
+
+const UA = "Unicosm/0.1 (personal study assistant)";
+type Library = NonNullable<WorkerProfile["library"]>;
+
+function institution(vid: string): string {
+  return vid.split(":")[0] ?? vid;
+}
+
+const first = (value: unknown): string | undefined => (Array.isArray(value) ? (value[0] as string | undefined) : undefined);
+
+function summarise(doc: { pnx?: Record<string, Record<string, unknown>>; delivery?: Record<string, unknown> }) {
+  const display = doc.pnx?.display ?? {};
+  const addata = doc.pnx?.addata ?? {};
+  const best = (doc.delivery?.bestlocation ?? null) as Record<string, unknown> | null;
+  return {
+    recordId: first(doc.pnx?.control?.recordid),
+    title: first(display.title),
+    creators: (display.creator as string[] | undefined) ?? (display.contributor as string[] | undefined),
+    type: first(display.type),
+    date: first(display.creationdate) ?? first(addata.date),
+    publisher: first(display.publisher),
+    isbn: (addata.isbn as string[] | undefined)?.slice(0, 3),
+    availability: (doc.delivery?.availability as string[] | undefined)?.[0],
+    location: best ? { library: best.mainLocation, shelf: best.subLocation, callNumber: best.callNumber, status: best.availabilityStatus } : undefined,
+  };
+}
+
+async function primoGet(url: URL): Promise<unknown> {
+  const response = await fetch(url, { headers: { Accept: "application/json", "User-Agent": UA }, signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`the library catalogue answered HTTP ${response.status}`);
+  return await response.json();
+}
+
+async function primoSearch(library: Library, args: Record<string, unknown>): Promise<ToolText> {
+  if (!library.vid) return { ok: false, error: "The library profile has no Primo view ID (vid)." };
+  const url = new URL(`${library.baseUrl.replace(/\/+$/, "")}/pnxs`);
+  const field = (args.field as string) ?? "any";
+  url.searchParams.set("q", `${field},contains,${String(args.query).replace(/,/g, " ")}`);
+  url.searchParams.set("vid", library.vid);
+  url.searchParams.set("inst", institution(library.vid));
+  url.searchParams.set("tab", library.tab ?? "Everything");
+  url.searchParams.set("scope", library.scope ?? "MyInst_and_CI");
+  url.searchParams.set("limit", String(args.limit ?? 10));
+  url.searchParams.set("offset", String(args.offset ?? 0));
+  url.searchParams.set("lang", "en");
+  if (args.sortBy && args.sortBy !== "rank") url.searchParams.set("sort", String(args.sortBy));
+  const facets: string[] = [];
+  if (args.resourceType) facets.push(`facet_rtype,include,${String(args.resourceType)}`);
+  if (args.peerReviewed) facets.push("facet_tlevel,include,peer_reviewed");
+  if (facets.length) url.searchParams.set("multiFacets", facets.join("|,|"));
+  if (args.dateFrom || args.dateTo) url.searchParams.set("qInclude", `facet_searchcreationdate,exact,[${args.dateFrom ?? "0000"} TO ${args.dateTo ?? "9999"}]`);
+  try {
+    const data = (await primoGet(url)) as { info?: { total?: number }; docs?: Array<Parameters<typeof summarise>[0]> };
+    return { ok: true, text: JSON.stringify({ catalogue: library.institutionName ?? "library", total: data.info?.total ?? 0, results: (data.docs ?? []).map(summarise) }, null, 2) };
+  } catch (error) {
+    return { ok: false, error: `Library search failed: ${(error as Error).message}` };
+  }
+}
+
+async function primoRecord(library: Library, recordId: string): Promise<ToolText> {
+  if (!library.vid) return { ok: false, error: "The library profile has no Primo view ID (vid)." };
+  const url = new URL(`${library.baseUrl.replace(/\/+$/, "")}/pnxs/L/${encodeURIComponent(recordId)}`);
+  url.searchParams.set("vid", library.vid);
+  url.searchParams.set("lang", "en");
+  url.searchParams.set("search_scope", library.scope ?? "MyInst_and_CI");
+  url.searchParams.set("adaptor", "Local Search Engine");
+  try {
+    const doc = (await primoGet(url)) as Parameters<typeof summarise>[0];
+    const display = doc.pnx?.display ?? {};
+    return { ok: true, text: JSON.stringify({ ...summarise(doc), subjects: display.subject, description: first(display.description)?.slice(0, 2000), edition: first(display.edition), format: first(display.format) }, null, 2) };
+  } catch (error) {
+    return { ok: false, error: `Library record lookup failed: ${(error as Error).message}` };
+  }
+}
+
+async function syracuseSearch(baseUrl: string, args: Record<string, unknown>): Promise<ToolText> {
+  const { searchSyracuse } = await import("../../../src/library/syracuse.js");
+  try {
+    const result = await searchSyracuse({
+      baseUrl,
+      query: String(args.query),
+      limit: Number(args.limit ?? 10),
+      page: Math.floor(Number(args.offset ?? 0) / Number(args.limit ?? 10)),
+      fetchImpl: fetch,
+      userAgent: UA,
+    });
+    return { ok: true, text: JSON.stringify(result, null, 2) };
+  } catch (error) {
+    return { ok: false, error: `Library search failed: ${(error as Error).message}` };
+  }
+}

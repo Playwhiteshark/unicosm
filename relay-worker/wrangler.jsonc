@@ -27,6 +27,10 @@
       {
         "name": "AUTH_LEDGER",
         "class_name": "AuthLedger"
+      },
+      {
+        "name": "STUDENT_VAULT",
+        "class_name": "StudentVault"
       }
     ]
   },
@@ -42,8 +46,17 @@
     "AuthLedger": {
       "type": "durable-object",
       "storage": "sqlite"
+    },
+    "StudentVault": {
+      "type": "durable-object",
+      "storage": "sqlite"
     }
   },
+  // Converts selected Moodle files (PDF, Word, PowerPoint...) to text. Free for
+  // documents on the Workers Free plan; images use the daily free allowance.
+  "ai": { "binding": "AI" },
+  // Once a day: keep the Students' Union session in use and notice expired sign-ins.
+  "triggers": { "crons": ["23 5 * * *"] },
   "secrets": {
     "required": ["DEVICE_TOKEN", "PAIRING_SECRET", "REVIEWER_PAIRING_SECRET"]
   },

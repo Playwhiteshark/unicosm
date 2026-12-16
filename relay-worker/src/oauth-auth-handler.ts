@@ -1,3 +1,4 @@
+import { handleSetup } from "./builtin/pages.js";
 import {
   AuthorizationError,
   type AuthRequest,
@@ -13,6 +14,7 @@ import {
 import { EGRESS_CONNECTION_HEADER } from "./egress-client-streams.js";
 import { cloudRuntimeConfigured, proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
+import { canonicalRelayOrigin } from "./oauth-provider.js";
 import { publicPageResponse } from "./public-pages.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
@@ -29,6 +31,9 @@ type OAuthEnv = Env & CloudRuntimeEnv & RegistryEnv & {
 export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    const setup = await handleSetup(request, env as unknown as Parameters<typeof handleSetup>[1], canonicalRelayOrigin(request, env));
+    if (setup) return setup;
 
     const publicPage = publicPageResponse(url.pathname, env);
     if (publicPage) return publicPage;
