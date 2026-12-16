@@ -10,7 +10,7 @@ import { egressHostAllowed, egressRouteViaHome, institutionHosts } from "../src/
 import { configuredMode } from "../src/modes/index.js";
 import { applyLegacySettingNames, userDataDir } from "../src/paths.js";
 import { mergeCodexToml, mergeJsonConfig, snippets } from "../src/setup/assistants.js";
-import { launchAgentPlist, systemdUnit } from "../src/setup/autostart.js";
+import { helperCommand, launchAgentPlist, systemdUnit } from "../src/setup/autostart.js";
 import { localWranglerConfig, parseKvId, parseWorkerUrl, stripJsonComments } from "../src/setup/relay.js";
 import { quoteArg } from "../src/setup/run-tool.js";
 import { mergeSettings, parseSettings, updateSettingsFile } from "../src/setup/settings-file.js";
@@ -190,4 +190,32 @@ test("setup points assistants at npx when it runs from the npx cache", () => {
   const clone = launchCommand(path.join("home", "code", "unicosm"));
   assert.equal(clone.command, process.execPath);
   assert.equal(clone.args.at(-1), "serve");
+});
+
+test("the login item runs the same launch command with helper in place of serve", () => {
+  const npxRoot = path.join("home", ".npm", "_npx", "abc123", "node_modules", "unicosm-mcp");
+  const line = (launch: { command: string; args: string[] }) => [launch.command, ...launch.args].join(" ");
+
+  // npx, Windows and macOS/Linux.
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "win32"))), "cmd /c npx -y unicosm-mcp helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "darwin"))), "npx -y unicosm-mcp helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "linux"))), "npx -y unicosm-mcp helper");
+
+  // A clone or a global install: node <root>/dist/cli.js, on every platform.
+  for (const platform of ["win32", "darwin", "linux"] as const) {
+    for (const root of [path.join("home", "code", "unicosm"), path.join("usr", "lib", "node_modules", "unicosm-mcp")]) {
+      const helper = helperCommand(launchCommand(root, platform));
+      assert.equal(helper.command, process.execPath);
+      assert.deepEqual(helper.args, [path.join(root, "dist", "cli.js"), "helper"]);
+    }
+  }
+
+  // A global `unicosm` binary, and any extra arguments before serve, are kept.
+  assert.deepEqual(helperCommand({ command: "unicosm", args: ["serve"] }), { command: "unicosm", args: ["helper"] });
+  assert.deepEqual(
+    helperCommand({ command: "C:\\Program Files\\nodejs\\node.exe", args: ["--no-warnings", "C:\\u\\dist\\cli.js", "serve"] }),
+    { command: "C:\\Program Files\\nodejs\\node.exe", args: ["--no-warnings", "C:\\u\\dist\\cli.js", "helper"] },
+  );
+  assert.throws(() => helperCommand({ command: "npx", args: ["-y", "unicosm-mcp"] }), /ending in "serve"/);
+  assert.match(systemdUnit(helperCommand(launchCommand(npxRoot, "linux"))), /^ExecStart=npx -y unicosm-mcp helper$/m);
 });

@@ -21,7 +21,7 @@ import { dataDir, packageRoot, settingsFile } from "../paths.js";
 import { DEFAULT_PROFILE, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
 import { assistantTargets, connectAssistant, snippets, type LaunchCommand } from "./assistants.js";
-import { installAutostart } from "./autostart.js";
+import { helperCommand, installAutostart } from "./autostart.js";
 import { Prompter } from "./prompt.js";
 import { setupRelay } from "./relay.js";
 import { runTool } from "./run-tool.js";
@@ -47,10 +47,10 @@ export function supportedModules(profile: UniversityProfile): OptionalProvider[]
 }
 
 /** How an assistant on this computer should start the connector. */
-export function launchCommand(root = packageRoot()): LaunchCommand {
+export function launchCommand(root = packageRoot(), platform: NodeJS.Platform = process.platform): LaunchCommand {
   // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead.
   if (/[\\/]_npx[\\/]/.test(root)) {
-    return process.platform === "win32"
+    return platform === "win32"
       ? { command: "cmd", args: ["/c", "npx", "-y", "unicosm-mcp", "serve"] }
       : { command: "npx", args: ["-y", "unicosm-mcp", "serve"] };
   }
@@ -206,7 +206,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.step(7, "Web and phone assistants: the relay");
     await setupRelay(prompt);
     if (mode === "helper" && process.env.UCL_RELAY_DEVICE_TOKEN) {
-      const helper = { command: launch.command, args: [launch.args[0]!, "helper"] };
+      const helper = helperCommand(launch);
       if (await prompt.yes("Start the helper automatically when you log in?", false)) {
         prompt.say(installAutostart(helper, dataDir()));
       } else {
