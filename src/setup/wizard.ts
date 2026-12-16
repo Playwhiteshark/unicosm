@@ -18,10 +18,10 @@ import { bundledChromiumPath, describeBrowser, installedBrowsers, resolveBrowser
 import { OPTIONAL_PROVIDERS, type OptionalProvider } from "../config.js";
 import { RUN_MODE_SUMMARY, type RunMode } from "../modes/index.js";
 import { dataDir, packageRoot, settingsFile } from "../paths.js";
-import { DEFAULT_PROFILE, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
+import { DEFAULT_PROFILE, libraryType, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
 import { assistantTargets, connectAssistant, snippets, type LaunchCommand } from "./assistants.js";
-import { installAutostart } from "./autostart.js";
+import { helperCommand, installAutostart } from "./autostart.js";
 import { Prompter } from "./prompt.js";
 import { setupRelay } from "./relay.js";
 import { runTool } from "./run-tool.js";
@@ -35,6 +35,12 @@ const MODULE_TEXT: Record<OptionalProvider, string> = {
   discovery: "UCL Discovery research repository (UCL only)",
 };
 
+/** How setup describes a module for this profile. */
+export function moduleText(name: OptionalProvider, profile: UniversityProfile): string {
+  if (name === "library" && libraryType(profile.library) === "syracuse") return "Library catalogue search (Archimed Syracuse)";
+  return MODULE_TEXT[name];
+}
+
 /** Modules a profile can offer: recordings anywhere, the rest only where the profile gives their address. */
 export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
   return OPTIONAL_PROVIDERS.filter((name) => {
@@ -47,10 +53,10 @@ export function supportedModules(profile: UniversityProfile): OptionalProvider[]
 }
 
 /** How an assistant on this computer should start the connector. */
-export function launchCommand(root = packageRoot()): LaunchCommand {
+export function launchCommand(root = packageRoot(), platform: NodeJS.Platform = process.platform): LaunchCommand {
   // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead.
   if (/[\\/]_npx[\\/]/.test(root)) {
-    return process.platform === "win32"
+    return platform === "win32"
       ? { command: "cmd", args: ["/c", "npx", "-y", "unicosm-mcp", "serve"] }
       : { command: "npx", args: ["-y", "unicosm-mcp", "serve"] };
   }
@@ -124,7 +130,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     : profile.modules ?? [];
   const modules: OptionalProvider[] = [];
   for (const name of offered) {
-    if (await prompt.yes(`- ${MODULE_TEXT[name]}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
+    if (await prompt.yes(`- ${moduleText(name, profile)}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
   }
 
   prompt.step(3, "Browser (only for recordings and the Union)");
@@ -155,7 +161,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.say("Not needed: Moodle itself works through Moodle's app API with no browser.");
   }
 
-  if (modules.includes("library") && !hasCommand("uvx")) {
+  if (modules.includes("library") && libraryType(profile.library) === "primo" && !hasCommand("uvx")) {
     prompt.say("The library search runs a small Python tool through uv, which isn't installed. Install uv (https://docs.astral.sh/uv/getting-started/installation/) and the library tools will work; everything else works without it.");
   }
 
@@ -206,7 +212,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.step(7, "Web and phone assistants: the relay");
     await setupRelay(prompt);
     if (mode === "helper" && process.env.UCL_RELAY_DEVICE_TOKEN) {
-      const helper = { command: launch.command, args: [launch.args[0]!, "helper"] };
+      const helper = helperCommand(launch);
       if (await prompt.yes("Start the helper automatically when you log in?", false)) {
         prompt.say(installAutostart(helper, dataDir()));
       } else {

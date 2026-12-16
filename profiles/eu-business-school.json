@@ -1,0 +1,9 @@
+{
+  "name": "EU Business School",
+  "moodleUrl": "https://intranet.euruni.net",
+  "modules": ["library"],
+  "library": {
+    "type": "syracuse",
+    "baseUrl": "https://library.omneseducation.com"
+  }
+}

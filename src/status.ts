@@ -43,7 +43,9 @@ export function statusLines(): string[] {
   if (config.providers.has("union")) {
     lines.push(`Union sign-in:       ${yesNo(fs.existsSync(config.union.profileDirectory))} (unicosm signin union)`);
   }
-  if (config.providers.has("library")) {
+  if (config.providers.has("library") && config.libraryType === "syracuse") {
+    lines.push(`Library catalogue:   Syracuse at ${config.syracuse.baseUrl} (no extra tools needed)`);
+  } else if (config.providers.has("library")) {
     lines.push(`Library tool (uv):   ${hasCommand("uvx") ? "found" : "missing - install uv from https://docs.astral.sh/uv/ for library search"}`);
   }
   if (mode !== "local") {

@@ -1,7 +1,8 @@
 export type RelayEnv = Env & {
   OAUTH_KV: KVNamespace;
   PAIRING_SECRET: string;
-  REVIEWER_PAIRING_SECRET: string;
+  /** Optional: the reviewer demo account is off without it. */
+  REVIEWER_PAIRING_SECRET?: string;
   RUNTIME_URL?: string;
   RUNTIME_TOKEN?: string;
   /** JSON registry of additional student accounts; see account-registry.ts. */

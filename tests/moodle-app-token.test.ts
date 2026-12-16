@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parseLaunchValue, signatureMatches } from "../src/auth/moodle-app-token-parse.js";
+import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, savedTokenFile, signatureMatches } from "../src/auth/moodle-app-token-parse.js";
 import { enabledProviders, loadConfig } from "../src/config.js";
 import { extractDownloadedToolResult } from "../src/documents/extract.js";
 import { TokenMoodleClient } from "../src/moodle/token-client.js";
@@ -226,6 +226,65 @@ test("the launch redirect is parsed and its signature checked", () => {
   assert.equal(parsed.token, TOKEN);
   assert.ok(signatureMatches(parsed.signature, SITE, passport));
   assert.ok(!signatureMatches(parsed.signature, SITE, "different"));
+});
+
+test("app-launch links are recognised for any app scheme, never for web links", () => {
+  const encoded = Buffer.from(`sig:::${TOKEN}`).toString("base64");
+  for (const good of [
+    `moodlemobile://token=${encoded}`,
+    `examplemoodle://token=${encoded}`,
+    `com.example.moodle://token=${encoded}`,
+    `My-App+v2://token=${encoded}`,
+    `  moodlemobile://token=${encoded}  `,
+  ]) {
+    assert.ok(isAppLaunchLink(good), good);
+  }
+  for (const bad of [
+    `https://token=${encoded}`,
+    `http://token=${encoded}`,
+    `HTTPS://token=${encoded}`,
+    `file://token=${encoded}`,
+    `${SITE}/admin/tool/mobile/launch.php?token=${encoded}`,
+    `moodlemobile://login?token=${encoded}`,
+    `1app://token=${encoded}`,
+    "moodlemobile:token=abc",
+    "",
+  ]) {
+    assert.ok(!isAppLaunchLink(bad), bad);
+  }
+});
+
+test("the launch URL always asks for the confirmation page with the app link", () => {
+  const url = new URL(appLaunchUrl(`${SITE}/`, "0f1e2d3c4b5a6978"));
+  assert.equal(`${url.origin}${url.pathname}`, `${SITE}/admin/tool/mobile/launch.php`);
+  assert.equal(url.searchParams.get("service"), "moodle_mobile_app");
+  assert.equal(url.searchParams.get("passport"), "0f1e2d3c4b5a6978");
+  assert.equal(url.searchParams.get("urlscheme"), "moodlemobile");
+  assert.equal(url.searchParams.get("confirmed"), "1");
+  const custom = new URL(appLaunchUrl(SITE, "ab", `${SITE}/custom/launch.php`));
+  assert.equal(custom.pathname, "/custom/launch.php");
+  assert.equal(custom.searchParams.get("confirmed"), "1");
+});
+
+test("a branded app link (forcedurlscheme) parses and passes the signature check", () => {
+  const passport = "0f1e2d3c4b5a6978";
+  const signature = createHash("md5").update(SITE + passport).digest("hex");
+  const link = `examplemoodle://token=${Buffer.from(`${signature}:::${TOKEN}`).toString("base64")}`;
+  assert.ok(isAppLaunchLink(link));
+  const parsed = parseLaunchValue(link);
+  assert.ok("signature" in parsed);
+  assert.equal(parsed.token, TOKEN);
+  assert.ok(signatureMatches(parsed.signature, SITE, passport));
+  assert.ok(!signatureMatches(parsed.signature, SITE, "ffffffffffffffff"));
+});
+
+test("the saved token file keeps the web-service token and never the private token", () => {
+  const privateToken = "PRIVATEsecretVALUE0123456789";
+  const parsed = parseLaunchValue(`moodlemobile://token=${Buffer.from(`sig:::${TOKEN}:::${privateToken}`).toString("base64")}`);
+  assert.equal("privateToken" in parsed && parsed.privateToken, privateToken, "parsing may still see it");
+  const saved = savedTokenFile(SITE, parsed.token, new Date("2026-01-02T03:04:05Z"));
+  assert.deepEqual(saved, { version: 1, siteUrl: SITE, token: TOKEN, obtainedAt: "2026-01-02T03:04:05.000Z" });
+  assert.ok(!JSON.stringify(saved).includes(privateToken));
 });
 
 test("optional modules are chosen with UNICOSM_PROVIDERS", () => {

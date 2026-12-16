@@ -1,6 +1,6 @@
 {
   "name": "ucl-study-connector-relay-worker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260911.1",
+    "@types/node": "^24.13.4",
     "typescript": "^6.0.3",
     "wrangler": "4.131.1"
   }

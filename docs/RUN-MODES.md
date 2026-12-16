@@ -1,6 +1,6 @@
 # Ways to run it
 
-There are three ways to run the connector, and each one adds to the one before. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts any of them.
+There are three ways to run the connector program, and each one adds to the one before. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts any of them. A fourth way needs no computer at all: the relay Worker answers most tools itself (see [Cloudflare only](#cloudflare-only-no-computer)).
 
 ```text
 1. Just this computer
@@ -16,6 +16,9 @@ There are three ways to run the connector, and each one adds to the one before. 
    claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay
         either: unicosm helper on an always-on machine (outbound, like mode 2)
         or:     relay ──HTTPS──▶ unicosm server on an HTTPS host
+
+Cloudflare only (no computer)
+   claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay ──▶ Moodle, Students' Union, reading lists, library, repository
 ```
 
 ## 1. Just this computer (`local`)
@@ -31,7 +34,7 @@ Web assistants can't start a program on your computer, so they need an address o
 - publishes the connector's tools at `https://<your-relay>/mcp`;
 - signs assistants in with OAuth. You approve each new assistant once, with a pairing code that only you have;
 - passes each tool call to your computer over a WebSocket that your computer opened, so your computer needs no open port;
-- stores the OAuth grants it issues. It doesn't store university passwords, sign-ins or files.
+- stores the OAuth grants it issues. In this mode it holds no university passwords, sign-ins or files (in the [Cloudflare-only](#cloudflare-only-no-computer) way it keeps the sign-ins itself).
 
 **Set up:** `unicosm setup relay`.
 
@@ -40,7 +43,7 @@ Web assistants can't start a program on your computer, so they need an address o
 3. Setup makes three random secrets and deploys the Worker.
 4. Setup saves the relay address, this device's token and the pairing code to your `settings.env`.
 
-**Run:** `unicosm helper`. Setup can start it when you log in. Windows uses a Task Scheduler task, macOS a LaunchAgent and Linux a systemd user service.
+**Run:** `unicosm helper`. Setup can start it when you log in. Windows uses a Task Scheduler task, macOS a LaunchAgent and Linux a systemd user service. The login item runs the same command setup gives assistants, with `helper` in place of `serve` (for example `npx -y unicosm-mcp helper`, or `node <clone>/dist/cli.js helper`).
 
 **Connect an assistant:** add a custom connector with the address `https://<your-relay>/mcp` (on claude.ai under Settings > Connectors, in ChatGPT under Settings > Apps). Enter the pairing code when the relay's approval page asks for it.
 
@@ -75,3 +78,37 @@ This setup adds **sign-in links**. When the university asks you to sign in again
 - [`deploy/home-egress`](../deploy/home-egress) and [`docs/HOME-EGRESS.md`](HOME-EGRESS.md): any always-on Linux machine at home (a Raspberry Pi works) that lends its internet connection when the university's sign-in blocks cloud addresses. It allows only the university's domains (`UNICOSM_EGRESS_HOSTS`, UCL by default).
 
 Server setup itself (accounts, billing, CLIs and DNS) belongs to whichever host you pick. These examples show one way to do it.
+
+## Cloudflare only (no computer)
+
+For students without a computer to run Unicosm on. The relay Worker itself calls Moodle, the Students' Union, reading lists, the library catalogue and the repository, so nothing else has to run. Everything is in the student's own Cloudflare account and is set up from a phone. The code is in [`relay-worker/src/builtin/`](../relay-worker/src/builtin).
+
+**Deploy.** The "Deploy to Cloudflare" button in the [README](../README.md#without-a-computer) (`https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm`) needs a GitHub account and a free Cloudflare account. Cloudflare copies this repository to the student's GitHub, creates the KV namespace and Durable Objects in their account, asks for `PAIRING_SECRET` (at least 8 characters; this is the pairing code) and deploys through Workers Builds. It uses the root [`wrangler.jsonc`](../wrangler.jsonc), [`.dev.vars.example`](../.dev.vars.example) and `npm run deploy`. `DEVICE_TOKEN` and `REVIEWER_PAIRING_SECRET` are optional: without them (or with fewer than 8 characters) no computer helper and no reviewer account can connect.
+
+**Set up.** Open `https://<your-worker>/setup` and type the pairing code. The page then:
+
+1. picks the university: a bundled profile (`ucl`, `eu-business-school`) or "another university (any Moodle)" by its address, which the Worker checks with Moodle's public `tool_mobile_get_public_config`;
+2. signs in to Moodle;
+3. signs in to the Students' Union, where the profile has one (UCL);
+4. shows the address to add to an assistant, `https://<your-worker>/mcp`, approved with the pairing code as in mode 2.
+
+The sign-ins are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker). A Worker setting can fix the university instead: `UNICOSM_PROFILE_JSON` (a whole profile), `UNICOSM_PROFILE` (a bundled profile) or `MOODLE_URL`, with `TIME_ZONE`.
+
+**What works where.**
+
+| Answered by the Worker | Needs Unicosm on a computer (the helper) |
+|---|---|
+| `connector_status` | `moodle_recordings`, `moodle_recording_transcript` |
+| Moodle: `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` | `document_search`, `document_cache_status` |
+| Students' Union: `union_status`, `union_account_section` | `library_suggest`, `library_cite` |
+| `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record` (Primo), `ucl_discovery_record` | |
+
+Tools in the right-hand column go to the computer helper when one is connected to the same Worker; otherwise they answer that they need Unicosm running on a computer. Once a university is chosen on `/setup`, the Worker answers the public tools itself, and the Moodle and Union tools when it holds a working sign-in for them; without one, those calls go to a connected helper, and only return a setup link when no helper is connected. Without a university chosen, every call goes to the helper as in mode 2.
+
+`moodle_read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters and is not cached, so `document_search` has nothing to search in this mode.
+
+**Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token and visits the Students' Union once to keep its session in use. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
+
+**Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
+
+A relay deployed by `unicosm setup relay` uses [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), which has the same bindings, so it has the same `/setup` pages.

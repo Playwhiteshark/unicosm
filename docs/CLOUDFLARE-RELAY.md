@@ -1,6 +1,6 @@
 # Cloudflare relay
 
-The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint while provider authentication and state stay with the connector.
+The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint. With a computer helper or an always-on runtime, provider authentication and state stay with the connector. In the Cloudflare-only way to run it, the Worker also answers most tools itself (see [Built-in runtime](#built-in-runtime-cloudflare-only)).
 
 ## Topology
 
@@ -14,6 +14,14 @@ assistant (ChatGPT, claude.ai, ...)
 
 An always-on `unicosm server` can sit behind the relay instead of a WebSocket helper (see [`RUN-MODES.md`](./RUN-MODES.md)).
 
+For the owner account, a call goes to the first of these that applies:
+
+1. `RUNTIME_URL` is set: the always-on runtime answers every call;
+2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings) and the tool is one it serves; Moodle and Union tools go on to the helper instead when the Worker has no working sign-in for them and a helper is connected;
+3. the helper's WebSocket; if no helper is connected, tools the Worker can't serve answer that they need Unicosm running on a computer.
+
+Additional accounts from `ACCOUNT_REGISTRY` always go to their own runtimes.
+
 Reasons for this shape:
 
 - Cloudflare's MCP stack supports stateless Streamable HTTP through `createMcpHandler()`.
@@ -25,15 +33,40 @@ Reasons for this shape:
 
 `/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library: protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens and refresh tokens. The only MCP scope is `mcp:read`.
 
-`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page. OAuth grants and client records use the `OAUTH_KV` namespace.
+`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page and the `/setup` pages. OAuth grants and client records use the `OAUTH_KV` namespace. Only `PAIRING_SECRET` is required: an unset `DEVICE_TOKEN` or `REVIEWER_PAIRING_SECRET` (or one shorter than 8 characters) never matches, so such a Worker accepts no computer helper or no reviewer sign-in.
 
-Provider credentials, Moodle cookies, browser state and cached teaching documents never belong in the Worker, KV namespace or Durable Object.
+With a helper or runtime, provider credentials, Moodle cookies, browser state and cached teaching documents stay with the connector, not in the Worker, KV namespace or Durable Objects. In the Cloudflare-only way, the student's Moodle token and Students' Union cookies are kept in the `StudentVault` Durable Object (see below); browser state and a document cache are never kept in the Worker.
 
 ## Tool surface
 
-The relay exposes an exact assistant-safe allowlist, defined in `src/chatgpt/production-tool-policy.ts` (`PRODUCTION_TOOL_NAMES`) and checked by the verification scripts. It covers `connector_status`, the document cache tools, the `moodle_*` read tools (status, courses, outline, find activity, announcements, grades, quiz results, resources, read resource, recordings and transcripts), `union_status` and `union_account_section`, `reading_list_*`, `library_*` and `ucl_discovery_record`. Raw/binary resource tools stay excluded. The connector independently enforces the same allowlist and a bounded text-result policy.
+The relay exposes an exact assistant-safe allowlist, defined in `src/chatgpt/production-tool-policy.ts` (`PRODUCTION_TOOL_NAMES`) and checked by the verification scripts. It covers `connector_status`, the document cache tools, the `moodle_*` read tools (status, courses, outline, find activity, announcements, grades, quiz results, resources, read resource, recordings and transcripts), `union_status` and `union_account_section`, `reading_list_*`, `library_*` and `ucl_discovery_record`. Raw/binary resource tools stay excluded. The connector independently enforces the same allowlist and a bounded text-result policy. A helper needs only the core tools (`CORE_PRODUCTION_TOOL_NAMES`: `connector_status`, the document cache tools and the always-registered Moodle tools) to start; approved tools of optional modules that are switched off are logged at start, and calls for them get a "not switched on for this university/profile" error.
 
 All exposed tools are read-only with respect to authoritative provider data. Most advertise `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true` and `openWorldHint: false`. `moodle_read_resource` and `moodle_recording_transcript` instead advertise `readOnlyHint: false` (with `destructiveHint: false`) because a successful read may write extracted text to the disposable local cache. The relay's `tools/list` response also advertises the OAuth `mcp:read` security scheme per tool.
+
+## Built-in runtime (Cloudflare only)
+
+[`relay-worker/src/builtin/`](../relay-worker/src/builtin) lets the Worker serve tools without a computer:
+
+| File | What it does |
+|---|---|
+| `runtime.ts` | `runBuiltin` decides whether the Worker answers a call; `dailyCheck` is the cron job |
+| `vault.ts` | `StudentVault` Durable Object: the chosen university, Moodle token and site, union cookies, sign-ins in progress, short-lived file IDs |
+| `pages.ts`, `links.ts` | the `/setup` pages, their pairing-code unlock, 2-hour signed links and 30-day cookie |
+| `moodle.ts` | Moodle sign-in (pasted app link, bare token, or `login/token.php` where allowed) and the Moodle tools, on the same `TokenMoodleClient` and read-only allowlist as the connector |
+| `union.ts` | Students' Union sign-in by pasted return address, and account pages read over plain HTTPS |
+| `public.ts` | reading lists (Talis) and UCL Discovery through the connector's own providers, library search on Primo VE's public API or Syracuse |
+| `profiles.ts` | the bundled profiles (`ucl`, `eu-business-school`) and how the university is chosen |
+
+Not served there: `moodle_recordings`, `moodle_recording_transcript`, `document_search`, `document_cache_status`, `library_suggest` and `library_cite`. Selected Moodle files are converted with Workers AI `toMarkdown` (the `AI` binding). A cron trigger (`23 5 * * *`) checks the Moodle token and keeps the union session in use. The sign-ins themselves are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker).
+
+Two Wrangler configurations deploy the same Worker with the same bindings (`OAUTH_KV`; `DeviceSession`, `EgressTunnel`, `AuthLedger` and `StudentVault` Durable Objects; `AI`; the cron trigger):
+
+- [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), the template `unicosm setup relay` copies;
+- the root [`wrangler.jsonc`](../wrangler.jsonc), used by the "Deploy to Cloudflare" button. Its KV namespace has no id, so Cloudflare creates one, and only `PAIRING_SECRET` is required ([`.dev.vars.example`](../.dev.vars.example)). `npm run deploy` installs the Worker's dependencies and deploys it.
+
+The Worker is configured for the Workers Free plan (10 ms CPU and 50 subrequests per request, 100,000 requests a day at the time of writing).
+
+UCL Discovery sometimes answers requests from Cloudflare's addresses with its own Cloudflare bot check; `ucl_discovery_record` then says so and gives the record link to open directly.
 
 ## Verifying a deployment
 

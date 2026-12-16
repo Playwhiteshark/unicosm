@@ -4,9 +4,11 @@
 
 This is a worked example of running Unicosm as an always-on server (`unicosm server`, [`RUN-MODES.md`](./RUN-MODES.md) mode 3b), so assistants keep answering when the student's own computer is off, at close to $0 a month. Google Cloud Run with scale-to-zero stays within the free tier for one student. Nothing in the program depends on Google: any host that serves HTTPS and can run the container works the same way. An Oracle Cloud Always Free VM is another option (an earlier plan, kept in [`history/OCI-HOSTED-SPIKE.md`](./history/OCI-HOSTED-SPIKE.md)).
 
-Two cheaper-looking alternatives do not work:
+If lecture recordings aren't needed, the relay Worker alone is enough and nothing has to run on Google: see [Cloudflare only](./RUN-MODES.md#cloudflare-only-no-computer). It reads Moodle with the app token and the Students' Union with session cookies over plain HTTPS.
 
-- **No browser at all (Cloudflare Worker + plain HTTPS).** UCL Moodle sits behind a Cloudflare managed challenge. A plain request that carries a valid `MoodleSession` cookie gets `403` with `cf-mitigated: challenge` ("Just a moment..."). This also explains the earlier finding that headless browsers failed while headed ones worked. The runtime must therefore be a real headed Chromium. Getting around the challenge is out of scope.
+What does not work:
+
+- **Browser-session Moodle without a browser.** UCL Moodle sits behind a Cloudflare managed challenge. A plain request that carries a valid `MoodleSession` cookie gets `403` with `cf-mitigated: challenge` ("Just a moment..."). This also explains the earlier finding that headless browsers failed while headed ones worked. Recordings (Panopto through Moodle's LTI launch) therefore need a real headed Chromium, which this runtime provides. Getting around the challenge is out of scope.
 - **Hugging Face Spaces.** Creating Docker Spaces now needs a paid PRO plan.
 
 ## Topology
@@ -21,9 +23,9 @@ assistant (ChatGPT, claude.ai, ...)
        -> private Cloud Storage object: browser sign-in state
 ```
 
-When `RUNTIME_URL` and `RUNTIME_TOKEN` are set as relay secrets, the relay sends every tool call to Cloud Run. Without them it falls back to the paired device WebSocket (the helper) exactly as before.
+When `RUNTIME_URL` and `RUNTIME_TOKEN` are set as relay secrets, the relay sends every tool call to Cloud Run. Without them the Worker answers what it can itself once a university is chosen on its `/setup` page, and sends the rest to the paired device WebSocket (the helper); see [`CLOUDFLARE-RELAY.md`](./CLOUDFLARE-RELAY.md).
 
-The relay stores **no** provider state. Browser sign-in state lives only in the runtime's Cloud Storage object. Only the runtime's dedicated service account can read or write that object, and it reaches Google APIs through the metadata server, so no key files exist.
+With a runtime configured, the relay stores **no** provider state. Browser sign-in state lives only in the runtime's Cloud Storage object. Only the runtime's dedicated service account can read or write that object, and it reaches Google APIs through the metadata server, so no key files exist.
 
 ## Sign-in lifecycle (student's computer off)
 

@@ -75,7 +75,8 @@ export class MoodleWsClient {
     this.siteUrl = options.siteUrl.replace(/\/+$/, "");
     if (!/^[A-Za-z0-9]+$/.test(options.token)) throw new MoodleWsError("The Moodle app token is malformed.", "no_token");
     this.token = options.token;
-    this.fetchImpl = options.fetch ?? globalThis.fetch;
+    // Wrapped so fetch is never called as a method of this client (Cloudflare Workers reject that).
+    this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxDownloadBytes = options.maxDownloadBytes ?? 50 * 1024 * 1024;
   }

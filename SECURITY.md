@@ -102,6 +102,14 @@ Cache design should:
 
 Before enabling any cloud-hosted full-text pipeline, explicitly decide which source classes may leave the user's device. Authentication state should remain local unless a supported OAuth/token architecture deliberately requires otherwise.
 
+The Cloudflare-only way to run it is such a decision, made by the student who deploys it to their own Cloudflare account:
+
+- Sign-ins (the Moodle app token and site, Students' Union cookies, sign-ins in progress, short-lived Moodle file IDs) are kept in the `StudentVault` Durable Object of that account and sent only to the university's own sites. **Forget all sign-ins** on `/setup` deletes them.
+- The `/setup` pages open with the pairing code or a 2-hour link signed with a key derived from `PAIRING_SECRET`, and then keep a signed cookie (`Path=/setup`, `HttpOnly`, `Secure`, `SameSite=Lax`; 30 days, or 2 hours from a link). Changing `PAIRING_SECRET` invalidates all of them.
+- A Moodle file that the student explicitly asks to read is converted to text with Workers AI `toMarkdown` in the same account. Nothing is converted or downloaded otherwise, and nothing is cached.
+
+See [`docs/AUTH.md`](docs/AUTH.md#sign-in-on-a-cloudflare-only-worker).
+
 ## Security-sensitive changes
 
 Any change that expands provider permissions, introduces write actions, adds background bulk ingestion, persists browser/session state, or sends new classes of full text to a cloud service requires an explicit design/security review and corresponding documentation update before implementation is treated as complete.

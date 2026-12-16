@@ -68,7 +68,7 @@ npm run build
 
 `.env` is loaded through `dotenv` and is gitignored. It is a local secret/config file, never a source-controlled configuration record. Settings can also live in `settings.env` in the settings folder (`unicosm setup` writes it); real environment variables win over both.
 
-UCL Explore support additionally requires `uvx` on `PATH`. If `uvx` is absent, the rest of the connector can still run and the Primo-backed tools report the missing dependency when invoked.
+UCL Explore (Primo) support additionally requires `uvx` on `PATH`. If `uvx` is absent, the rest of the connector can still run and the Primo-backed tools report the missing dependency when invoked. A Syracuse library (`library.type: "syracuse"` in the profile) is plain HTTP and needs no `uvx`.
 
 ## Common commands
 
@@ -105,7 +105,7 @@ Do not write normal application logs to stdout while using stdio MCP; stdout is 
 ```text
 src/
 ├── index.ts               MCP server (stdio); registers Moodle + enabled optional modules
-├── config.ts              environment → AppConfig (UNICOSM_PROVIDERS, Moodle token source, Primo)
+├── config.ts              environment → AppConfig (UNICOSM_PROVIDERS, Moodle token source, library type, Primo, Syracuse)
 ├── moodle/
 │   ├── ws-client.ts       Moodle app API client: read-only allowlist, honest UA, pluginfile-only downloads
 │   ├── token-client.ts    Moodle tools over the app API (same result shapes as browser-client)
@@ -113,7 +113,8 @@ src/
 │   └── grades.ts, quiz.ts, announcements.ts, activity-search.ts   shared shapes and parsers
 ├── cli.ts                 the `unicosm` command
 ├── auth/                  sign-in commands (moodle-app, moodle-browser, union-browser) and verifiers
-├── providers/             MCP tool registration per provider (moodle, talis, primo, discovery); union/ holds the Union reader
+├── library/               runtime-agnostic library clients (syracuse.ts: no Node/MCP imports, fetch passed in)
+├── providers/             MCP tool registration per provider (moodle, talis, primo, syracuse, discovery); union/ holds the Union reader
 ├── documents/, cache/     extraction and the disposable local document cache
 ├── modes/, setup/         the three run modes and guided setup
 ├── hosted/                server runtime, sign-in links, egress SOCKS
@@ -156,7 +157,7 @@ UCL_MOODLE_APP_TOKEN_FILE
 MOODLE_TIMEZONE
 UNICOSM_PROVIDERS
 UCL_STUDY_DISABLE_PRIMO
-PRIMO_BASE_URL / PRIMO_VID / PRIMO_INSTITUTION_NAME / PRIMO_TAB_EVERYTHING / PRIMO_SCOPE_COMBINED
+PRIMO_BASE_URL / PRIMO_VID / PRIMO_INSTITUTION_NAME / PRIMO_TAB_EVERYTHING / PRIMO_SCOPE_COMBINED   (Primo libraries only)
 UCL_PUBLIC_RELAY_ORIGIN
 UCL_RELAY_MCP_URL
 UCL_READING_LISTS_BASE_URL

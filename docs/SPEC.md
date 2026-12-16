@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Unicosm is an independent, read-only connector that lets AI assistants read a student's own university material: Moodle, plus optional lecture recordings (Panopto), reading lists (Talis), library search (Primo), UCL Discovery and the Students' Union UCL account. It presents one coherent assistant-facing surface without replacing any provider as the source of truth. It comes set up for UCL (the "UCL profile"); other universities use another profile (`UNICOSM_PROFILE`, see the README). It is not affiliated with UCL or Students' Union UCL.
+Unicosm is an independent, read-only connector that lets AI assistants read a student's own university material: Moodle, plus optional lecture recordings (Panopto), reading lists (Talis), library search (Primo, or Archimed Syracuse catalogues), UCL Discovery and the Students' Union UCL account. It presents one coherent assistant-facing surface without replacing any provider as the source of truth. It comes set up for UCL (the "UCL profile"); other universities use another profile (`UNICOSM_PROFILE`, see the README). It is not affiliated with UCL or Students' Union UCL.
 
 The project should make real study material easier to discover, retrieve and discuss while preserving provider provenance, access boundaries and licensing constraints.
 
@@ -92,6 +92,10 @@ ucl_discovery_search(query, filters?)   # not implemented
 ### Students' Union UCL
 
 Authoritative for the student's own account state (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items), through `union_status` and `union_account_section`. See [`STUDENT-UNION-INTEGRATION.md`](./STUDENT-UNION-INTEGRATION.md).
+
+## Where the tools run
+
+The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer or always-on runtime every tool is available. In the Cloudflare-only way, the relay Worker serves `connector_status`, the Moodle tools except recordings, the Students' Union tools, reading lists, `library_search`, `library_record` (Primo) and `ucl_discovery_record` itself; recordings, transcripts, the document cache tools, `library_suggest` and `library_cite` need a connected computer helper and otherwise say so. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
 
 ## V1 functional scope
 

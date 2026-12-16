@@ -82,7 +82,7 @@ interface RawSection {
   modules: RawModule[];
 }
 
-interface FileRef {
+export interface FileRef {
   courseId: number;
   moduleId: number;
   moduleName: string;
@@ -348,6 +348,17 @@ export class TokenMoodleClient {
       fileIdTtlMinutes: FILE_ID_TTL_MS / 60_000,
       note: "File IDs represent visible Moodle resource/page activities or files in visible folders/labels; content is fetched only after explicit selection.",
     };
+  }
+
+  /** File IDs handed out so far, for runtimes that keep them between requests (the Cloudflare Worker). */
+  exportFileRefs(): Array<[string, FileRef]> {
+    this.pruneFileRefs();
+    return [...this.fileRefs.entries()];
+  }
+
+  /** Restore file IDs saved by exportFileRefs; expired ones are ignored. */
+  importFileRefs(entries: Iterable<[string, FileRef]>): void {
+    for (const [fileId, ref] of entries) if (ref.expiresAt > Date.now()) this.fileRefs.set(fileId, ref);
   }
 
   async fetchResource(fileId: string) {

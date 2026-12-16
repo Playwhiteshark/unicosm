@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { WebSocketServer } from "ws";
+
 import {
+  DeviceCompanion,
+  gateUnavailableTools,
   loadDeviceCompanionConfig,
   processRelayFrame,
+  type CompanionSession,
 } from "../src/chatgpt/device-companion.js";
+import {
+  auditProductionTools,
+  CORE_PRODUCTION_TOOL_NAMES,
+  PRODUCTION_TOOL_NAMES,
+  splitMissingTools,
+} from "../src/chatgpt/production-tool-policy.js";
 
 function env(url: string): NodeJS.ProcessEnv {
   return {
@@ -102,4 +113,95 @@ test("accepts Buffer WebSocket frames", async () => {
   });
   assert.ok(result?.ok);
   if (result?.ok) assert.equal(result.content, "buffer-ok");
+});
+
+function fakeSession(offered: readonly string[]) {
+  const state = { closed: false, calls: [] as string[] };
+  const session: CompanionSession = {
+    async connect() {},
+    async auditTools() {
+      return auditProductionTools(offered.map((name) => ({ name, inputSchema: { type: "object" } })));
+    },
+    async callTool(name) {
+      state.calls.push(name);
+      return `${name}-ok`;
+    },
+    async close() {
+      state.closed = true;
+    },
+  };
+  return { session, state };
+}
+
+test("core tools are connector_status, the document cache and the always-registered Moodle tools", () => {
+  for (const name of CORE_PRODUCTION_TOOL_NAMES) assert.ok((PRODUCTION_TOOL_NAMES as readonly string[]).includes(name));
+  const { core, optional } = splitMissingTools(PRODUCTION_TOOL_NAMES);
+  assert.deepEqual(core, [...CORE_PRODUCTION_TOOL_NAMES]);
+  assert.deepEqual(optional, [
+    "moodle_recordings",
+    "moodle_recording_transcript",
+    "union_status",
+    "union_account_section",
+    "reading_list_for_module",
+    "reading_list_items",
+    "library_search",
+    "library_record",
+    "library_suggest",
+    "library_cite",
+    "ucl_discovery_record",
+  ]);
+});
+
+test("calls for tools that are switched off get a clear error and never reach the connector", async () => {
+  const calls: string[] = [];
+  const executor = gateUnavailableTools(
+    { async callTool(name) { calls.push(name); return "ok"; } },
+    () => new Set(["union_status"]),
+  );
+  const refused = await processRelayFrame(call("request_000000010", "union_status"), executor);
+  assert.ok(refused && !refused.ok);
+  if (refused && !refused.ok) assert.equal(refused.error, "union_status is not switched on for this university/profile.");
+  const allowed = await processRelayFrame(call("request_000000011", "moodle_courses"), executor);
+  assert.ok(allowed?.ok);
+  assert.deepEqual(calls, ["moodle_courses"]);
+  const blocked = await processRelayFrame(call("request_000000012", "moodle_fetch_resource"), executor);
+  assert.ok(blocked && !blocked.ok);
+  if (blocked && !blocked.ok) assert.match(blocked.error, /not approved/i);
+  assert.deepEqual(calls, ["moodle_courses"], "tools outside the allowlist are still never forwarded");
+});
+
+test("the helper refuses to start only when a core tool is missing", async () => {
+  const { session, state } = fakeSession(CORE_PRODUCTION_TOOL_NAMES.filter((name) => name !== "moodle_courses"));
+  const companion = new DeviceCompanion(loadDeviceCompanionConfig(env("ws://127.0.0.1:9/device")), session);
+  await assert.rejects(companion.start(), /missing required tools: moodle_courses$/);
+  assert.equal(state.closed, true);
+});
+
+test("the helper starts with only the core tools and refuses calls for the switched-off modules", async () => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  const connected = new Promise<void>((resolve) => server.once("connection", () => resolve()));
+  const port = (server.address() as { port: number }).port;
+  const { session, state } = fakeSession(CORE_PRODUCTION_TOOL_NAMES);
+  const companion = new DeviceCompanion(loadDeviceCompanionConfig(env(`ws://127.0.0.1:${port}/device`)), session);
+  const logged: string[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args.join(" ")); };
+  try {
+    await companion.start();
+    await connected;
+    assert.ok(logged.some((line) => line.includes("not switched on") && line.includes("union_status") && line.includes("library_cite")));
+    const executor = companion["executor"];
+    const refused = await processRelayFrame(call("request_000000020", "library_search"), executor);
+    assert.ok(refused && !refused.ok);
+    if (refused && !refused.ok) assert.equal(refused.error, "library_search is not switched on for this university/profile.");
+    const allowed = await processRelayFrame(call("request_000000021", "moodle_status"), executor);
+    assert.ok(allowed?.ok);
+    assert.deepEqual(state.calls, ["moodle_status"]);
+  } finally {
+    await companion.stop();
+    console.error = originalError;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  assert.equal(state.closed, true);
 });

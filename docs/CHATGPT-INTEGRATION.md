@@ -7,6 +7,7 @@ ChatGPT Chat
   -> public Cloudflare relay (OAuth-protected Streamable HTTP MCP at /mcp)
   -> either: helper on the student's computer or on an always-on machine (outbound WebSocket)
      or:     an always-on `unicosm server` (HTTPS)
+     or:     the relay itself, for most tools (Cloudflare only, no computer)
   -> Moodle / Students' Union / ReadingLists / Primo / UCL Discovery / document cache
 ```
 
@@ -34,6 +35,6 @@ Direct custom-MCP registration through ChatGPT's developer mode is a development
 - Only the reviewed read-only tool allowlist is exposed ([`CLOUDFLARE-RELAY.md`](./CLOUDFLARE-RELAY.md)).
 - The document cache stays within its narrow, derived-data policy ([`CACHE.md`](./CACHE.md)).
 - If the university asks for a new sign-in, the tool error carries a private, short-lived sign-in link (always-on server) or tells the student which `unicosm signin` command to run.
-- With an always-on server or helper, assistants keep working while the student's own computer is off. Hosting options are compared in [`HOSTING.md`](./HOSTING.md).
+- With an always-on server or helper, or with the Cloudflare-only relay, assistants keep working while the student's own computer is off. Hosting options are compared in [`HOSTING.md`](./HOSTING.md).
 
 Past design notes for the ChatGPT plugin and its submission are kept in [`history/`](./history/NORMAL-CHAT-PLUGIN-PLAN.md).

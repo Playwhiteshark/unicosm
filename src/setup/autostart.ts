@@ -12,6 +12,18 @@ import type { LaunchCommand } from "./assistants.js";
 
 export const AUTOSTART_NAME = "unicosm-helper";
 
+/**
+ * The login-item command: the assistant launch command with its final `serve`
+ * replaced by `helper`, keeping every argument before it
+ * (`npx -y unicosm-mcp`, `cmd /c npx -y unicosm-mcp`, `node <root>/dist/cli.js`, `unicosm`).
+ */
+export function helperCommand(launch: LaunchCommand): LaunchCommand {
+  if (launch.args.at(-1) !== "serve") {
+    throw new Error(`Expected a launch command ending in "serve", got: ${[launch.command, ...launch.args].join(" ")}`);
+  }
+  return { command: launch.command, args: [...launch.args.slice(0, -1), "helper"] };
+}
+
 export function launchAgentPlist(launch: LaunchCommand, logDir: string): string {
   const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return `<?xml version="1.0" encoding="UTF-8"?>

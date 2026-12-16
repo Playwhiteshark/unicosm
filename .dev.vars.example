@@ -1,0 +1,2 @@
+# The code you type on your Worker's /setup page and when you connect an assistant. Use at least 8 characters, e.g. four random words.
+PAIRING_SECRET=choose-four-random-words

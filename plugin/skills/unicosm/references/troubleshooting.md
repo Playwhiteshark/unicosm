@@ -8,7 +8,9 @@ npx -y unicosm-mcp status
 
 (or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local, helper, server), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server.
 
-Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see, and never handle their password.
+Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see.
+
+On Cloudflare only (no computer), there is no `status` command: call `connector_status` and open `https://<their-worker>/setup`, which shows the university and each sign-in's state. See [Cloudflare only](#cloudflare-only-no-computer) below.
 
 ## The server doesn't start or the tools don't appear
 
@@ -25,13 +27,17 @@ Sign-in commands open a visible browser window and wait for the student. Run the
 
 A token is tied to one Moodle address. If the student changed the Moodle address in setup, they need a new sign-in.
 
+## The Moodle sign-in window never finishes after the student signs in
+
+The university may use its own branded copy of the Moodle app, which changes the link Moodle ends with. Check with the public config call in [how-it-works.md](how-it-works.md#moodle), then use the paste sign-in described there (`signin moodle --paste`). If the public config shows `enablemobilewebservice` as `0`, the university has switched the app's interface off, so there is no token to get.
+
 ## Recordings: "browser session is not authenticated" / "not usable or has expired" / "No ... browser authentication state exists"
 
 `npx -y unicosm-mcp signin recordings`, sign in normally, then retry. Restart the server if the retry still fails.
 
 ## Students' Union: "Students' Union UCL is not authenticated locally" or "session expired"
 
-`npx -y unicosm-mcp signin union`, choose "Log in with UCL", finish the normal UCL sign-in, then retry. The Union module exists only for UCL.
+`npx -y unicosm-mcp signin union`, choose "Log in with UCL", finish the normal UCL sign-in, then retry. The module is built for Students' Union UCL; for another union see [how-it-works.md](how-it-works.md#students-union-account).
 
 ## A tool error contains a sign-in link
 
@@ -50,7 +56,7 @@ Recordings and the Union need a Chromium-family browser (Edge, Chrome, Brave or 
 
 ## Library tools missing or failing
 
-Library search runs a pinned Python tool through `uv`. `status` shows `Library tool (uv): missing` if it isn't installed. Install uv from https://docs.astral.sh/uv/getting-started/installation/, then restart the server. The first library call can be slow while `uvx` downloads the tool. Everything else works without uv.
+Library search for Primo catalogues runs a pinned Python tool through `uv`; Syracuse catalogues need nothing extra (`status` shows `Library catalogue: Syracuse at <address>`). `status` shows `Library tool (uv): missing` if it isn't installed. Install uv from https://docs.astral.sh/uv/getting-started/installation/, then restart the server. The first library call can be slow while `uvx` downloads the tool. Everything else works without uv.
 
 ## A module's tools aren't there
 
@@ -67,14 +73,29 @@ The relay forwards calls to the computer running `unicosm helper`.
 - Is the computer on and is the helper running? Start it with `npx -y unicosm-mcp helper` (or `unicosm start`) and watch for a "connected to relay" line. "relay disconnected; retrying" means it can't reach the relay; check the internet connection and the relay address.
 - `status` should show `Helper settings: present`. If `missing`, run `setup relay` again from the clone.
 - If setup was asked to start the helper at login: Windows uses a Task Scheduler task, macOS a LaunchAgent, Linux a systemd user service. Check that it's enabled.
-- "Local connector is missing approved tools" means the helper's local server doesn't offer a tool the relay expects; usually the computer's code is older or newer than the relay. Update both and redeploy the relay with `setup relay`.
+- "Local connector is missing required tools" means the helper's local server doesn't offer one of the core tools (status, document cache, Moodle); usually the computer's code is older or newer than the relay. Update both and redeploy the relay with `setup relay`.
+- "<tool> is not switched on for this university/profile" is expected when that module (recordings, Union, reading lists, library, Discovery) is off in this setup; the helper still runs. Switch the module on with `unicosm setup` if the university has it, then restart the helper.
 
 ## Relay pairing problems
 
 - The pairing code is set when the relay is first deployed and saved as `UCL_RELAY_PAIRING_SECRET` in `settings.env` in the settings folder. Tell the student where it is; don't print it into chat.
 - The connector address must end in `/mcp`: `https://<their-relay>/mcp`.
-- `setup relay` needs the repository's `relay-worker/` folder, which isn't in the npm package. Run it from a clone.
+- `setup relay` uses the `relay-worker/` folder that ships in the npm package and in a clone. If it says the folder is missing, update the package or use a clone.
 - Wrangler sign-in problems are between the student and Cloudflare: run `npx wrangler login` in `relay-worker/` and retry.
+
+## Cloudflare only (no computer)
+
+- **The setup page says "Not ready".** The Worker has no `PAIRING_SECRET` (or it's under 8 characters). Set it in the Cloudflare dashboard: Workers & Pages > the Worker > Settings > Variables and Secrets, as a secret. Then reload.
+- **The Deploy button's build failed.** Open the build log in the Cloudflare dashboard (the Worker > Deployments, or Builds). A missing `PAIRING_SECRET` stops the deploy with "required secrets have not been set"; add it as above and retry the build.
+- **"That code doesn't match."** The pairing code is the `PAIRING_SECRET` value chosen when deploying. It can't be read back from Cloudflare; set a new one as above if it's lost (that also ends every setup link and cookie).
+- **A tool returns a setup link.** A sign-in is missing, for another Moodle site, or no longer accepted. Show the link as given; it works for 2 hours on any device. After signing in, retry the tool.
+- **Moodle paste: "That is a web address."** The student copied the page's address. They need the link behind the "open the app" button on that page (press and hold it, Copy Link); it starts with `moodlemobile://` or the university's own app name.
+- **Moodle paste: "That link answers a different sign-in."** The link came from an older or a different sign-in attempt. Start again from the button on the setup page and paste the new link.
+- **"That sign-in timed out."** A started Moodle sign-in lasts 20 minutes (a Union one 15). Start again.
+- **Union paste doesn't sign in.** The pasted address must be the union page the browser landed on after the university sign-in, with `#code=` at the end, and must be pasted within 15 minutes. "No sign-in code" almost always means the student tapped the union's own Log in button after landing (or reloaded): start again and copy the address as soon as the union page appears. If the union's sign-in never comes back to an address with `code=`, it uses a form-post sign-in that only the computer route can handle (see [how-it-works.md](how-it-works.md#students-union-account)).
+- **"needs Unicosm running on a computer (the helper)."** Recordings, `document_search` and the library's suggest and cite tools aren't in the Worker. Everything else is.
+- **A file or record is stopped by a bot check.** Some sites challenge requests from Cloudflare's addresses. The error includes the address so the student can open it directly.
+- **Changing university.** Choose it again on the setup page and sign in to that Moodle; the old Moodle sign-in no longer applies.
 
 ## Still stuck
 
