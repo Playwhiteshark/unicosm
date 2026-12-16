@@ -2,7 +2,7 @@
 
 ## Requirement
 
-Assistants should keep working when the student's own computer is off, ideally at **$0 recurring cost**. The connector needs a place to run (see [`RUN-MODES.md`](./RUN-MODES.md), mode 3), and that place has to hold the credential-equivalent browser state and the document cache.
+Assistants should keep working when the student's own computer is off, ideally at **$0 recurring cost**. Without lecture recordings, the relay Worker alone does this (Option 0). With recordings, the connector needs a place to run (see [`RUN-MODES.md`](./RUN-MODES.md), mode 3), and that place has to hold the credential-equivalent browser state and the document cache.
 
 ```text
 assistant
@@ -27,7 +27,11 @@ The realistic $0 options split into two families:
 - **free VM with persistent disk**: smallest change, but the provider may reclaim idle free capacity;
 - **scale-to-zero serverless compute + external storage**: stronger cost model and no always-on VM, but state must live outside the container.
 
-The worked example in this repository is Google Cloud Run ([`CLOUD-RUN.md`](./CLOUD-RUN.md)). A browser-free Cloudflare-only runtime does not work, because UCL Moodle returns a Cloudflare managed challenge (`403`, `cf-mitigated: challenge`) to non-browser clients even with a valid session cookie. The Moodle app token avoids the browser for Moodle itself, but recordings and the Students' Union still need one.
+The worked example in this repository is Google Cloud Run ([`CLOUD-RUN.md`](./CLOUD-RUN.md)). UCL Moodle returns a Cloudflare managed challenge (`403`, `cf-mitigated: challenge`) to non-browser clients that use a Moodle session cookie, so browser-session Moodle needs a real browser. The Moodle app token avoids that: Moodle's web-service API works over plain HTTPS, including from a Cloudflare Worker. Panopto recordings still need a browser.
+
+## Option 0: the relay Worker only (no computer)
+
+The relay Worker answers Moodle (app token), the Students' Union (session cookies after a pasted sign-in, plain HTTPS), reading lists, library search and repository records itself, with sign-ins in a Durable Object in the student's own Cloudflare account. It runs on the Workers Free plan and is deployed from a phone with the "Deploy to Cloudflare" button. Recordings, the document cache, `library_suggest` and `library_cite` are not available unless a computer helper is also connected. See [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).
 
 ## Option 1: free VM with persistent disk (Oracle Cloud Always Free A1)
 
@@ -62,7 +66,7 @@ Advantages: independent of the student's computer, no idle VM to reclaim, scales
 
 - **Render Free**: 512 MB, spins down after inactivity, ephemeral filesystem, no persistent disk on free instances.
 - **Koyeb Free**: 512 MB RAM and 0.1 vCPU, scales to zero, cannot attach a persistent volume.
-- **Cloudflare Containers**: not available on the Workers Free plan.
+- **Cloudflare Containers** (for a browser on Cloudflare): not available on the Workers Free plan.
 - **Google Compute Engine e2-micro**: about 1 GB RAM is too tight for Chromium, Node and Xvfb, and the free regions are in the US.
 - **GitHub Actions**: job runners, not a supported always-on private service.
 - **Student credits (Azure, Heroku and similar)**: time- or credit-limited, so not a lasting $0 home.

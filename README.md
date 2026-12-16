@@ -8,7 +8,9 @@ It is read-only: it never submits, posts, enrols or changes anything, and it onl
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22 or newer. Then run:
+No computer to run it on? See [Without a computer](#without-a-computer): it runs on Cloudflare only and is set up from a phone.
+
+On a computer you need [Node.js](https://nodejs.org) 22 or newer. Then run:
 
 ```sh
 npx -y unicosm-mcp setup
@@ -39,14 +41,38 @@ npx -y unicosm-mcp setup
 | **1. Just this computer** | Assistants installed on this computer | They start `unicosm serve` themselves | Nothing |
 | **2. Web and phone, while this computer is on** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `unicosm helper` on this computer | A free Cloudflare account |
 | **3. Always on** | The same, with this computer off | The same relay + Unicosm on a machine that is always on | A machine you run |
+| **Without a computer** | claude.ai, ChatGPT and their phone apps | Only the relay, which reads your university sites itself | Free GitHub and Cloudflare accounts |
 
-Each way adds to the one before. Ways 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. It stores no university passwords or files. `unicosm setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. Details: [docs/RUN-MODES.md](docs/RUN-MODES.md).
+Ways 1 to 3 each add to the one before. Ways 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. In those ways it stores no university passwords, sign-ins or files. `unicosm setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. Details: [docs/RUN-MODES.md](docs/RUN-MODES.md).
 
-**Always on.** Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection).
+### Without a computer
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm)
+
+The button deploys your own relay to your Cloudflare account, and the relay then reads Moodle, the Students' Union, reading lists, the library catalogue and the repository itself. You need a GitHub account and a free Cloudflare account; it runs on the Workers Free plan.
+
+1. Tap the button. Cloudflare copies this repository to your GitHub, creates the storage the relay needs and asks for `PAIRING_SECRET`: choose a code of at least 8 characters (four random words work). That is your pairing code.
+2. Open `https://<your-worker>/setup` and type the pairing code.
+3. Choose your university (UCL, EU Business School, or any other Moodle by its address), then sign in to Moodle and, at UCL, the Students' Union. You sign in on your university's own pages and paste back the link they end on.
+4. Add a custom connector with the address `https://<your-worker>/mcp` to Claude or ChatGPT and approve it with your pairing code.
+
+Your sign-ins are kept only in your own Worker. When one stops working, the assistant shows you a private link to sign in again.
+
+| Works without a computer | Needs Unicosm running on a computer |
+|---|---|
+| Moodle: courses, outlines, activity search, announcements, grades, quiz results, files (read as text) | Lecture recordings and transcripts |
+| Students' Union account | Searching documents read earlier (`document_search`) |
+| Reading lists, library search, repository records | `library_suggest`, `library_cite` |
+
+Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
+
+### Always on
+
+Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection).
 
 ## Browser
 
-Moodle itself needs no browser: it uses Moodle's own app sign-in and API. Lecture recordings and the Students' Union need one, because those sites have no API for students.
+Moodle itself needs no browser: it uses Moodle's own app sign-in and API. On a computer, lecture recordings and the Students' Union need one, because those sites have no API for students. (Without a computer, the relay reads the Union's pages over plain HTTPS after you sign in; recordings are not available there.)
 
 - Unicosm **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another and never changes your default browser.
 - It always runs **hidden**, with **its own separate profile**: your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
@@ -371,7 +397,7 @@ Unicosm remains the policy boundary. Playwright is not exposed as a generic brow
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) — contributor/agent operating contract.
-- [`docs/RUN-MODES.md`](docs/RUN-MODES.md) — the three ways to run it.
+- [`docs/RUN-MODES.md`](docs/RUN-MODES.md) — the ways to run it, including Cloudflare only.
 - [`docs/SPEC.md`](docs/SPEC.md) — product scope and acceptance criteria.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — boundaries and data flow.
 - [`docs/AUTH.md`](docs/AUTH.md) — Moodle authentication decision record.

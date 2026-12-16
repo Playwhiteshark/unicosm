@@ -33,10 +33,11 @@ The relay exposes the same assistant-safe tool definitions to both identities (t
 - `DEVICE_SESSIONS` Durable Object binding;
 - `DeviceSession` as a SQLite-backed Durable Object export;
 - `OAUTH_KV` for OAuth provider state;
-- required secret `DEVICE_TOKEN` for `/device`;
+- secret `DEVICE_TOKEN` for `/device` (without it, no computer helper can connect);
 - required secret `PAIRING_SECRET` for the real user's explicit OAuth pairing approval;
-- required secret `REVIEWER_PAIRING_SECRET` as the password for the isolated `reviewer_demo` account;
-- `DEV_ACCOUNT_ID`, set to the single-user account id `local_account`.
+- secret `REVIEWER_PAIRING_SECRET` as the password for the isolated `reviewer_demo` account (without it, the reviewer account can't sign in);
+- `DEV_ACCOUNT_ID`, set to the single-user account id `local_account`;
+- `STUDENT_VAULT` Durable Object, the `AI` (Workers AI) binding and the daily cron trigger, used by the built-in Cloudflare-only runtime (see [`CLOUDFLARE-RELAY.md`](./CLOUDFLARE-RELAY.md#built-in-runtime-cloudflare-only)).
 
 The pre-OAuth `MCP_DEV_TOKEN` is obsolete and must not be set on a production Worker.
 
