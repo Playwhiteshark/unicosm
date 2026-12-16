@@ -23,7 +23,7 @@ const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: 
  * anything whose sign-in exists only on the computer.
  */
 export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall, helperOnline: () => Promise<boolean> = async () => false): Promise<DeviceToolResult | null> {
-  if (HELPER_ONLY_TOOLS.has(call.tool)) return null;
+  if (HELPER_ONLY_TOOLS.has(call.tool) || !(env as Partial<BuiltinEnv>).STUDENT_VAULT) return null;
   const vault = vaultFor(env, accountId);
   const state = await readVault(vault);
   const profile = resolveProfile(env, state.site);
@@ -89,6 +89,7 @@ export function helperOfflineMessage(tool: string): string {
 
 /** Daily: keep the union session in use and notice expired sign-ins before the student does. */
 export async function dailyCheck(env: BuiltinEnv): Promise<void> {
+  if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return;
   const vault = vaultFor(env, env.DEV_ACCOUNT_ID);
   const state = await readVault(vault);
   if (state.moodle && !state.moodle.invalidSince) await checkMoodle(vault, state.moodle);

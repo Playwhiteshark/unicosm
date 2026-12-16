@@ -50,6 +50,8 @@ const doneNote = (done: string | null) => (done === "moodle" || done === "union"
 export async function handleSetup(request: Request, env: SetupEnv, origin: string): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/setup" && !url.pathname.startsWith("/setup/")) return null;
+  // A relay deployed without the StudentVault binding (an older config, or one that only forwards to a cloud runtime) has no setup page.
+  if (!(env as Partial<SetupEnv>).STUDENT_VAULT) return null;
   if (!env.PAIRING_SECRET || env.PAIRING_SECRET.length < 8) return page("Not ready", `<h1>Not ready</h1><p>This Worker has no PAIRING_SECRET yet (or it's shorter than 8 characters). Set it in the Cloudflare dashboard under the Worker's Settings → Variables and Secrets; it's the code you'll type here. Then reload.</p>`);
   const account = env.DEV_ACCOUNT_ID;
 
