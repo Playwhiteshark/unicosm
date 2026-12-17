@@ -268,7 +268,7 @@ async function fetchCaptions(siteUrl: string, cookie: string, recordingId: strin
 
 export async function runRecordingsTool(ctx: PanoptoContext, tool: string, args: Record<string, unknown>): Promise<ToolText> {
   try {
-    if (tool === "moodle_recordings") {
+    if (tool === "lecture_recordings") {
       const { folder, recordings, more } = await withToken(ctx, (token) => listRecordings(ctx, token));
       return { ok: true, text: JSON.stringify({
         courseId: ctx.course.id,
@@ -276,15 +276,15 @@ export async function runRecordingsTool(ctx: PanoptoContext, tool: string, args:
         recordingCount: recordings.length,
         ...(more ? { olderNotListed: "Only the newest 150 recordings in this folder are listed (a Cloudflare Worker limit); older ones exist. Unicosm on a computer lists them all." } : {}),
         recordings,
-        note: "Use moodle_recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
+        note: "Use recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
       }, null, 2) };
     }
     const recordingId = String(args.recordingId ?? "").toLowerCase();
-    if (!isPanoptoId(recordingId)) return { ok: false, error: "recordingId must be a recording ID returned by moodle_recordings." };
+    if (!isPanoptoId(recordingId)) return { ok: false, error: "recordingId must be a recording ID returned by lecture_recordings." };
     const maxChars = typeof args.maxChars === "number" ? args.maxChars : 150_000;
     return await withToken(ctx, async (token) => {
       const recording = await findRecording(ctx, token, recordingId);
-      if (!recording) return { ok: false, error: "That recording is not in this course's Panopto folder. Call moodle_recordings again." } satisfies ToolText;
+      if (!recording) return { ok: false, error: "That recording is not in this course's Panopto folder. Call lecture_recordings again." } satisfies ToolText;
       const srt = await fetchCaptions(ctx.signin.siteUrl, await captionsCookie(ctx.signin.siteUrl, token), recordingId);
       const { text, cueCount } = srtToTranscript(srt);
       if (!text) return { ok: true, text: JSON.stringify({ courseId: ctx.course.id, recording, transcript: "", truncated: false, note: "Panopto returned no caption text for this recording." }, null, 2) } satisfies ToolText;

@@ -124,7 +124,7 @@ function pdfIntegrity(bytes: Buffer): JsonRecord {
 }
 
 function summarizeFetched(result: ToolResult): JsonRecord {
-  if (result.isError) throw toolFailure("moodle_fetch_resource", result);
+  if (result.isError) throw toolFailure("fetch_resource", result);
   const summary: JsonRecord = { contentTypes: [], resourceParts: 0, byteLength: 0 };
   if (!Array.isArray(result.content)) return summary;
 
@@ -199,11 +199,11 @@ async function main(): Promise<void> {
 
   await client.connect(transport);
   try {
-    const statusResult = await client.callTool({ name: "moodle_status", arguments: {} }) as ToolResult;
-    const status = parseJsonToolResult("moodle_status", statusResult);
+    const statusResult = await client.callTool({ name: "learning_platform_status", arguments: {} }) as ToolResult;
+    const status = parseJsonToolResult("learning_platform_status", statusResult);
 
-    const coursesResult = await client.callTool({ name: "moodle_courses", arguments: {} }) as ToolResult;
-    const courses = courseRows(parseJsonToolResult("moodle_courses", coursesResult));
+    const coursesResult = await client.callTool({ name: "courses", arguments: {} }) as ToolResult;
+    const courses = courseRows(parseJsonToolResult("courses", coursesResult));
 
     if (scanResources) {
       const scannedCourses: Array<{
@@ -216,10 +216,10 @@ async function main(): Promise<void> {
 
       for (const [index, course] of courses.entries()) {
         const resourcesResult = await client.callTool({
-          name: "moodle_resources",
+          name: "course_resources",
           arguments: { courseId: course.id },
         }) as ToolResult;
-        const resourcesPayload = parseJsonToolResult("moodle_resources", resourcesResult);
+        const resourcesPayload = parseJsonToolResult("course_resources", resourcesResult);
         scannedCourses.push({
           index: index + 1,
           name: course.name,
@@ -238,7 +238,7 @@ async function main(): Promise<void> {
         next: coursesWithResources.length > 0
           ? "Inspect one listed course with: npm run verify:moodle-mcp -- --course <index>"
           : "No enrolled course currently exposes a Moodle resource activity through the supported transport.",
-        note: "Metadata-only scan: moodle_resources was called for each course, but no selected file was fetched or read. Temporary fileIds are not printed and expire with this process.",
+        note: "Metadata-only scan: course_resources was called for each course, but no selected file was fetched or read. Temporary fileIds are not printed and expire with this process.",
       }, null, 2));
       return;
     }
@@ -260,16 +260,16 @@ async function main(): Promise<void> {
     if (!course) throw new Error(`Course index ${courseIndex} is out of range (1-${courses.length}).`);
 
     const outlineResult = await client.callTool({
-      name: "moodle_course_outline",
+      name: "course_outline",
       arguments: { courseId: course.id },
     }) as ToolResult;
-    const outline = parseJsonToolResult("moodle_course_outline", outlineResult);
+    const outline = parseJsonToolResult("course_outline", outlineResult);
 
     const resourcesResult = await client.callTool({
-      name: "moodle_resources",
+      name: "course_resources",
       arguments: { courseId: course.id },
     }) as ToolResult;
-    const resourcesPayload = parseJsonToolResult("moodle_resources", resourcesResult);
+    const resourcesPayload = parseJsonToolResult("course_resources", resourcesResult);
     const resources = selectableResources(resourcesPayload);
 
     if (resourceIndex === undefined) {
@@ -303,7 +303,7 @@ async function main(): Promise<void> {
     }
 
     const fetchedResult = await client.callTool({
-      name: "moodle_fetch_resource",
+      name: "fetch_resource",
       arguments: { fileId: resource.fileId },
     }) as ToolResult;
     const fetched = summarizeFetched(fetchedResult);
@@ -311,7 +311,7 @@ async function main(): Promise<void> {
     let extraction: JsonRecord;
     let extractionFailed = false;
     const readResult = await client.callTool({
-      name: "moodle_read_resource",
+      name: "read_resource",
       arguments: { fileId: resource.fileId, format },
     }) as ToolResult;
 
@@ -319,13 +319,13 @@ async function main(): Promise<void> {
       extractionFailed = true;
       extraction = {
         ok: false,
-        error: toolFailure("moodle_read_resource", readResult).message,
+        error: toolFailure("read_resource", readResult).message,
       };
     } else {
       const readText = textParts(readResult).join("\n");
       if (!readText.trim()) {
         extractionFailed = true;
-        extraction = { ok: false, error: "moodle_read_resource returned no extracted text." };
+        extraction = { ok: false, error: "read_resource returned no extracted text." };
       } else {
         extraction = {
           ok: true,

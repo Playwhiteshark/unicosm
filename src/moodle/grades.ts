@@ -304,7 +304,7 @@ export const GRADED_ACTIVITY_TYPES = new Set([
  * Compare the report's activity rows with the course's visible graded-type
  * activities. Missing activities are usually hidden from students in the
  * gradebook (their result may still be visible on the activity page, e.g. via
- * moodle_quiz_results for quizzes); some are simply ungraded (practice quizzes,
+ * quiz_results for quizzes); some are simply ungraded (practice quizzes,
  * recording LTI links).
  */
 export function computeGradeCoverage(report: CourseGradeReport, activities: CourseActivity[]): GradeCoverage {
@@ -323,7 +323,7 @@ export function computeGradeCoverage(report: CourseGradeReport, activities: Cour
     note:
       missingFromReport.length === 0
         ? "Every visible activity of a usually-graded type has a row in the grade report."
-        : `${missingFromReport.length} visible activit${missingFromReport.length === 1 ? "y has" : "ies have"} no row in the grade report. The teacher may hide them from the gradebook, or they may be ungraded. A missing row is not a zero.${quizzesMissing ? " For quizzes, call moodle_quiz_results: a quiz page often shows your own result even when the gradebook hides it." : ""}`,
+        : `${missingFromReport.length} visible activit${missingFromReport.length === 1 ? "y has" : "ies have"} no row in the grade report. The teacher may hide them from the gradebook, or they may be ungraded. A missing row is not a zero.${quizzesMissing ? " For quizzes, call quiz_results: a quiz page often shows your own result even when the gradebook hides it." : ""}`,
   };
 }
 

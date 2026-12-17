@@ -14,10 +14,11 @@ import { readVault, vaultFor } from "./vault.js";
 
 type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
 
-const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_changes", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
+/** The learning platform's tools (Moodle today). */
+export const PLATFORM_TOOLS = new Set(["learning_platform_status", "courses", "course_outline", "find_activity", "announcements", "course_changes", "course_grades", "quiz_results", "course_resources", "read_resource"]);
 // union_account_overview stays local-only (see docs/STUDENT-UNION-INTEGRATION.md).
-const UNION_TOOLS = new Set(["union_status", "union_account_section"]);
-const RECORDING_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript"]);
+export const UNION_TOOLS = new Set(["union_status", "union_account_section"]);
+const RECORDING_TOOLS = new Set(["lecture_recordings", "recording_transcript"]);
 const DOCUMENT_TOOLS = new Set(["document_search", "document_cache_status"]);
 
 const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: false; error: string }): DeviceToolResult =>
@@ -66,7 +67,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
     return null;
   }
 
-  if (MOODLE_TOOLS.has(call.tool)) {
+  if (PLATFORM_TOOLS.has(call.tool)) {
     if (!state.moodle && !profile.moodleUrl) return null;
     return done(call, await runMoodleTool({ profile, state, vault, ...(env.AI ? { ai: env.AI } : {}), signinHint: hint }, call.tool, call.arguments));
   }
@@ -93,7 +94,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
     const courseId = Number(call.arguments.courseId);
     const client = new TokenMoodleClient(new MoodleWsClient({ siteUrl: state.moodle!.siteUrl, token: state.moodle!.token, timeoutMs: 20_000 }), { timeZone: profile.timeZone ?? "UTC" });
     const course = (await client.courses()).find((c) => c.id === courseId);
-    if (!course) return done(call, { ok: false, error: `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.` });
+    if (!course) return done(call, { ok: false, error: `Course ${courseId} is not one of your enrolled Moodle courses. Call the courses tool for valid course IDs.` });
     return done(call, await runRecordingsTool({ vault, signin: panopto, course, cachedFolder: state.panoptoFolders?.[String(courseId)] }, call.tool, call.arguments));
   }
 
@@ -113,7 +114,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
       ...(typeof args.courseId === "number" ? { courseId: args.courseId } : {}),
       ...(typeof args.provider === "string" ? { provider: args.provider } : {}),
     });
-    return done(call, { ok: true, text: JSON.stringify({ ...result, note: result.cachedDocuments ? undefined : "Nothing has been read in this Worker yet: document_search only finds files opened earlier with moodle_read_resource." }, null, 2) });
+    return done(call, { ok: true, text: JSON.stringify({ ...result, note: result.cachedDocuments ? undefined : "Nothing has been read in this Worker yet: document_search only finds files opened earlier with read_resource." }, null, 2) });
   }
 
   if (PUBLIC_TOOLS.has(call.tool)) {

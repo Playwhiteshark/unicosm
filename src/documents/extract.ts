@@ -115,7 +115,7 @@ export async function extractDownloadedToolResult(
   const fileType = inferOfficeFileType(mimeType, filename);
   if (!fileType) {
     throw new Error(
-      `Extraction is not enabled for ${mimeType || "this file type"}. Use moodle_fetch_resource for the raw selected file instead.`,
+      `Extraction is not enabled for ${mimeType || "this file type"}. Use fetch_resource for the raw selected file instead.`,
     );
   }
 

@@ -3,7 +3,7 @@
  * view page (/mod/quiz/view.php?id=<cmid>).
  *
  * Teachers often hide quiz grade items from the gradebook while still showing
- * students their own result on the quiz page, so moodle_course_grades alone can
+ * students their own result on the quiz page, so course_grades alone can
  * miss quiz marks. Moodle's student quiz web services (mod_quiz_get_user_attempts,
  * mod_quiz_get_user_best_grade, ...) are mobile-service only, without `ajax`, so
  * the connector reads the same view page the student sees. It never starts,

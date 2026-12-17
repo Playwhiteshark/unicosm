@@ -23,51 +23,51 @@ function descriptor(name: string) {
 }
 
 test("production allowlist excludes raw and overly broad tools", () => {
-  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_read_resource"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("read_resource"));
   assert.ok(PRODUCTION_TOOL_NAMES.includes("union_status"));
   assert.ok(PRODUCTION_TOOL_NAMES.includes("union_account_section"));
-  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_course_grades"));
-  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_quiz_results"));
-  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_find_activity"));
-  assert.ok(PRODUCTION_TOOL_NAMES.includes("moodle_announcements"));
-  assert.deepEqual(expectedProductionToolAnnotations("moodle_announcements"), {
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("course_grades"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("quiz_results"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("find_activity"));
+  assert.ok(PRODUCTION_TOOL_NAMES.includes("announcements"));
+  assert.deepEqual(expectedProductionToolAnnotations("announcements"), {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
   });
-  assert.deepEqual(expectedProductionToolAnnotations("moodle_course_grades"), {
+  assert.deepEqual(expectedProductionToolAnnotations("course_grades"), {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
   });
   assert.equal(PRODUCTION_TOOL_NAMES.includes("union_account_overview" as never), false);
-  assert.equal(PRODUCTION_TOOL_NAMES.includes("moodle_fetch_resource" as never), false);
+  assert.equal(PRODUCTION_TOOL_NAMES.includes("fetch_resource" as never), false);
   assert.equal(PRODUCTION_TOOL_NAMES.includes("ucl_discovery_fetch_open_file" as never), false);
-  assert.throws(() => assertProductionToolName("moodle_fetch_resource"), /not approved/i);
+  assert.throws(() => assertProductionToolName("fetch_resource"), /not approved/i);
   assert.throws(() => assertProductionToolName("union_account_overview"), /not approved/i);
 });
 
 test("production annotations identify the single local-cache-writing tool", () => {
-  assert.deepEqual(expectedProductionToolAnnotations("moodle_read_resource"), {
+  assert.deepEqual(expectedProductionToolAnnotations("read_resource"), {
     readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: false,
     openWorldHint: false,
   });
-  assert.deepEqual(expectedProductionToolAnnotations("moodle_courses"), {
+  assert.deepEqual(expectedProductionToolAnnotations("courses"), {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
   });
   assert.doesNotThrow(() => assertProductionToolAnnotations(
-    "moodle_read_resource",
-    expectedProductionToolAnnotations("moodle_read_resource"),
+    "read_resource",
+    expectedProductionToolAnnotations("read_resource"),
   ));
   assert.throws(
-    () => assertProductionToolAnnotations("moodle_read_resource", {
+    () => assertProductionToolAnnotations("read_resource", {
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -79,8 +79,8 @@ test("production annotations identify the single local-cache-writing tool", () =
 
 test("audits discovered tools and reports blocked tools", () => {
   const audit = auditProductionTools([
-    descriptor("moodle_fetch_resource"),
-    descriptor("moodle_courses"),
+    descriptor("fetch_resource"),
+    descriptor("courses"),
     descriptor("union_account_overview"),
     descriptor("union_account_section"),
     descriptor("connector_status"),
@@ -88,11 +88,11 @@ test("audits discovered tools and reports blocked tools", () => {
   ]);
   assert.deepEqual(audit.approved.map((tool) => tool.name), [
     "connector_status",
-    "moodle_courses",
+    "courses",
     "union_account_section",
   ]);
   assert.deepEqual(audit.blockedDiscovered, [
-    "moodle_fetch_resource",
+    "fetch_resource",
     "ucl_discovery_fetch_open_file",
     "union_account_overview",
   ]);
@@ -114,7 +114,7 @@ test("rejects approved tools without an object input schema", () => {
 });
 
 test("normalizes MCP text and preserves multiple text parts", () => {
-  const result = normalizeProductionToolResult("moodle_courses", {
+  const result = normalizeProductionToolResult("courses", {
     content: [
       { type: "text", text: "first" },
       { type: "text", text: "second" },
@@ -134,7 +134,7 @@ test("rejects non-text MCP content", () => {
 
 test("preserves MCP error text as an error", () => {
   assert.throws(
-    () => normalizeProductionToolResult("moodle_status", {
+    () => normalizeProductionToolResult("learning_platform_status", {
       isError: true,
       content: [{ type: "text", text: "authentication required" }],
     }),

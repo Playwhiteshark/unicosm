@@ -98,27 +98,27 @@ async function verifyReviewerTools(
     await callJson(client, "document_cache_status", {});
     const search = await callJson(client, "document_search", { query: "PID" });
     assertArrayHasItems(search.results, "document_search");
-    await callJson(client, "moodle_status", {});
+    await callJson(client, "learning_platform_status", {});
 
-    const courses = await callJson(client, "moodle_courses", {});
-    assertArrayHasItems(courses.courses, "moodle_courses");
-    await callJson(client, "moodle_course_outline", { courseId: DEMO_COURSE_ID });
-    await callJson(client, "moodle_resources", { courseId: DEMO_COURSE_ID });
-    const grades = await callJson(client, "moodle_course_grades", { courseId: DEMO_COURSE_ID });
-    assertArrayHasItems(grades.items, "moodle_course_grades");
-    const quizResults = await callJson(client, "moodle_quiz_results", { courseId: DEMO_COURSE_ID });
-    assertArrayHasItems(quizResults.quizzes, "moodle_quiz_results");
-    const found = await callJson(client, "moodle_find_activity", { query: "peer assessment" });
-    assertArrayHasItems(found.results, "moodle_find_activity");
-    const changed = await callJson(client, "moodle_changes", { sinceDays: 30 });
-    assertArrayHasItems(changed.courses, "moodle_changes");
-    const cut = await callJson(client, "moodle_changes", { since: "2026-11-22", limit: 1 });
+    const courses = await callJson(client, "courses", {});
+    assertArrayHasItems(courses.courses, "courses");
+    await callJson(client, "course_outline", { courseId: DEMO_COURSE_ID });
+    await callJson(client, "course_resources", { courseId: DEMO_COURSE_ID });
+    const grades = await callJson(client, "course_grades", { courseId: DEMO_COURSE_ID });
+    assertArrayHasItems(grades.items, "course_grades");
+    const quizResults = await callJson(client, "quiz_results", { courseId: DEMO_COURSE_ID });
+    assertArrayHasItems(quizResults.quizzes, "quiz_results");
+    const found = await callJson(client, "find_activity", { query: "peer assessment" });
+    assertArrayHasItems(found.results, "find_activity");
+    const changed = await callJson(client, "course_changes", { sinceDays: 30 });
+    assertArrayHasItems(changed.courses, "course_changes");
+    const cut = await callJson(client, "course_changes", { since: "2026-11-22", limit: 1 });
     if (cut.changeCount !== 1 || typeof cut.truncated === "string") {
-      throw new Error("Reviewer moodle_changes fixture did not apply since and limit.");
+      throw new Error("Reviewer course_changes fixture did not apply since and limit.");
     }
-    const announcements = await callJson(client, "moodle_announcements", { courseId: DEMO_COURSE_ID });
-    assertArrayHasItems(announcements.announcements, "moodle_announcements");
-    const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
+    const announcements = await callJson(client, "announcements", { courseId: DEMO_COURSE_ID });
+    assertArrayHasItems(announcements.announcements, "announcements");
+    const resource = await callJson(client, "read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
     if (typeof resource.content !== "string" || !resource.content.includes("PID")) {
       throw new Error("Reviewer Moodle resource fixture did not return expected synthetic content.");
     }
@@ -139,11 +139,11 @@ async function verifyReviewerTools(
     await callJson(client, "library_record", { recordId: DEMO_LIBRARY_RECORD_ID });
     await callJson(client, "library_suggest", { query: "robot" });
     await callJson(client, "library_cite", { recordIds: [DEMO_LIBRARY_RECORD_ID], style: "apa7" });
-    await callJson(client, "ucl_discovery_record", { eprintId: DEMO_DISCOVERY_ID });
+    await callJson(client, "repository_record", { eprintId: DEMO_DISCOVERY_ID });
 
-    await expectToolError(client, "moodle_course_outline", { courseId: 999999 });
-    await expectToolError(client, "moodle_course_grades", { courseId: 999999 });
-    await expectToolError(client, "moodle_read_resource", { fileId: "demo:moodle:missing", format: "text" });
+    await expectToolError(client, "course_outline", { courseId: 999999 });
+    await expectToolError(client, "course_grades", { courseId: 999999 });
+    await expectToolError(client, "read_resource", { fileId: "demo:moodle:missing", format: "text" });
     await expectToolError(client, "library_record", { recordId: "demo-primo-missing" });
 
     return { toolNames, status };

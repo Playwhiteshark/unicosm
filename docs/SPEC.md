@@ -36,17 +36,17 @@ Authoritative for:
 Narrow tools (the ones marked as not implemented are candidates, not promises):
 
 ```text
-moodle_courses()
-moodle_course_outline(course_id)        # implemented, with own completion state and rendered activity dates
-moodle_course_grades(course_id)        # implemented: own user grade report, read-only
-moodle_quiz_results(course_id, quiz_ids?)  # implemented: own quiz-page results, read-only
-moodle_find_activity(query, course_ids?, modnames?)  # implemented: cross-course activity search with own completion
-moodle_resources(course_id)             # implemented: metadata only, opaque file ids
-moodle_fetch_resource / moodle_read_resource(file_id)   # implemented: one explicitly selected file
-moodle_recordings / moodle_recording_transcript  # implemented: Panopto, optional module (browser session on a computer, Panopto API in the Worker)
-moodle_search(query, course_id?)        # not implemented
-moodle_changes(since? | since_days?, course_ids?, limit?)  # implemented: Moodle's own updates-since record for current courses, nothing stored
-moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
+courses()
+course_outline(course_id)        # implemented, with own completion state and rendered activity dates
+course_grades(course_id)        # implemented: own user grade report, read-only
+quiz_results(course_id, quiz_ids?)  # implemented: own quiz-page results, read-only
+find_activity(query, course_ids?, modnames?)  # implemented: cross-course activity search with own completion
+course_resources(course_id)             # implemented: metadata only, opaque file ids
+fetch_resource / read_resource(file_id)   # implemented: one explicitly selected file
+lecture_recordings / recording_transcript  # implemented: Panopto, optional module (browser session on a computer, Panopto API in the Worker)
+course_search(query, course_id?)        # not implemented
+course_changes(since? | since_days?, course_ids?, limit?)  # implemented: Moodle's own updates-since record for current courses, nothing stored
+announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
 ```
 
 ### ReadingLists@UCL / Talis Aspire
@@ -86,7 +86,7 @@ Preferred UCL-hosted source for genuine open-access full text.
 Tools:
 
 ```text
-ucl_discovery_record(id)                # implemented
+repository_record(id)                # implemented
 ucl_discovery_fetch_open_file(id)       # implemented
 ucl_discovery_search(query, filters?)   # not implemented
 ```
@@ -118,7 +118,7 @@ Read-only: it returns free times and the booking link, and never books. Places a
 
 ## Where the tools run
 
-The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer (including an always-on helper) every tool is available. In the Cloudflare-only way, the relay Worker serves every relay tool itself: `connector_status`, the Moodle tools, the Students' Union tools, the timetable, reading lists, the library tools (`library_record`, `library_suggest` and `library_cite` on Primo), `ucl_discovery_record` and `study_spaces`. Recordings there use the student's own Panopto API client, and `document_search` covers files and transcripts read in the Worker. When a computer helper is connected too, the computer answers first and the Worker answers when the computer is offline, too slow or can't answer that call (a lapsed sign-in, a module it doesn't have); `connector_status`, `document_cache_status` and `document_search` combine both. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
+The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer (including an always-on helper) every tool is available. In the Cloudflare-only way, the relay Worker serves every relay tool itself: `connector_status`, the Moodle tools, the Students' Union tools, the timetable, reading lists, the library tools (`library_record`, `library_suggest` and `library_cite` on Primo), `repository_record` and `study_spaces`. Recordings there use the student's own Panopto API client, and `document_search` covers files and transcripts read in the Worker. When a computer helper is connected too, the computer answers first and the Worker answers when the computer is offline, too slow or can't answer that call (a lapsed sign-in, a module it doesn't have); `connector_status`, `document_cache_status` and `document_search` combine both. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
 
 ## V1 functional scope
 

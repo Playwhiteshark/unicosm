@@ -52,7 +52,7 @@ test("unknown change kinds keep Moodle's name; other file areas count as files; 
     update(1, { name: "gradeitems" }, { name: "grades" }, { name: "entries" }),
     update(2, { name: "introfiles" }, { name: "packagefiles" }),
   ], modules, SINCE);
-  assert.deepEqual(a?.changed, ["grading record updated (a mark may be out: check moodle_course_grades)", "entries"]);
+  assert.deepEqual(a?.changed, ["grading record updated (a mark may be out: check course_grades)", "entries"]);
   assert.deepEqual(b?.changed, ["files in the description added or changed", "files added or changed"]);
   assert.deepEqual(b?.files, ["new.pdf", "edited.pdf"], "another file area of the activity names its files");
 });
@@ -108,7 +108,7 @@ test("courseIds can name an ended course; an unknown course is refused with the 
   assert.deepEqual(calls, ["modules:11", `check:11:1,2,3,4:${SINCE}`]);
   assert.equal(result.totalCourses, 1);
   assert.equal("endedCoursesNotChecked" in result, false);
-  await assert.rejects(collectChanges(d, { sinceMs: SINCE * 1000, courseIds: [10, 404], limit: 60 }), /Not enrolled Moodle courses: 404\. Call moodle_courses/);
+  await assert.rejects(collectChanges(d, { sinceMs: SINCE * 1000, courseIds: [10, 404], limit: 60 }), /Not enrolled Moodle courses: 404\. Call the courses tool/);
 });
 
 test("an activity type whose update check breaks Moodle is asked on its own, named, and left out for later courses", async () => {

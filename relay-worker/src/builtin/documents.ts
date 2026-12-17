@@ -1,6 +1,6 @@
 /**
  * The Worker's document cache: text of Moodle files the student explicitly
- * read with moodle_read_resource, kept in their own StudentVault Durable Object
+ * read with read_resource, kept in their own StudentVault Durable Object
  * (SQLite) so document_search can find passages again later. Nothing is
  * crawled or pre-fetched. It is disposable: "Forget everything" on /setup
  * deletes it with the sign-ins, and the oldest documents are dropped past the

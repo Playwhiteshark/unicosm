@@ -34,7 +34,7 @@ function collect(profile: WorkerProfile): ToolCollector {
   return collector;
 }
 
-export const PUBLIC_TOOLS = new Set(["reading_list_for_module", "reading_list_items", "ucl_discovery_record", "library_search", "library_record", "library_suggest", "library_cite", "study_spaces"]);
+export const PUBLIC_TOOLS = new Set(["reading_list_for_module", "reading_list_items", "repository_record", "library_search", "library_record", "library_suggest", "library_cite", "study_spaces"]);
 
 export async function runPublicTool(profile: WorkerProfile, tool: string, args: Record<string, unknown>): Promise<ToolText | null> {
   if (tool === "study_spaces") {

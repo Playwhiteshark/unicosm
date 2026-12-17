@@ -96,10 +96,10 @@ Routine local calls are headless and never open interactive authentication UI. I
 The browser transport uses Moodle's authenticated AJAX service only for these functions:
 
 ```text
-moodle_status / moodle_courses
+learning_platform_status / courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
-moodle_course_outline / moodle_resources
+course_outline / course_resources
   -> core_courseformat_get_state
 ```
 
@@ -109,9 +109,9 @@ The Moodle `sesskey` remains inside the browser page/context and is never return
 
 ## Selected file access
 
-`moodle_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. Random process-local `fileId` values with a one-hour TTL may represent a visible Resource or Page activity, a file listed inside a visible Folder, or a same-host `pluginfile.php` file linked from visible rendered Label/Text-and-media content. Label text and links come from paced, briefly cached course/section-page snapshots: one-section-per-page courses fetch only sections with unresolved labels, never one page per label, and each section response is verified against the requested section identity.
+`course_resources` is metadata-only. It never exposes an authenticated underlying file URL and does not download files. Random process-local `fileId` values with a one-hour TTL may represent a visible Resource or Page activity, a file listed inside a visible Folder, or a same-host `pluginfile.php` file linked from visible rendered Label/Text-and-media content. Label text and links come from paced, briefly cached course/section-page snapshots: one-section-per-page courses fetch only sections with unresolved labels, never one page per label, and each section response is verified against the requested section identity.
 
-When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the connector:
+When `fetch_resource` or `read_resource` receives that ID, the connector:
 
 1. re-calls `core_courseformat_get_state` for the original course and reuses/refreshes its bounded rendered Label snapshot;
 2. verifies the selected module is still visible and still has the expected Resource, Page, Folder, or Label type; Label-derived files must still match a normalized same-host embedded file link;
@@ -124,7 +124,7 @@ When `moodle_fetch_resource` or `moodle_read_resource` receives that ID, the con
 9. never returns or logs the authenticated Moodle activity URL, final document URL, cookies, sesskey or token values;
 10. returns raw bytes or passes them to the document extractor only for that explicitly selected resource.
 
-Browser file IDs intentionally do not survive a connector restart. Call `moodle_resources` again to obtain fresh IDs.
+Browser file IDs intentionally do not survive a connector restart. Call `course_resources` again to obtain fresh IDs.
 
 ## Session expiry and revocation
 

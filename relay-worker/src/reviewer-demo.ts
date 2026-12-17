@@ -3,7 +3,7 @@ import { changesSince } from "../../src/moodle/changes.js";
 
 export const REVIEWER_ACCOUNT_ID = "reviewer_demo";
 export const DEMO_COURSE_ID = 900001;
-/** "Now" for the demo's moodle_changes, so its fixed dates always fall in the window. */
+/** "Now" for the demo's course_changes, so its fixed dates always fall in the window. */
 const DEMO_NOW_MS = Date.parse("2026-11-28T12:00:00.000Z");
 export const DEMO_RECORDING_ID = "00000000-0000-4000-8000-000000900001";
 export const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
@@ -65,11 +65,11 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
         results: matches ? [{ title: demoDocument.title, provider: "moodle", courseId: DEMO_COURSE_ID, snippet: demoDocument.text }] : [],
       });
     }
-    case "moodle_status":
+    case "learning_platform_status":
       return ok(call, { configured: true, authenticated: true, mode: "reviewer-demo", site: "synthetic reviewer Moodle fixture" });
-    case "moodle_courses":
+    case "courses":
       return ok(call, { courses: [{ id: DEMO_COURSE_ID, shortName: "DEMO1001", fullName: "Robotics Foundations (synthetic demo)" }] });
-    case "moodle_course_outline": {
+    case "course_outline": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, {
@@ -81,14 +81,14 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
         ] }],
       });
     }
-    case "moodle_resources": {
+    case "course_resources": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, { courseId, sections: [{ title: "Week 1 — Feedback control", resources: [
         { name: demoDocument.title, kind: "file", fileId: DEMO_RESOURCE_ID, mediaType: "application/pdf" },
       ] }] });
     }
-    case "moodle_read_resource": {
+    case "read_resource": {
       const fileId = text(args, "fileId");
       if (fileId !== DEMO_RESOURCE_ID) return fail(call, `Synthetic demo resource ${fileId} was not found.`);
       const format = optionalText(args, "format") ?? "markdown";
@@ -145,12 +145,12 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       if (!Array.isArray(ids) || ids.some((id) => id !== DEMO_LIBRARY_RECORD_ID)) return fail(call, "Reviewer demo citation supports only demo-primo-001.");
       return ok(call, { style: optionalText(args, "style") ?? "apa7", citations: [{ recordId: DEMO_LIBRARY_RECORD_ID, citation: "Researcher, A. (2025). Feedback Control for Small Robots (synthetic demo record). Demo Academic Press. [Synthetic reviewer fixture]" }], warning: "Verify citations before academic use." });
     }
-    case "ucl_discovery_record": {
+    case "repository_record": {
       const eprintId = text(args, "eprintId");
       if (eprintId !== DEMO_DISCOVERY_ID) return fail(call, `Synthetic demo Discovery record ${eprintId} was not found.`);
       return ok(call, { eprintId, title: "Learning Safe Manipulation from Vision (synthetic demo record)", creators: ["D. Demonstrator", "E. Example"], year: "2026", type: "article", abstract: "A synthetic reviewer fixture about vision-based manipulation with uncertainty estimates and conservative fallback behavior.", source: "synthetic reviewer fixture" });
     }
-    case "moodle_find_activity": {
+    case "find_activity": {
       const query = text(args, "query").toLowerCase();
       const activities = [
         { courseId: DEMO_COURSE_ID, courseShortname: "DEMO1001", sectionNumber: 1, sectionName: "Week 1 — Feedback control", moduleId: 900102, name: "Peer assessment survey (synthetic)", type: "lti", url: "https://demo.invalid/mod/lti/view.php?id=900102", matchedIn: "name", completion: { state: "incomplete", conditions: ["To do: View"] } },
@@ -159,7 +159,7 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       const results = activities.filter((activity) => query.split(/\s+/).every((word) => activity.name.toLowerCase().includes(word)));
       return ok(call, { query, searchedCourses: 1, totalCourses: 1, resultCount: results.length, results, notes: ["Synthetic reviewer fixture; no UCL account is used."] });
     }
-    case "moodle_changes": {
+    case "course_changes": {
       const courseIds = Array.isArray(args.courseIds) ? args.courseIds : undefined;
       if (courseIds && courseIds.some((id) => id !== DEMO_COURSE_ID)) return fail(call, "Not enrolled Moodle courses in the synthetic demo; use the demo course ID.");
       // The demo's clock stands still on DEMO_NOW, so the fixture answers the same way on any day.
@@ -185,7 +185,7 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
         notes: ["Synthetic reviewer fixture; no UCL account is used. The demo's today is 28 November 2026."],
       });
     }
-    case "moodle_announcements": {
+    case "announcements": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, {
@@ -211,24 +211,24 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
         notes: ["Synthetic reviewer fixture; no UCL account is used."],
       });
     }
-    case "moodle_course_grades": {
+    case "course_grades": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, demoCourseGrades(courseId));
     }
-    case "moodle_quiz_results": {
+    case "quiz_results": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, demoQuizResults(courseId));
     }
-    case "moodle_recordings": {
+    case "lecture_recordings": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);
       return ok(call, { courseId, recordingCount: 1, recordings: [
         { recordingId: DEMO_RECORDING_ID, title: "Week 1 lecture — Feedback control (synthetic demo)", recordedAt: "2026-10-05T09:00:00.000Z", durationMinutes: 50, hasCaptions: true },
       ] });
     }
-    case "moodle_recording_transcript": {
+    case "recording_transcript": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID || text(args, "recordingId") !== DEMO_RECORDING_ID) {
         return fail(call, "Synthetic demo recording was not found.");

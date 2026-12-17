@@ -56,19 +56,19 @@ connector_status
 document_cache_status
 document_search
 
-moodle_status
-moodle_courses
-moodle_course_outline
-moodle_find_activity
-moodle_announcements
-moodle_changes
-moodle_course_grades
-moodle_quiz_results
-moodle_resources
-moodle_fetch_resource
-moodle_read_resource
-moodle_recordings
-moodle_recording_transcript
+learning_platform_status
+courses
+course_outline
+find_activity
+announcements
+course_changes
+course_grades
+quiz_results
+course_resources
+fetch_resource
+read_resource
+lecture_recordings
+recording_transcript
 
 reading_list_for_module
 reading_list_items
@@ -78,7 +78,7 @@ library_record      (Primo only)
 library_suggest     (Primo only)
 library_cite        (Primo only)
 
-ucl_discovery_record
+repository_record
 ucl_discovery_fetch_open_file
 
 union_status
@@ -101,7 +101,7 @@ There is no generic browser automation tool, generic URL fetcher, generic child-
 2. otherwise, if dedicated browser authentication state exists, use `BrowserMoodleClient`;
 3. otherwise return a setup error pointing to `unicosm signin moodle`.
 
-On a computer, `moodle_recordings` and `moodle_recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. The Cloudflare Worker uses Panopto's own REST API instead (see [Relay Worker built-in runtime](#relay-worker-built-in-runtime)). Both transports return the same result shapes, with `transport` saying which produced them.
+On a computer, `lecture_recordings` and `recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. The Cloudflare Worker uses Panopto's own REST API instead (see [Relay Worker built-in runtime](#relay-worker-built-in-runtime)). Both transports return the same result shapes, with `transport` saying which produced them.
 
 ## Browser-session transport
 
@@ -110,18 +110,18 @@ Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed 
 Against UCL Moodle (4.x) the browser transport uses:
 
 ```text
-moodle_status / moodle_courses
+learning_platform_status / courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
-moodle_course_outline / moodle_resources
+course_outline / course_resources
   -> core_courseformat_get_state
 ```
 
-Grades are not available through browser AJAX: Moodle registers `gradereport_user_get_grade_items`, `gradereport_user_get_grades_table` and `gradereport_overview_get_course_grades` for the official mobile service only, without `ajax` enabled. `moodle_course_grades` therefore reads the same rendered user report a student sees (see "Moodle grades" below).
+Grades are not available through browser AJAX: Moodle registers `gradereport_user_get_grade_items`, `gradereport_user_get_grades_table` and `gradereport_overview_get_course_grades` for the official mobile service only, without `ajax` enabled. `course_grades` therefore reads the same rendered user report a student sees (see "Moodle grades" below).
 
 `core_courseformat_get_state` supplies ordered section/course-module state. UCL serializes some IDs as numeric strings, which the connector normalizes strictly.
 
-When Cloudflare blocks the AJAX state endpoint, the browser transport enumerates the real section numbers and IDs from the course page/course index, then reads those section pages without assuming contiguous numbering. Sequential probing continues across gaps and accepts a page only when its explicit section number matches the requested number, so Moodle redirects to section zero are treated as absence rather than course termination. Empty, unready, or browser-check pages receive one full-load retry. If any known section remains unverifiable, `moodle_course_outline` and `moodle_resources` return the verified data with an `incomplete` object naming the affected section numbers; that partial state is not stored in the normal ten-minute page-state cache.
+When Cloudflare blocks the AJAX state endpoint, the browser transport enumerates the real section numbers and IDs from the course page/course index, then reads those section pages without assuming contiguous numbering. Sequential probing continues across gaps and accepts a page only when its explicit section number matches the requested number, so Moodle redirects to section zero are treated as absence rather than course termination. Empty, unready, or browser-check pages receive one full-load retry. If any known section remains unverifiable, `course_outline` and `course_resources` return the verified data with an `incomplete` object naming the affected section numbers; that partial state is not stored in the normal ten-minute page-state cache.
 
 Both the AJAX and page paths retain every visible course module referenced by a section, including Page, URL, Book, Folder, Assignment, Label, and LTI/Panopto links. Because `core_courseformat_get_state` omits Label/Text-and-media bodies, successful AJAX state is enriched by a paced rendered course-page snapshot. In one-section-per-page mode, unresolved labels are grouped by section and the browser fetches only those rendered sections—first through Moodle 4.4+'s `course/section.php?id=<sectionId>`, then through `course/view.php?id=<courseId>&section=<number>` if needed. Each returned page must identify the requested section. Course and per-section snapshots share the ten-minute cache, so enrichment never makes one request per label. Only sections whose labels remain unresolved are reported incomplete.
 
@@ -133,7 +133,7 @@ Both browser providers share a lazy idle lifecycle. Active operations hold a lea
 
 ## Browser file IDs and selected-file flow
 
-`moodle_resources` is metadata-only. Visible Moodle Resource and Page activities, Folder files, and same-host `pluginfile.php` files embedded in rendered Labels receive random process-local file IDs with a one-hour TTL. Embedded activity/external anchors remain ordinary links and duplicate URLs are removed.
+`course_resources` is metadata-only. Visible Moodle Resource and Page activities, Folder files, and same-host `pluginfile.php` files embedded in rendered Labels receive random process-local file IDs with a one-hour TTL. Embedded activity/external anchors remain ordinary links and duplicate URLs are removed.
 
 ```text
 core_courseformat_get_state
@@ -186,7 +186,7 @@ OCR, attachment extraction, slide-master output and raw XML retention are disabl
 <settings folder>/document-cache/
 ```
 
-A browser-session Moodle document enters this layer **only after** `moodle_read_resource` was explicitly invoked and extraction succeeded.
+A browser-session Moodle document enters this layer **only after** `read_resource` was explicitly invoked and extraction succeeded.
 
 Stable source identity uses the module for Resource/Page activities and appends a non-secret in-module path for Folder/Label files:
 
@@ -244,15 +244,15 @@ See `docs/CACHE.md` for lifecycle details.
 `src/moodle/ws-client.ts` is the only code that talks to Moodle's web services. It sends `POST /webservice/rest/server.php` with the honest User-Agent `Unicosm/0.1 (personal study assistant)`, and refuses any function outside `READ_ONLY_FUNCTIONS` before a request is made. It retries 429/5xx with backoff, uses hard timeouts, and caps file downloads at 50 MB. `src/moodle/token-client.ts` maps the tools:
 
 ```text
-moodle_status / moodle_courses   -> core_webservice_get_site_info, core_enrol_get_users_courses
-moodle_course_outline            -> core_course_get_contents (completiondata, dates)
-moodle_find_activity             -> core_course_get_contents for each enrolled course
-moodle_resources                 -> core_course_get_contents (resource/folder/label/page files -> opaque fileIds)
-moodle_fetch/read_resource       -> webservice/pluginfile.php (site pluginfile paths only) -> officeparser
-moodle_announcements             -> mod_forum_get_forums_by_courses (news forum), mod_forum_get_forum_discussions
-moodle_changes                   -> core_course_get_contents, then core_course_check_updates for its activities, per current course
-moodle_course_grades             -> gradereport_user_get_grade_items (+ coverage from course contents)
-moodle_quiz_results              -> mod_quiz_get_quizzes_by_courses, mod_quiz_get_user_attempts, mod_quiz_get_user_best_grade
+learning_platform_status / courses   -> core_webservice_get_site_info, core_enrol_get_users_courses
+course_outline            -> core_course_get_contents (completiondata, dates)
+find_activity             -> core_course_get_contents for each enrolled course
+course_resources                 -> core_course_get_contents (resource/folder/label/page files -> opaque fileIds)
+fetch_resource / read_resource -> webservice/pluginfile.php (site pluginfile paths only) -> officeparser
+announcements             -> mod_forum_get_forums_by_courses (news forum), mod_forum_get_forum_discussions
+course_changes                   -> core_course_get_contents, then core_course_check_updates for its activities, per current course
+course_grades             -> gradereport_user_get_grade_items (+ coverage from course contents)
+quiz_results              -> mod_quiz_get_quizzes_by_courses, mod_quiz_get_user_attempts, mod_quiz_get_user_best_grade
 timetable deadlines              -> core_calendar_get_action_events_by_timesort
 ```
 
@@ -289,11 +289,11 @@ The adapter uses public Talis module-to-list linking and selected-list export ag
 
 ### Panopto recordings
 
-`moodle_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Stage timings are logged to stderr as `[panopto] ...`.
+`lecture_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Stage timings are logged to stderr as `[panopto] ...`.
 
 ### Moodle grades
 
-`moodle_course_grades(courseId)` first checks the ID against the enrolled-course list (the same call as `moodle_courses`) and refuses anything else, so it cannot be pointed at an arbitrary course, user or URL. It then makes one paced load of `/grade/report/user/index.php?id=<courseId>` in the dedicated session, waits out a Cloudflare check like other page reads, and treats a redirect to `/login/` or a page without a Moodle session as an authentication failure (the student is asked to sign in again). A redirect away from the report, or a page without `table.user-grade`, returns `status: "unavailable"` with Moodle's own notice text rather than an empty report.
+`course_grades(courseId)` first checks the ID against the enrolled-course list (the same call as `courses`) and refuses anything else, so it cannot be pointed at an arbitrary course, user or URL. It then makes one paced load of `/grade/report/user/index.php?id=<courseId>` in the dedicated session, waits out a Cloudflare check like other page reads, and treats a redirect to `/login/` or a page without a Moodle session as an authentication failure (the student is asked to sign in again). A redirect away from the report, or a page without `table.user-grade`, returns `status: "unavailable"` with Moodle's own notice text rather than an empty report.
 
 `src/moodle/grades.ts` splits the work in two. A self-contained in-page extractor copies the report table into a plain snapshot: per row, each cell's `column-*` name, classes, `id`/`headers` attributes and visible text lines, plus the item name, type label, icon title and activity link. A pure parser then builds the result from that snapshot, so the interpretation is covered by fixtures without a browser. It relies on Moodle core's user-report markup (4.1–4.5). Each cell carries a `column-<name>` class, and the item-name cell carries `levelN` plus `category`, `item`, or `baggt`/`baggb` (totals). Row IDs have the form `row_<gradeItemId>_<userId>` / `cat_<categoryId>_<userId>`, and value cells have `headers="cat_<categoryId>_…"`.
 
@@ -301,13 +301,13 @@ The result lists categories (with their names from the top level down, course ro
 
 Under tsx (local dev and tests) esbuild wraps inner named functions with an `__name` helper that does not exist in the page, so the client evaluates a no-op `__name` shim before the extractor. The tsc build needs no shim.
 
-The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (for example practical-exam quizzes). So `moodle_course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `moodle_quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
+The report only contains what the gradebook shows students. Teachers often hide items, for example quiz exams, while the quiz page still shows the student's own result (for example practical-exam quizzes). So `course_grades` adds a `coverage` object. It takes the course's visible activities of usually-graded types (assign, quiz, lti, workshop, lesson, h5pactivity, scorm, turnitintooltwo, coursework) from `core_courseformat_get_state` and lists those with no report row (matched by activity link `id`) in `missingFromReport`. The note says a missing row is not a zero, and it points quizzes to `quiz_results`. If the activity list cannot be read, coverage is `unavailable` and the report is still returned. The parser also warns about any non-spacer row that has data but no item-name cell, so a markup change cannot silently drop grades.
 
 On the token transport the same report comes from `gradereport_user_get_grade_items`, with the same item shape, states and coverage object (`source.report` says which).
 
 ### Moodle quiz results
 
-`moodle_quiz_results(courseId, quizIds?)` checks the course against the enrolled list. It then accepts only quiz activities that are visible in that course's state; any other ID is refused with the list of unknown IDs. Without `quizIds` it reads the course's visible quizzes: all of them on the token transport on a computer, at most 10 per call on the browser transport (paced page loads) and in the Cloudflare Worker (Workers Free allows 50 outside requests per call), with a warning naming how to read the rest. Each quiz is one paced, Cloudflare-aware load of `/mod/quiz/view.php?id=<cmid>` through the same session checks as the grade report. Moodle's student quiz services (`mod_quiz_get_user_attempts`, `mod_quiz_get_user_best_grade`, `mod_quiz_get_quizzes_by_courses`) are mobile-service only, without `ajax`. The tool never follows start, continue, submit or review links. A review page can contain question content, and starting an attempt would change state.
+`quiz_results(courseId, quizIds?)` checks the course against the enrolled list. It then accepts only quiz activities that are visible in that course's state; any other ID is refused with the list of unknown IDs. Without `quizIds` it reads the course's visible quizzes: all of them on the token transport on a computer, at most 10 per call on the browser transport (paced page loads) and in the Cloudflare Worker (Workers Free allows 50 outside requests per call), with a warning naming how to read the rest. Each quiz is one paced, Cloudflare-aware load of `/mod/quiz/view.php?id=<cmid>` through the same session checks as the grade report. Moodle's student quiz services (`mod_quiz_get_user_attempts`, `mod_quiz_get_user_best_grade`, `mod_quiz_get_quizzes_by_courses`) are mobile-service only, without `ajax`. The tool never follows start, continue, submit or review links. A review page can contain question content, and starting an attempt would change state.
 
 `src/moodle/quiz.ts` uses the same extractor/parser split as the grade report. It reads:
 
@@ -327,15 +327,15 @@ Each quiz gets one status:
 
 ### Moodle activity search and completion
 
-`moodle_find_activity(query, courseIds?, modnames?, limit?)` searches the student's enrolled courses (or the given subset, each checked against the enrolled list) for a named activity. Each course costs one `core_courseformat_get_state` read through the usual course-state path, so it shares the brief page-state cache, the Cloudflare page fallback and the pacing of outlines; the rendered-label scrape is skipped. Courses that ended are searched last. The call has a 55 s budget inside the 90 s production deadline: courses not reached are listed under `incomplete.notSearched`, a course that fails for a non-session reason under `incomplete.failed`, and a page-fallback course with missing sections under `incomplete.partialCourses`, so no match is never inferred from a course that was not read. Authentication and Cloudflare failures abort the call, as for grades.
+`find_activity(query, courseIds?, modnames?, limit?)` searches the student's enrolled courses (or the given subset, each checked against the enrolled list) for a named activity. Each course costs one `core_courseformat_get_state` read through the usual course-state path, so it shares the brief page-state cache, the Cloudflare page fallback and the pacing of outlines; the rendered-label scrape is skipped. Courses that ended are searched last. The call has a 55 s budget inside the 90 s production deadline: courses not reached are listed under `incomplete.notSearched`, a course that fails for a non-session reason under `incomplete.failed`, and a page-fallback course with missing sections under `incomplete.partialCourses`, so no match is never inferred from a course that was not read. Authentication and Cloudflare failures abort the call, as for grades.
 
 Matching (`src/moodle/activity-search.ts`) normalises case, accents and punctuation and requires every query word in one field: the activity name ranks first, then the section name, then label/description text (returned with a short snippet). Labels rank just below real activities with the same kind of match. Hidden (`uservisible: false`) activities are excluded. Results carry the course, section, module ID, type, same-site URL and completion; nothing is stored.
 
-Completion comes from fields the connector already fetched and previously dropped. On UCL Moodle 4.x the `cm` entries of `core_courseformat_get_state` carry `istrackeduser`, `completionstate` (0 incomplete, 1 complete, 2 pass, 3 fail) and, from 4.3, `isoverallcomplete`. They map to `incomplete`, `complete`, `complete-pass` or `complete-fail`. If any activity in a course has these fields, an activity without them is `not-tracked`; if none has them the state is `unknown`, never `incomplete`. When the data endpoint is blocked, the page fallback reads the same state from each rendered activity's completion area (automatic condition lines such as "Done: View" / "To do: View" / "Failed: ...", the manual `data-toggletype` of `manual:undo` / `manual:mark-done`, or the 4.3+ dropdown label) through a self-contained in-page extractor (`extractActivityExtras`, installed per page as a shim). The same extractor reads the `[data-region="activity-dates"]` lines (Opens / Opened / Due / Closes), which `moodle_course_outline` returns as `dates` wherever a rendered course or section page was read (always on the page fallback; on the AJAX path only for pages already loaded to enrich labels). Rendered completion only fills in when the course state said `unknown`. `not-tracked` does not mean not done, and for external tools (lti) completion may only record that the link was opened; the outline notes and tool descriptions say so. Manual completion is never toggled.
+Completion comes from fields the connector already fetched and previously dropped. On UCL Moodle 4.x the `cm` entries of `core_courseformat_get_state` carry `istrackeduser`, `completionstate` (0 incomplete, 1 complete, 2 pass, 3 fail) and, from 4.3, `isoverallcomplete`. They map to `incomplete`, `complete`, `complete-pass` or `complete-fail`. If any activity in a course has these fields, an activity without them is `not-tracked`; if none has them the state is `unknown`, never `incomplete`. When the data endpoint is blocked, the page fallback reads the same state from each rendered activity's completion area (automatic condition lines such as "Done: View" / "To do: View" / "Failed: ...", the manual `data-toggletype` of `manual:undo` / `manual:mark-done`, or the 4.3+ dropdown label) through a self-contained in-page extractor (`extractActivityExtras`, installed per page as a shim). The same extractor reads the `[data-region="activity-dates"]` lines (Opens / Opened / Due / Closes), which `course_outline` returns as `dates` wherever a rendered course or section page was read (always on the page fallback; on the AJAX path only for pages already loaded to enrich labels). Rendered completion only fills in when the course state said `unknown`. `not-tracked` does not mean not done, and for external tools (lti) completion may only record that the link was opened; the outline notes and tool descriptions say so. Manual completion is never toggled.
 
 ### Moodle announcements
 
-`moodle_announcements(courseId, sinceDays = 14, limit = 5)` checks the course against the enrolled list, then picks the first visible forum whose name matches Announcements/News/Notices. Moodle's course state does not expose the forum type, and student Q&A forums contain other students' posts, so no other forum is read; a course without one returns `status: "no-announcements-forum"` without loading any page.
+`announcements(courseId, sinceDays = 14, limit = 5)` checks the course against the enrolled list, then picks the first visible forum whose name matches Announcements/News/Notices. Moodle's course state does not expose the forum type, and student Q&A forums contain other students' posts, so no other forum is read; a course without one returns `status: "no-announcements-forum"` without loading any page.
 
 It makes one paced, Cloudflare-aware load of `/mod/forum/view.php?id=<cmid>` and extracts the discussion list (discussion ID, title, pinned flag, row `<time datetime>` values) with `extractForumListSnapshot`. Discussions are then opened in list order (pinned first, then latest activity) with `/mod/forum/discuss.php?d=<id>`, and `extractDiscussionSnapshot` reads only the opening post: subject, author, `<time datetime>`, sanitised plain-text body (scripts and screen-reader-only text removed, at most 4,000 characters), links and attachment names. Reading stops at `limit` posts, at the first unpinned row whose list time is before the window, after two consecutive unpinned discussions whose opening post is older than the window, after `limit + 4` discussion pages, or at a 55 s budget (with a warning).
 
@@ -345,12 +345,12 @@ The tool posts, replies, subscribes and marks nothing, and stores nothing. Moodl
 
 ### What changed on Moodle
 
-`moodle_changes(since? | sinceDays = 7, courseIds?, limit = 60)` (`src/moodle/changes.ts`) answers "what's new on Moodle?" in one call. For each course it reads the course outline, then asks Moodle's own `core_course_check_updates` about the course's activities (not labels). That function is read-only, is on the Moodle app service, and is also allowed over the page's AJAX, which the browser transport uses. It lists the activities that changed after the time, and why:
+`course_changes(since? | sinceDays = 7, courseIds?, limit = 60)` (`src/moodle/changes.ts`) answers "what's new on Moodle?" in one call. For each course it reads the course outline, then asks Moodle's own `core_course_check_updates` about the course's activities (not labels). That function is read-only, is on the Moodle app service, and is also allowed over the page's AJAX, which the browser transport uses. It lists the activities that changed after the time, and why:
 
 - settings or description (`configuration`, with the time);
 - files (`contentfiles`, `introfiles` and other file areas);
 - forum discussions;
-- the grading record (`gradeitems`, `grades`), which Moodle also marks when the student submits, so it is labelled "grading record updated" and the assistant checks `moodle_course_grades` before saying a mark is out;
+- the grading record (`gradeitems`, `grades`), which Moodle also marks when the student submits, so it is labelled "grading record updated" and the assistant checks `course_grades` before saying a mark is out;
 - module-specific kinds.
 
 The outline is read fresh (not from the 5-minute cache), so an activity added a minute ago is asked about. It names each changed activity with its section, link and current dates. A link that carries a key or token is left out. On the app-token transport the outline also gives the names of the content files created or modified after the time: not for a change only in the description's files, not a Page's generated `index.html`, and at most 20 per activity, with `moreFiles` counting the rest. A course whose rendered pages only partly loaded (browser sign-in) is listed under `incomplete.partialCourses` with the sections that are missing.
@@ -398,14 +398,14 @@ Which side answers is decided in [`relay-worker/src/routing.ts`](../relay-worker
 - **Helper connected:** the call goes to the computer first. If a university is set up in the Worker, the computer gets at most 45 seconds; otherwise it keeps the whole 90. Its answer stands, errors included (a course that doesn't exist, a bad input or a site's bot check is still the answer), unless the error is one of the "can't answer now" messages listed in `routing.ts`: offline, disconnected or timed out, a Moodle, Union or recordings sign-in it lacks or lost, a module switched off on the computer, or a file ID the Worker issued. Then `runBuiltin` answers; if it can't either, the student sees both reasons. A timetable answer from a computer with no calendar link gives way to the Worker's when the Worker has one.
 - **Combined tools:** `connector_status` and `document_cache_status` ask both sides at once and return `{ computer, worker }`; a side that fails shows its error there. `document_search` searches each cache three times as deep as asked (at most 20), keeps each document's best passage, and merges the two lists by rank (reciprocal rank fusion), because the two caches score differently. A file read on both sides appears once; each match says which `cache` it came from.
 - **Deadlines on the computer:** the helper runs calls one at a time. A call that waited past the relay's deadline is skipped, and each call gets only the time left as its timeout.
-- **Worker request budget:** `moodle_find_activity` searches at most 40 courses per call in the Worker (Workers Free allows 50 outside requests) and names the ones it didn't search.
+- **Worker request budget:** `find_activity` searches at most 40 courses per call in the Worker (Workers Free allows 50 outside requests) and names the ones it didn't search.
 - **No helper:** `runBuiltin` answers, with a setup link where something is missing. With no university chosen it returns nothing and the call gets the helper's offline error.
 
 Inside the Worker:
 
 - **Sign-ins** live in the owner's `StudentVault` Durable Object (see [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker)): Moodle, the Union, the Panopto API client, timetable links. Moodle file IDs are opaque and short-lived as on a computer, and are kept in the vault between requests.
-- **Moodle** tools call Moodle's web services with the app token. `moodle_read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters.
-- **Document cache** (`documents.ts`): the text of each file read with `moodle_read_resource`, and of each recording transcript, is stored in SQLite tables with an FTS5 index (Porter stemming, BM25 ranking) inside the same Durable Object, split into passages of about 1,600 characters with their nearest heading. At most 300 documents and 40 million characters; the oldest are dropped first. `document_search` and `document_cache_status` read it; a failed write never fails the read. See [`SECURITY.md`](../SECURITY.md#worker-document-cache).
+- **Moodle** tools call Moodle's web services with the app token. `read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters.
+- **Document cache** (`documents.ts`): the text of each file read with `read_resource`, and of each recording transcript, is stored in SQLite tables with an FTS5 index (Porter stemming, BM25 ranking) inside the same Durable Object, split into passages of about 1,600 characters with their nearest heading. At most 300 documents and 40 million characters; the oldest are dropped first. `document_search` and `document_cache_status` read it; a failed write never fails the read. See [`SECURITY.md`](../SECURITY.md#worker-document-cache).
 - **Lecture recordings** (`panopto.ts`) use Panopto's REST API with the student's own API client: OAuth authorization code with the client secret and a one-time state, no PKCE because Panopto refuses it for this client type (scopes `openid api offline_access`) redirecting back to `/setup/recordings/callback`, the refresh token kept in the vault. A course's folder is found by searching Panopto folders for the Moodle course code or name (`/api/v1/folders/search`; kept 7 days), its sessions are listed newest first (at most 6 pages, the newest 150 recordings, per call; an `olderNotListed` field says when there are more), and captions come from `GenerateSRT.ashx` after `/api/v1/auth/legacyLogin` turns the token into a Panopto session. The course is checked against the enrolled Moodle courses first. Needs `panoptoUrl` in the profile.
 - **Students' Union** pages are read with plain HTTPS and the stored session cookies, the same account sections as the local module, text capped at 40,000 characters. Refreshed cookies are written back to the vault.
 - **Timetable** (`timetable.ts`): the shared timetable service with the links and parsed cache in the vault and Moodle deadlines through the app token.

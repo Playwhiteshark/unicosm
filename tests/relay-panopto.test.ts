@@ -70,7 +70,7 @@ test("lists the course folder's recordings and reads a transcript, refreshing th
   try {
     const { vault, saved, cached } = fakeVault();
     const signin = { siteUrl: SITE, clientId: "id", clientSecret: "secret", refreshToken: "old", obtainedAt: "2026-12-01T00:00:00Z" };
-    const listed = await runRecordingsTool({ vault, signin, course }, "moodle_recordings", { courseId: 42 });
+    const listed = await runRecordingsTool({ vault, signin, course }, "lecture_recordings", { courseId: 42 });
     assert.equal(listed.ok, true);
     const body = JSON.parse((listed as { text: string }).text);
     assert.equal(body.recordings[0].recordingId, SESSION);
@@ -78,7 +78,7 @@ test("lists the course folder's recordings and reads a transcript, refreshing th
     assert.equal((saved.panopto as { refreshToken: string }).refreshToken, "rotated");
     assert.deepEqual((saved["folder:42"] as { folderId: string }).folderId, FOLDER);
 
-    const read = await runRecordingsTool({ vault, signin: saved.panopto as never, course, cachedFolder: { folderId: FOLDER, name: "x", at: Date.now() } }, "moodle_recording_transcript", { courseId: 42, recordingId: SESSION });
+    const read = await runRecordingsTool({ vault, signin: saved.panopto as never, course, cachedFolder: { folderId: FOLDER, name: "x", at: Date.now() } }, "recording_transcript", { courseId: 42, recordingId: SESSION });
     assert.equal(read.ok, true);
     assert.match((read as { text: string }).text, /Hello and welcome\. Today: vectors\./);
     assert.equal(cached.length, 1);
@@ -109,7 +109,7 @@ test("a transcript is found by its own ID in one request, however many recording
     if (url.endsWith("/auth/legacyLogin")) return new Response(null, { headers: [["set-cookie", ".ASPXAUTH=abc; path=/"]] });
     if (url.includes("GenerateSRT.ashx")) return new Response("1\n00:00:01,000 --> 00:00:02,000\nHi.\n");
     return new Response("unexpected", { status: 500 });
-  }, () => runRecordingsTool({ vault: fakeVault().vault, signin: fresh, course, cachedFolder: knownFolder }, "moodle_recording_transcript", { recordingId: SESSION }));
+  }, () => runRecordingsTool({ vault: fakeVault().vault, signin: fresh, course, cachedFolder: knownFolder }, "recording_transcript", { recordingId: SESSION }));
   assert.equal(result.ok, true);
   assert.equal(JSON.parse((result as { text: string }).text).recording.title, "Old lecture");
   assert.ok(!seen.some((path) => path.includes("/folders/")), "no folder listing");
@@ -118,7 +118,7 @@ test("a transcript is found by its own ID in one request, however many recording
 test("a recording from another folder, or one Panopto doesn't know, is refused", async () => {
   for (const answer of [Response.json({ Id: SESSION, Name: "Elsewhere", FolderDetails: { Id: OTHER } }), new Response("nope", { status: 404 })]) {
     const result = await withFetch((url) => url.endsWith(`/sessions/${SESSION}`) ? answer : new Response("unexpected", { status: 500 }),
-      () => runRecordingsTool({ vault: fakeVault().vault, signin: fresh, course, cachedFolder: knownFolder }, "moodle_recording_transcript", { recordingId: SESSION }));
+      () => runRecordingsTool({ vault: fakeVault().vault, signin: fresh, course, cachedFolder: knownFolder }, "recording_transcript", { recordingId: SESSION }));
     assert.equal(result.ok, false);
     assert.match((result as { error: string }).error, /not in this course's Panopto folder/);
   }
@@ -133,7 +133,7 @@ test("when another call already rotated the refresh token, a refused refresh use
     auth.push(new Headers(init?.headers).get("authorization") ?? "");
     if (url.includes(`/folders/${FOLDER}/sessions`)) return Response.json({ Results: [] });
     return new Response("unexpected", { status: 500 });
-  }, () => runRecordingsTool({ vault, signin: { ...fresh, accessExpiresAt: 0 }, course, cachedFolder: knownFolder }, "moodle_recordings", {}));
+  }, () => runRecordingsTool({ vault, signin: { ...fresh, accessExpiresAt: 0 }, course, cachedFolder: knownFolder }, "lecture_recordings", {}));
   assert.equal(result.ok, true);
   assert.deepEqual(auth, ["Bearer a2"]);
   assert.equal((saved.panopto as { invalidSince?: string }).invalidSince, undefined);
@@ -143,7 +143,7 @@ test("a refused refresh with no newer token ends the connection", async () => {
   const { vault, saved } = fakeVault();
   saved.panopto = { ...fresh, accessExpiresAt: 0 };
   const result = await withFetch((url) => url.endsWith("/oauth2/connect/token") ? Response.json({ error: "invalid_grant" }, { status: 400 }) : new Response("unexpected", { status: 500 }),
-    () => runRecordingsTool({ vault, signin: { ...fresh, accessExpiresAt: 0 }, course, cachedFolder: knownFolder }, "moodle_recordings", {}));
+    () => runRecordingsTool({ vault, signin: { ...fresh, accessExpiresAt: 0 }, course, cachedFolder: knownFolder }, "lecture_recordings", {}));
   assert.equal(result.ok, false);
   assert.match((result as { error: string }).error, /invalid_grant/);
   assert.ok((saved.panopto as { invalidSince?: string }).invalidSince);

@@ -124,32 +124,32 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
   });
   try {
     switch (tool) {
-      case "moodle_status":
+      case "learning_platform_status":
         return json({ ...(await client.status()), runtime: "cloudflare-worker", signedInSince: signin.obtainedAt, recordings: ctx.state.panopto && !ctx.state.panopto.invalidSince ? "connected (Panopto)" : ctx.profile.panoptoUrl ? "not connected (optional; see /setup)" : "need the computer helper for this university" });
-      case "moodle_courses":
+      case "courses":
         return json(await client.courses());
-      case "moodle_course_outline":
+      case "course_outline":
         return json(await client.outline(args.courseId as number));
-      case "moodle_find_activity":
+      case "find_activity":
         return json(await client.findActivity(args as { query: string; courseIds?: number[]; modnames?: string[]; limit: number }));
-      case "moodle_announcements":
+      case "announcements":
         return json(await client.announcements(args.courseId as number, { sinceDays: (args.sinceDays as number) ?? 14, limit: (args.limit as number) ?? 5 }));
-      case "moodle_changes":
+      case "course_changes":
         return json(await client.changes({
           sinceMs: changesSince({ since: args.since as string | undefined, sinceDays: args.sinceDays as number | undefined }, Date.now(), ctx.profile.timeZone ?? "UTC"),
           courseIds: args.courseIds as number[] | undefined,
           limit: (args.limit as number) ?? 60,
         }));
-      case "moodle_course_grades":
+      case "course_grades":
         return json(await client.courseGrades(args.courseId as number));
-      case "moodle_quiz_results":
+      case "quiz_results":
         return json(await client.quizResults(args.courseId as number, args.quizIds as number[] | undefined));
-      case "moodle_resources": {
+      case "course_resources": {
         const value = await client.resources(args.courseId as number);
         await ctx.vault.rememberFiles(client.exportFileRefs());
         return json(value);
       }
-      case "moodle_read_resource":
+      case "read_resource":
         client.importFileRefs(ctx.state.files ?? []);
         return await readResource(ctx, client, String(args.fileId), (args.format as string) ?? "markdown");
       default:

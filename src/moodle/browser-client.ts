@@ -197,11 +197,11 @@ interface BrowserFetchedResponse {
 export type BrowserResourceResponseKind = "file" | "moodle-html" | "reject";
 
 const FILE_ID_TTL_MS = 60 * 60 * 1000;
-/** Quiz view pages read per moodle_quiz_results call (each is one paced page load). */
+/** Quiz view pages read per quiz_results call (each is one paced page load). */
 const MAX_QUIZZES_PER_CALL = 10;
-/** Wall-clock budget for one moodle_find_activity call, inside the 90 s production deadline. */
+/** Wall-clock budget for one find_activity call, inside the 90 s production deadline. */
 const FIND_ACTIVITY_BUDGET_MS = 55_000;
-/** Wall-clock budget for one moodle_announcements call. */
+/** Wall-clock budget for one announcements call. */
 const ANNOUNCEMENTS_BUDGET_MS = 55_000;
 /** Errors that affect every page in the session; surface them instead of skipping a course. */
 const SESSION_FAILURE = /not authenticated|not usable|has expired|cloudflare|browser check/i;
@@ -505,7 +505,7 @@ export class BrowserMoodleClient {
         courseId,
         recordingCount: listing.recordings.length,
         recordings: listing.recordings,
-        note: "Use moodle_recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
+        note: "Use recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
       };
     });
   }
@@ -514,7 +514,7 @@ export class BrowserMoodleClient {
   async recordingTranscript(courseId: number, recordingId: string, maxChars: number) {
     const startedAt = Date.now();
     return this.lifecycle.run(async () => {
-      if (!isPanoptoId(recordingId)) throw new Error("recordingId must be a recording ID returned by moodle_recordings.");
+      if (!isPanoptoId(recordingId)) throw new Error("recordingId must be a recording ID returned by lecture_recordings.");
       let listing = await this.panoptoListingWithin(courseId, startedAt);
       let recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
       if (!recording) {
@@ -523,7 +523,7 @@ export class BrowserMoodleClient {
         listing = await this.panoptoListingWithin(courseId, startedAt, true);
         recording = listing.recordings.find((candidate) => candidate.recordingId === recordingId.toLowerCase());
       }
-      if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call moodle_recordings again.");
+      if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call lecture_recordings again.");
       // Panopto's HasCaptions flag is false for recordings that do have
       // automatic transcripts, so always ask for the captions.
       let fetched = await this.panoptoTranscript(listing, recording.recordingId);
@@ -578,7 +578,7 @@ export class BrowserMoodleClient {
       const enrolled = await this.courses();
       if (!enrolled.some((course) => course.id === courseId)) {
         throw new Error(
-          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call the courses tool for valid course IDs.`,
         );
       }
       const snapshot = await this.gradeReportSnapshot(courseId);
@@ -614,7 +614,7 @@ export class BrowserMoodleClient {
       const enrolled = await this.courses();
       if (!enrolled.some((course) => course.id === courseId)) {
         throw new Error(
-          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call the courses tool for valid course IDs.`,
         );
       }
       const quizzes = (await this.visibleActivities(courseId)).filter((activity) => activity.type === "quiz");
@@ -625,7 +625,7 @@ export class BrowserMoodleClient {
         const unknown = quizIds.filter((id) => !byId.has(id));
         if (unknown.length > 0) {
           throw new Error(
-            `Not visible quiz activities in course ${courseId}: ${unknown.join(", ")}. Call moodle_quiz_results without quizIds, or moodle_course_outline, for this course's quiz IDs.`,
+            `Not visible quiz activities in course ${courseId}: ${unknown.join(", ")}. Call quiz_results without quizIds, or course_outline, for this course's quiz IDs.`,
           );
         }
         selected = [...new Set(quizIds)].map((id) => byId.get(id)!);
@@ -694,7 +694,7 @@ export class BrowserMoodleClient {
         const unknown = input.courseIds.filter((id) => !known.has(id));
         if (unknown.length > 0) {
           throw new Error(
-            `Not enrolled Moodle courses: ${unknown.join(", ")}. Call moodle_courses for valid course IDs, or omit courseIds to search all of them.`,
+            `Not enrolled Moodle courses: ${unknown.join(", ")}. Call the courses tool for valid course IDs, or omit courseIds to search all of them.`,
           );
         }
         const wanted = new Set(input.courseIds);
@@ -836,7 +836,7 @@ export class BrowserMoodleClient {
       const enrolled = await this.courses();
       if (!enrolled.some((course) => course.id === courseId)) {
         throw new Error(
-          `Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`,
+          `Course ${courseId} is not one of your enrolled Moodle courses. Call the courses tool for valid course IDs.`,
         );
       }
       const forums = (await this.visibleActivities(courseId)).filter((activity) => activity.type === "forum");
@@ -1003,7 +1003,7 @@ export class BrowserMoodleClient {
       this.pruneFileRefs();
       const ref = this.fileRefs.get(fileId);
       if (!ref) {
-        throw new Error("Unknown or expired fileId. Call moodle_resources again to obtain a fresh fileId.");
+        throw new Error("Unknown or expired fileId. Call course_resources again to obtain a fresh fileId.");
       }
 
       const current = await this.findCurrentResource(ref);
@@ -1014,7 +1014,7 @@ export class BrowserMoodleClient {
           (link) => link.kind === "file" && link.url === ref.embeddedFileUrl,
         );
         if (!stillLinked) {
-          throw new Error("Selected Moodle label file is no longer visible. Call moodle_resources again.");
+          throw new Error("Selected Moodle label file is no longer visible. Call course_resources again.");
         }
         response = await this.fetchFileResponse(ref.embeddedFileUrl);
       } else {
@@ -1634,7 +1634,7 @@ export class BrowserMoodleClient {
     const state = await this.courseState(ref.courseId);
     const module = state.cm.find((candidate) => candidate.id === ref.moduleId);
     if (!module || (module.module ?? module.modname) !== ref.moduleType) {
-      throw new Error("Selected Moodle resource is no longer visible in the course. Call moodle_resources again.");
+      throw new Error("Selected Moodle resource is no longer visible in the course. Call course_resources again.");
     }
     return module;
   }
@@ -2106,7 +2106,7 @@ export class BrowserMoodleClient {
     };
     const current = await this.folderFileLinks(folderUrl);
     if (!current.some((file) => normalize(file.url) === normalize(fileUrl))) {
-      throw new Error("Selected folder file is no longer listed in that Moodle folder. Call moodle_resources again.");
+      throw new Error("Selected folder file is no longer listed in that Moodle folder. Call course_resources again.");
     }
 
     const { page } = await this.ensureAuthenticated();

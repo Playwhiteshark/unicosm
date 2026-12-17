@@ -5,7 +5,7 @@ import { PROVIDER_READ_ONLY, registerForwardedTool, type DeviceForwarder } from 
 
 export function registerDiscoveryRelayTools(server: McpServer, forward: DeviceForwarder): void {
   registerForwardedTool(server, forward, {
-    name: "ucl_discovery_record",
+    name: "repository_record",
     title: "Read UCL Discovery record",
     description: "Read metadata and compact text for a numeric UCL Discovery record.",
     inputSchema: z.object({ eprintId: z.string().regex(/^\d+$/) }),

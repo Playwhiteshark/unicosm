@@ -86,7 +86,7 @@ Secrets: setup shows the pairing code once so the student can use it. Don't copy
 
 ## 5. Check it works
 
-Run `npx -y unicosm-mcp status`, then ask the assistant to call `connector_status` and `moodle_courses`. If courses come back, Moodle works. For problems, see [troubleshooting.md](troubleshooting.md).
+Run `npx -y unicosm-mcp status`, then ask the assistant to call `connector_status` and `courses`. If courses come back, Moodle works. For problems, see [troubleshooting.md](troubleshooting.md).
 
 Then tell the student about updates (next section).
 
@@ -117,7 +117,7 @@ What the student needs: a phone or any browser, a free Cloudflare account, and a
    - **Timetable:** tap "Open the timetable", copy the calendar link (it may start with `webcal://` or `https://`), come back and tap **Paste and finish**. If the timetable is already in Google Calendar or Outlook, the same link works, or Google Calendar's "Secret address in iCal format" for that calendar. More calendars (up to 5) can be added and removed on the same page. Moodle deadlines need no link. "Skip for now" is fine.
    - **Lecture recordings** (optional, not part of "Sign in to everything"): the page walks through creating a Panopto API client: in Panopto, their name, then User Settings, then API Clients, then Create a new API Client; name Unicosm, type **Server-side Web Application**, and the CORS origin and redirect URL the page shows (copy buttons). Then they paste the Client ID and Client Secret, tap **Continue to Panopto**, sign in on Panopto's page and allow access; Panopto sends them back. If there is no API Clients page in Panopto, the university has switched it off and recordings need a computer. This route was tested at UCL in December 2026; if it fails elsewhere, collect the error text.
 3. **Connect the assistant.** Add a custom connector with the address `https://<their-worker>/mcp` (claude.ai: Settings > Connectors; ChatGPT: Settings > Apps, developer mode) and type the pairing code when the Worker's approval page asks.
-4. **Check.** Ask the assistant to call `connector_status`, then `moodle_courses`.
+4. **Check.** Ask the assistant to call `connector_status`, then `courses`.
 5. **Updates.** Tell the student how updates work on this route ([Updates](#updates)): the Worker doesn't update itself, `/setup` and the assistant say when a new version is out, and **Actions**, then **Update Unicosm**, then **Run workflow** in their GitHub copy updates it.
 
 **Keeping it working.** Once a day the Worker checks the Moodle sign-in, visits the Union so its session stays in use, and refreshes the Panopto connection. Moodle sign-ins usually last about 12 weeks (each university sets this); a Union session lasts until the union or university ends it. When one stops working, the next tool call returns a private setup link that works for 2 hours; the student opens it on any device and signs in again. The setup page also shows each sign-in's state and has **Forget all sign-ins**, which also deletes the timetable links and the text of files read in the Worker.

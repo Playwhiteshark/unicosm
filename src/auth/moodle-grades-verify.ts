@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 
 /**
- * Explicit, opt-in real-account check of moodle_course_grades through the
+ * Explicit, opt-in real-account check of course_grades through the
  * actual local stdio MCP server.
  *
  *   npm run verify:moodle-grades -- [--courses ABCD0002,ABCD0003] [--details]
@@ -82,13 +82,13 @@ async function main(): Promise<void> {
   await client.connect(transport);
   try {
     const tools = await client.listTools();
-    const tool = tools.tools.find((candidate) => candidate.name === "moodle_course_grades");
-    if (!tool) throw new Error("moodle_course_grades is not registered on the local MCP server.");
+    const tool = tools.tools.find((candidate) => candidate.name === "course_grades");
+    if (!tool) throw new Error("course_grades is not registered on the local MCP server.");
     if (tool.annotations?.readOnlyHint !== true || tool.annotations?.destructiveHint !== false) {
-      throw new Error("moodle_course_grades does not advertise read-only annotations.");
+      throw new Error("course_grades does not advertise read-only annotations.");
     }
 
-    const coursesText = textOf(await client.callTool({ name: "moodle_courses", arguments: {} }) as any, "moodle_courses");
+    const coursesText = textOf(await client.callTool({ name: "courses", arguments: {} }) as any, "courses");
     const courses = (JSON.parse(coursesText) as unknown[]).filter(isRecord);
     const selected = courses.filter((course) => {
       if (wanted.length === 0) return true;
@@ -105,8 +105,8 @@ async function main(): Promise<void> {
       const started = Date.now();
       try {
         const text = textOf(
-          await client.callTool({ name: "moodle_course_grades", arguments: { courseId: course.id } }) as any,
-          "moodle_course_grades",
+          await client.callTool({ name: "course_grades", arguments: { courseId: course.id } }) as any,
+          "course_grades",
         );
         const report = JSON.parse(text) as JsonRecord;
         results.push({ course: label, ms: Date.now() - started, ...redactedSummary(report), ...(details ? { report } : {}) });
@@ -120,11 +120,11 @@ async function main(): Promise<void> {
     const enrolledIds = new Set(courses.map((course) => course.id));
     let probeId = 999_999_901;
     while (enrolledIds.has(probeId)) probeId += 1;
-    const refusal = await client.callTool({ name: "moodle_course_grades", arguments: { courseId: probeId } }) as any;
+    const refusal = await client.callTool({ name: "course_grades", arguments: { courseId: probeId } }) as any;
     const refusedNonEnrolled = refusal.isError === true && /not one of your enrolled/i.test(textOf({ content: refusal.content }, "probe"));
 
     console.log(JSON.stringify({
-      tool: "moodle_course_grades",
+      tool: "course_grades",
       coursesChecked: results.length,
       refusedNonEnrolled,
       privateValuesPrinted: details,
