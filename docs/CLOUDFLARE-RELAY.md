@@ -49,7 +49,7 @@ All exposed tools are read-only with respect to authoritative provider data. Mos
 
 | File | What it does |
 |---|---|
-| `runtime.ts` | `runBuiltin` decides whether the Worker answers a call; `dailyCheck` is the cron job |
+| `runtime.ts` | `runBuiltin` answers a call in the Worker; `dailyCheck` is the cron job (which side answers is `../routing.ts`) |
 | `vault.ts` | `StudentVault` Durable Object: the chosen university, Moodle token and site, union cookies, Panopto API client and tokens, timetable links and parsed timetable, sign-ins in progress, short-lived file IDs, and the document cache |
 | `documents.ts` | the document cache: SQLite FTS5 tables in the vault, for `document_search` and `document_cache_status` |
 | `panopto.ts` | lecture recordings through the student's own Panopto API client (OAuth authorization code, redirect back to `/setup/recordings/callback`) |

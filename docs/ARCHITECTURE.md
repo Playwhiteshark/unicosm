@@ -370,7 +370,13 @@ tool call
                                          Union and timetable tools with a pointer to /setup
 ```
 
-There is no list of tools only the helper can answer. `runBuiltin` hands a call to a connected helper when the Worker has nothing of its own for it: no working Moodle or Union sign-in, no Panopto connection for recordings, no documents read in the Worker for the document tools, or neither a calendar link nor Moodle for the timetable. Without a connected helper the Worker answers itself, with a setup link where something is missing. With no university chosen, every call goes to the helper.
+Which side answers is decided in [`relay-worker/src/routing.ts`](../relay-worker/src/routing.ts). There is no list of tools only one side can answer.
+
+- **Helper connected:** the call goes to the computer first. If a university is set up in the Worker, the computer gets at most 45 seconds; otherwise it keeps the whole 90. Its answer stands, errors included (a course that doesn't exist, a bad input or a site's bot check is still the answer), unless the error is one of the "can't answer now" messages listed in `routing.ts`: offline, disconnected or timed out, a Moodle, Union or recordings sign-in it lacks or lost, a module switched off on the computer, or a file ID the Worker issued. Then `runBuiltin` answers; if it can't either, the student sees both reasons. A timetable answer from a computer with no calendar link gives way to the Worker's when the Worker has one.
+- **Combined tools:** `connector_status` and `document_cache_status` ask both sides at once and return `{ computer, worker }`; a side that fails shows its error there. `document_search` searches each cache three times as deep as asked (at most 20), keeps each document's best passage, and merges the two lists by rank (reciprocal rank fusion), because the two caches score differently. A file read on both sides appears once; each match says which `cache` it came from.
+- **Deadlines on the computer:** the helper runs calls one at a time. A call that waited past the relay's deadline is skipped, and each call gets only the time left as its timeout.
+- **Worker request budget:** `moodle_find_activity` searches at most 40 courses per call in the Worker (Workers Free allows 50 outside requests) and names the ones it didn't search.
+- **No helper:** `runBuiltin` answers, with a setup link where something is missing. With no university chosen it returns nothing and the call gets the helper's offline error.
 
 Inside the Worker:
 

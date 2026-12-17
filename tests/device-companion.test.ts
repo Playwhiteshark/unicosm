@@ -257,3 +257,34 @@ test("the helper starts with only the core tools and refuses calls for the switc
   }
   assert.equal(state.closed, true);
 });
+
+test("the helper skips a call that waited past the relay's deadline, and gives the next one only the time left", async () => {
+  const { ProductionMcpSession } = await import("../src/chatgpt/production-mcp-session.js");
+  const session = new ProductionMcpSession();
+  const timeouts: number[] = [];
+  const ran: string[] = [];
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  // A stand-in for the connected MCP client.
+  (session as unknown as { client: unknown }).client = {
+    async callTool(request: { name: string }, options: { timeout: number }) {
+      ran.push(request.name);
+      timeouts.push(options.timeout);
+      if (request.name === "moodle_courses") await slow;
+      return { content: [{ type: "text", text: `${request.name} done` }] };
+    },
+  };
+  const first = session.callTool("moodle_courses", {}, { deadlineAt: Date.now() + 60_000 });
+  const stale = session.callTool("moodle_status", {}, { deadlineAt: Date.now() + 5 });
+  const fresh = session.callTool("connector_status", {}, { deadlineAt: Date.now() + 30_000 });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  assert.equal(await first, "moodle_courses done");
+  await assert.rejects(stale, /deadline exceeded while the call was waiting its turn/);
+  assert.equal(await fresh, "connector_status done");
+  assert.deepEqual(ran, ["moodle_courses", "connector_status"], "the stale call never reached the connector");
+  assert.ok(timeouts[0]! <= 60_000 && timeouts[0]! > 59_000);
+  assert.ok(timeouts[1]! <= 30_000 && timeouts[1]! > 29_000, "the time left, not the full 85 seconds");
+  assert.equal(await session.callTool("moodle_status", {}), "moodle_status done", "no deadline: the usual timeout");
+  assert.equal(timeouts[2], 85_000);
+});

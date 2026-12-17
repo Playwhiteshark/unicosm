@@ -1,7 +1,7 @@
 {
   "name": "unicosm",
   "displayName": "Unicosm",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Read-only access to your own university study material: Moodle courses, deadlines, grades and files, plus optional lecture recordings, reading lists, library search and (UCL only) Students' Union account. Bundles the Unicosm MCP server (npx -y unicosm-mcp serve) and a skill for setup, good tool use and adding your university. Not affiliated with UCL or Students' Union UCL.",
   "author": {
     "name": "Playwhiteshark",

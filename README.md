@@ -65,7 +65,7 @@ Without a computer the Worker answers every tool: Moodle (courses, outlines, act
 - **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients (UCL does; tested December 2026). If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.
 - **`document_search`** finds files you read earlier with `moodle_read_resource`, and recording transcripts, in this Worker. Their text is kept in your own Worker (see [SECURITY.md](SECURITY.md#design-and-security-reviews)).
 
-If a computer helper is connected to the same Worker, it answers whatever the Worker has nothing for: recordings not connected in the Worker, files read on the computer, or a calendar link saved only on the computer.
+When a computer helper is connected to the same Worker, the computer answers first: it has no per-call limits (every quiz, every study-space group, recordings through the browser). The Worker answers instead when the computer is offline, takes longer than 45 seconds, or its own sign-in has lapsed. `connector_status` and `document_cache_status` then show both sides, and `document_search` searches both caches.
 
 Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
 
