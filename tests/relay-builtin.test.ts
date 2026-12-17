@@ -104,3 +104,50 @@ test("the Worker reads at most ten quizzes per call and says so", async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+test("moodle_changes in the Worker: a bad date says what to fix, Moodle's own errors are marked, and 30 courses stay under 50 requests", async () => {
+  const site = "https://moodle.example.ac.uk";
+  const courses = Array.from({ length: 30 }, (_, index) => ({ id: 100 + index, shortname: `C${index}`, fullname: `Course ${index}` }));
+  let failChecks = false;
+  let fetches = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    fetches += 1;
+    const fn = new URLSearchParams(String(init?.body ?? "")).get("wsfunction") ?? "";
+    const answer: Record<string, unknown> = {
+      core_webservice_get_site_info: { sitename: "Example", userid: 42 },
+      core_enrol_get_users_courses: courses,
+      core_course_get_contents: [{ id: 1, section: 1, name: "Week 1", modules: [{ id: 5, modname: "page", name: "Notes", url: `${site}/mod/page/view.php?id=5` }] }],
+      core_course_check_updates: failChecks ? { exception: "moodle_exception", errorcode: "invalidrecord", message: "Can't find data record in database." } : { instances: [], warnings: [] },
+    };
+    return new Response(JSON.stringify(answer[fn] ?? { exception: "x", errorcode: "nofixture", message: fn }));
+  }) as typeof fetch;
+  try {
+    const ctx = {
+      profile: { id: "example", name: "Example", moodleUrl: site, modules: [], timeZone: "Europe/London" },
+      state: { moodle: { siteUrl: site, token: "0123456789abcdef0123456789abcdef", siteName: "Example", userId: 42, obtainedAt: "2030-01-01T00:00:00.000Z", lastCheckedAt: "2030-01-01T00:00:00.000Z" } },
+      vault: {},
+      signinHint: async () => "Sign in again.",
+    } as unknown as MoodleContext;
+
+    const badDate = await runMoodleTool(ctx, "moodle_changes", { since: "10/12/2026" });
+    assert.equal(badDate.ok, false);
+    if (!badDate.ok) assert.match(badDate.error, /^since must be a date like 2026-12-10 \(the start of that day, Europe\/London\)/);
+
+    fetches = 0;
+    const all = await runMoodleTool(ctx, "moodle_changes", { sinceDays: 7 });
+    assert.ok(all.ok, all.ok ? "" : all.error);
+    if (!all.ok) return;
+    const value = JSON.parse(all.text) as { checkedCourses: number; incomplete?: { notChecked?: unknown[] } };
+    assert.ok(fetches <= 50, `${fetches} outside requests`);
+    assert.equal(value.checkedCourses + (value.incomplete?.notChecked?.length ?? 0), 30, "every course is either checked or named as not checked");
+    assert.ok((value.incomplete?.notChecked?.length ?? 0) > 0);
+
+    failChecks = true;
+    const refused = await runMoodleTool(ctx, "moodle_changes", { sinceDays: 7 });
+    assert.equal(refused.ok, false);
+    if (!refused.ok) assert.match(refused.error, /^Moodle refused the update check in every course tried \(2\): Can't find data record/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

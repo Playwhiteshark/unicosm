@@ -143,3 +143,13 @@ test("clearing the disposable cache leaves an empty searchable store", async () 
     assert.deepEqual((await cache.search("teaching material")).matches, []);
   });
 });
+
+test("the cache's display path starts at the home folder, whatever the working folder", async () => {
+  const { homeRelative } = await import("../src/cache/document-cache.js");
+  const home = path.resolve("/fake-home");
+  assert.equal(homeRelative(path.join(home, "AppData", "Roaming", "unicosm", "document-cache"), home), "~/AppData/Roaming/unicosm/document-cache");
+  assert.equal(homeRelative(home, home), "~");
+  const outside = path.resolve("/elsewhere/cache");
+  assert.equal(homeRelative(outside, home), outside);
+  assert.equal(homeRelative(path.resolve("/fake-home-2/cache"), home), path.resolve("/fake-home-2/cache"), "a sibling folder whose name starts the same isn't inside");
+});

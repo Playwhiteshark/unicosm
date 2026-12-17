@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 export type CachedExtractionFormat = "markdown" | "text";
@@ -88,8 +89,13 @@ export class DocumentCache {
     this.rootDirectory = path.resolve(rootDirectory);
   }
 
+  /**
+   * Where the cache is, for status and messages: from the home folder ("~/...")
+   * when it is inside it, so it reads the same whichever folder an assistant
+   * started Unicosm in and doesn't show the username; otherwise the full path.
+   */
   get displayPath(): string {
-    return path.relative(process.cwd(), this.rootDirectory) || ".";
+    return homeRelative(this.rootDirectory);
   }
 
   async put(input: CacheExtractedDocumentInput): Promise<{ changed: boolean; contentHash: string }> {
@@ -442,4 +448,12 @@ function isNotFound(error: unknown): boolean {
     && error !== null
     && "code" in error
     && (error as { code?: unknown }).code === "ENOENT";
+}
+
+/** A path from the home folder ("~/..."), or the full path when it is outside it. */
+export function homeRelative(target: string, home = os.homedir()): string {
+  const relative = path.relative(home, target);
+  if (relative === "") return "~";
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return target;
+  return ["~", ...relative.split(path.sep)].join("/");
 }

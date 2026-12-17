@@ -88,7 +88,7 @@ document_cache_status
 document_search
 ```
 
-`document_cache_status` reports the relative local path, schema version, cached-document count, total extracted characters and cached providers.
+`document_cache_status` reports where the cache is (from the home folder, `~/...`, so it reads the same whichever folder the assistant started Unicosm in and shows no username), schema version, cached-document count, total extracted characters and cached providers.
 
 `document_search` performs local lexical/structural retrieval only. Retrieval:
 

@@ -163,8 +163,9 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
     if (error instanceof MoodleWsError && error.code === "bot_protection") {
       return { ok: false, error: "The university's bot check answered instead of Moodle for this request. Some universities put this check on particular files; the student can open the item in Moodle directly." };
     }
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: `Moodle request failed: ${message.replace(/token=[^&\s]+/gi, "token=…")}` };
+    const message = (error instanceof Error ? error.message : String(error)).replace(/token=[^&\s]+/gi, "token=…");
+    // Only Moodle's own failures are "Moodle request failed"; a bad argument (a date, a course ID) says what to fix as it is.
+    return { ok: false, error: error instanceof MoodleWsError ? `Moodle request failed: ${message}` : message };
   }
 }
 
