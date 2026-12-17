@@ -12,7 +12,9 @@ test("setup access values verify only for the same secret, account and lifetime"
   assert.equal(await verifyAccess(SECRET, "account-a", value), true);
   assert.equal(await verifyAccess(SECRET, "account-b", value), false);
   assert.equal(await verifyAccess("another-secret", "account-a", value), false);
-  assert.equal(await verifyAccess(SECRET, "account-a", value.replace(/.$/, (c) => (c === "A" ? "B" : "A"))), false);
+  // Tamper with a character well inside the signature: the last base64url character carries padding bits, so A and B can decode the same.
+  const at = value.length - 6;
+  assert.equal(await verifyAccess(SECRET, "account-a", value.slice(0, at) + (value[at] === "A" ? "B" : "A") + value.slice(at + 1)), false);
   assert.equal(await verifyAccess(SECRET, "account-a", await mintAccess(SECRET, "account-a", -1)), false);
   assert.equal(await verifyAccess(SECRET, "account-a", undefined), false);
 });
