@@ -8,9 +8,13 @@ It is read-only: it never submits, posts, enrols or changes anything, and it onl
 
 ## Quick start
 
-No computer to run it on? See [Without a computer](#without-a-computer): it runs on Cloudflare only and is set up from a phone.
+Unicosm runs on something of yours: your own free Cloudflare Worker, or your own computer. It keeps your university sign-ins, so don't use a "Deploy" or hosted option offered by an MCP directory site.
 
-On a computer you need [Node.js](https://nodejs.org) 22 or newer. Then run:
+The easiest way is to ask ChatGPT or Claude: *"Set me up with github.com/Playwhiteshark/unicosm. I only have my phone."* (or *"I'm on my laptop"*), and follow along.
+
+**Only a phone:** tap [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm), then follow [Without a computer](#without-a-computer). No Node.js or computer is needed.
+
+**On a computer:** you need [Node.js](https://nodejs.org) 22 or newer. Then run:
 
 ```sh
 npx -y unicosm-mcp setup
