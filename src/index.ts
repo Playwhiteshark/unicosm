@@ -15,6 +15,9 @@ import { PrimoProvider } from "./providers/primo.js";
 import { SyracuseProvider } from "./providers/syracuse.js";
 import { TalisProvider } from "./providers/talis.js";
 import { UnionProvider } from "./providers/union.js";
+import { registerTimetableTools } from "./timetable/local.js";
+import type { TimetableService } from "./timetable/service.js";
+import { loadProfile } from "./profiles.js";
 
 const VERSION = packageVersion();
 
@@ -44,6 +47,7 @@ const READ_ONLY = {
 } as const;
 
 export function createServer(): McpServer {
+  let timetable: TimetableService | undefined;
   const server = new McpServer(
     { name: "unicosm", version: VERSION },
     {
@@ -110,6 +114,11 @@ export function createServer(): McpServer {
                 auth: "public catalogue search service",
               },
             } : {}),
+            timetable: {
+              enabled: enabled.has("timetable"),
+              ...(timetable ? await timetable.status() : {}),
+              deadlines: "Moodle calendar (needs the Moodle app token)",
+            },
             discovery: {
               enabled: enabled.has("discovery"),
               baseUrl: config.discoveryBaseUrl,
@@ -131,6 +140,13 @@ export function createServer(): McpServer {
     else primo.register(server);
   }
   if (enabled.has("discovery")) discovery.register(server);
+  if (enabled.has("timetable")) {
+    timetable = registerTimetableTools(server, {
+      timeZone: config.moodle.timeZone,
+      profile: loadProfile().timetable,
+      deadlines: (fromMs, toMs) => moodle.deadlines(fromMs, toMs),
+    });
+  }
   return server;
 }
 

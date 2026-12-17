@@ -122,8 +122,8 @@ test("run mode and module defaults", () => {
   assert.equal(configuredMode({}), "local");
   assert.equal(configuredMode({ UNICOSM_MODE: "Helper" }), "helper");
   assert.throws(() => configuredMode({ UNICOSM_MODE: "cloud" }), /must be one of/);
-  assert.equal(supportedModules(loadProfile("ucl")).length, 5);
-  assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings"]);
+  assert.equal(supportedModules(loadProfile("ucl")).length, 6);
+  assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings", "timetable"]);
 });
 
 test("egress list defaults to UCL and can be set to another university", () => {

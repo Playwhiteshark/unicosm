@@ -96,6 +96,7 @@
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "dotenv": "17.4.2",
+    "ical.js": "2.2.1",
     "officeparser": "7.8.0",
     "playwright-core": "1.63.0",
     "ws": "^8.23.0",

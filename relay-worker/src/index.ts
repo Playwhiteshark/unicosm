@@ -13,6 +13,7 @@ import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
 import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
 import { registerLibraryRelayTools } from "./relay-library-tools.js";
+import { registerTimetableRelayTools } from "./relay-timetable-tools.js";
 import { registerMoodleRelayTools } from "./relay-moodle-tools.js";
 import { registerReadingRelayTools } from "./relay-reading-tools.js";
 import { registerUnionRelayTools } from "./relay-union-tools.js";
@@ -64,6 +65,7 @@ function createServer(env: RelayEnv, origin: string): McpServer {
   registerReadingRelayTools(server, forward);
   registerLibraryRelayTools(server, forward);
   registerDiscoveryRelayTools(server, forward);
+  registerTimetableRelayTools(server, forward);
   installOAuthToolList(server);
 
   return server;

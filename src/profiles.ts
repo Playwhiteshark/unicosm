@@ -50,8 +50,17 @@ export interface UniversityProfile {
   library?: LibraryProfile;
   discoveryUrl?: string;
   unionUrl?: string;
+  /** Where students find their private timetable calendar link (shown by setup and the timetable tools). */
+  timetable?: TimetableProfile;
   /** University domains for the always-on home connection (deploy/home-egress). */
   egressHosts?: string[];
+}
+
+export interface TimetableProfile {
+  /** One or two sentences: where the student copies their calendar (iCal) link. */
+  help?: string;
+  /** The timetable site, opened from setup. */
+  url?: string;
 }
 
 export interface LoadedProfile extends UniversityProfile {
@@ -103,6 +112,12 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
         if (typeof library[key] !== "string") throw fail(`"library.${key}" is required for a Primo library ("type": "primo", the default).`);
       }
     }
+  }
+  if (profile.timetable !== undefined) {
+    const timetable = profile.timetable as Record<string, unknown> | null;
+    if (!timetable || typeof timetable !== "object" || Array.isArray(timetable)) throw fail('"timetable" must be an object.');
+    if (timetable.help !== undefined && typeof timetable.help !== "string") throw fail('"timetable.help" must be text.');
+    if (timetable.url !== undefined && (typeof timetable.url !== "string" || !/^https:\/\//.test(timetable.url))) throw fail('"timetable.url" must be an https:// address.');
   }
   if (profile.egressHosts !== undefined && !(Array.isArray(profile.egressHosts) && profile.egressHosts.every((h) => typeof h === "string"))) {
     throw fail('"egressHosts" must be a list of domains.');

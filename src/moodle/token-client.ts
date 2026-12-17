@@ -169,6 +169,36 @@ export class TokenMoodleClient {
       .sort((a, b) => a.fullname.localeCompare(b.fullname));
   }
 
+  /**
+   * The student's own upcoming Moodle deadlines (assignments, quizzes and
+   * other activities with a due date) between two times, from the Moodle
+   * calendar's action events. Read-only.
+   */
+  async deadlines(fromMs: number, toMs: number, limit = 50) {
+    const value = await this.ws.call<{ events?: Array<{
+      id: number; name: string; activityname?: string; modulename?: string; instance?: number; eventtype?: string;
+      timestart: number; timesort?: number; timeduration?: number; url?: string; overdue?: boolean;
+      course?: { id: number; fullname?: string; shortname?: string };
+      action?: { name?: string; actionable?: boolean; url?: string };
+    }> }>("core_calendar_get_action_events_by_timesort", {
+      timesortfrom: Math.floor(fromMs / 1000),
+      timesortto: Math.floor(toMs / 1000),
+      limitnum: Math.max(1, Math.min(50, limit)),
+    });
+    return (value.events ?? []).map((event) => ({
+      id: event.id,
+      title: decodeEntities(event.activityname ?? event.name),
+      eventName: decodeEntities(event.name),
+      module: event.modulename,
+      due: new Date((event.timesort ?? event.timestart) * 1000).toISOString(),
+      courseId: event.course?.id,
+      course: event.course ? decodeEntities(event.course.shortname ?? event.course.fullname ?? "") : undefined,
+      ...(event.action?.name ? { action: decodeEntities(event.action.name), actionable: event.action.actionable ?? false } : {}),
+      ...(event.overdue ? { overdue: true } : {}),
+      url: event.url,
+    }));
+  }
+
   private async assertEnrolled(courseId: number): Promise<void> {
     if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
     const enrolled = await this.courses();

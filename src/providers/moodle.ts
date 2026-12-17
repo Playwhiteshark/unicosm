@@ -84,6 +84,11 @@ export class MoodleProvider {
     return Boolean(this.token) || this.browser.profileExists;
   }
 
+  /** The student's Moodle deadlines for the timetable module; undefined without a Moodle app token. */
+  async deadlines(fromMs: number, toMs: number) {
+    return this.token ? await this.token.deadlines(fromMs, toMs) : undefined;
+  }
+
   get authMode(): "app-token" | "browser-session" | "not-configured" {
     if (this.token) return "app-token";
     if (this.browser.profileExists) return "browser-session";

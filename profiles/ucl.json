@@ -2,7 +2,7 @@
   "name": "UCL",
   "moodleUrl": "https://moodle.ucl.ac.uk",
   "timeZone": "Europe/London",
-  "modules": ["recordings", "union", "readinglists", "library", "discovery"],
+  "modules": ["recordings", "union", "readinglists", "library", "discovery", "timetable"],
   "readingListsUrl": "https://ucl.rl.talis.com",
   "library": {
     "baseUrl": "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
@@ -13,5 +13,9 @@
   },
   "discoveryUrl": "https://discovery.ucl.ac.uk",
   "unionUrl": "https://studentsunionucl.org",
+  "timetable": {
+    "help": "In UCL's online timetable, open your personal timetable, choose Sync Calendar, then Copy URL. It is the same link you may already have added to Google Calendar or Outlook.",
+    "url": "https://timetable.ucl.ac.uk"
+  },
   "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
 }

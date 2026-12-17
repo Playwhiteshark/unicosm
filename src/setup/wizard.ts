@@ -33,6 +33,7 @@ const MODULE_TEXT: Record<OptionalProvider, string> = {
   readinglists: "Reading lists (Talis Aspire)",
   library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
+  timetable: "Timetable from your own calendar link, plus Moodle deadlines",
 };
 
 /** How setup describes a module for this profile. */
@@ -44,7 +45,7 @@ export function moduleText(name: OptionalProvider, profile: UniversityProfile): 
 /** Modules a profile can offer: recordings anywhere, the rest only where the profile gives their address. */
 export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
   return OPTIONAL_PROVIDERS.filter((name) => {
-    if (name === "recordings") return true;
+    if (name === "recordings" || name === "timetable") return true;
     if (name === "union") return Boolean(profile.unionUrl);
     if (name === "readinglists") return Boolean(profile.readingListsUrl);
     if (name === "library") return Boolean(profile.library);
@@ -189,6 +190,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (await prompt.yes("Sign in to Moodle now?", true)) runSelf(["signin", "moodle"]);
     if (modules.includes("recordings") && await prompt.yes("Sign in for lecture recordings now?", true)) runSelf(["signin", "recordings"]);
     if (modules.includes("union") && await prompt.yes("Sign in to the Students' Union now?", true)) runSelf(["signin", "union"]);
+    if (modules.includes("timetable") && await prompt.yes("Add your timetable's calendar link now?", true)) runSelf(["signin", "timetable"]);
   }
 
   const launch = launchCommand();

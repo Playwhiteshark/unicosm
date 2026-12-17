@@ -2,6 +2,7 @@ import { ACCESS_COOKIE, COOKIE_TTL_MS, LINK_TTL_MS, mintAccess, sameSecret, veri
 import { escapeHtml as h } from "./html.js";
 import { launchUrl, moodlePublicConfig, normaliseMoodleAddress, tokenFromLink, tokenFromPassword, verifyMoodleToken } from "./moodle.js";
 import { BUNDLED_PROFILES, moduleOn, resolveProfile, type WorkerProfile } from "./profiles.js";
+import { fetchFeed, MAX_FEEDS, normalizeFeedUrl, redactFeedUrl } from "../../../src/timetable/service.js";
 import { finishUnionSignin, startUnionSignin } from "./union.js";
 import { readVault, vaultFor, type VaultState } from "./vault.js";
 
@@ -27,11 +28,15 @@ const date = (iso?: string) => (iso ? new Date(iso).toUTCString().replace(/:\d\d
 const PASTE_SCRIPT = `<script>const go=f=>f.requestSubmit?f.requestSubmit():f.submit();document.querySelectorAll("[data-paste]").forEach(b=>b.addEventListener("click",async()=>{const box=document.getElementById(b.dataset.paste);if(box.value.trim()){go(box.form);return}let denied=false;try{box.value=(await navigator.clipboard.readText()).trim()}catch(e){denied=true}if(box.value){go(box.form)}else{box.focus();alert(denied?"Your browser didn't let this page read what you copied. Press and hold the box, choose Paste, then tap Paste and finish again.":"Nothing copied yet. Copy it first (step 2), then tap Paste and finish.")}}));</script>`;
 
 /** The sign-ins a profile has, in the order "Sign in to everything" runs them. */
-type Step = "moodle" | "union";
-const STEP_NAMES: Record<Step, string> = { moodle: "Moodle", union: "the Students' Union" };
+type Step = "moodle" | "union" | "timetable";
+const STEP_NAMES: Record<Step, string> = { moodle: "Moodle", union: "the Students' Union", timetable: "your timetable" };
 function stepsFor(profile: WorkerProfile | null): Step[] {
   if (!profile) return [];
-  return [...(profile.moodleUrl ? (["moodle"] as Step[]) : []), ...(moduleOn(profile, "union") ? (["union"] as Step[]) : [])];
+  return [
+    ...(profile.moodleUrl ? (["moodle"] as Step[]) : []),
+    ...(moduleOn(profile, "union") ? (["union"] as Step[]) : []),
+    ...(moduleOn(profile, "timetable") ? (["timetable"] as Step[]) : []),
+  ];
 }
 /** The step after \`current\` when running all of them, from the ?all=1 in the address. */
 function nextStep(profile: WorkerProfile | null, current: Step, all: boolean): Step | undefined {
@@ -46,6 +51,11 @@ function progress(profile: WorkerProfile | null, current: Step, all: boolean): s
   return all && steps.length > 1 ? `<p class="note">Step ${steps.indexOf(current) + 1} of ${steps.length}</p>` : "";
 }
 const doneNote = (done: string | null) => (done === "moodle" || done === "union" ? `<p class="ok">${h(STEP_NAMES[done].replace(/^the /, "The "))} connected.</p>` : "");
+/** Where a step goes when it is done or skipped: the next step when running all, else a done page or the dashboard. */
+const after = (profile: WorkerProfile | null, current: Step, all: boolean, done: boolean) => {
+  const then = nextStep(profile, current, all);
+  return then ? `/setup/${then}?all=1${done ? `&done=${current}` : ""}` : undefined;
+};
 
 export async function handleSetup(request: Request, env: SetupEnv, origin: string): Promise<Response | null> {
   const url = new URL(request.url);
@@ -118,8 +128,8 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         const signin = await verifyMoodleToken(profile.moodleUrl, token);
         await vault.setValue("moodle", signin);
         await vault.setValue("pendingMoodle", null);
-        const then = nextStep(profile, "moodle", all);
-        if (then) return redirect(`/setup/${then}?all=1&done=moodle`);
+        const then = after(profile, "moodle", all, true);
+        if (then) return redirect(then);
         return page("Moodle connected", `<h1>Moodle connected</h1><p class="ok">Signed in to ${h(signin.siteName)}.</p><p>You can close this page and go back to your assistant.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
       case "/setup/union": {
@@ -135,9 +145,29 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         const signin = await finishUnionSignin(pending, field("address"));
         await vault.setValue("union", signin);
         await vault.setValue("pendingUnion", null);
-        const then = nextStep(profile, "union", all);
-        if (then) return redirect(`/setup/${then}?all=1&done=union`);
+        const then = after(profile, "union", all, true);
+        if (then) return redirect(then);
         return page("Union connected", `<h1>Students' Union connected</h1><p class="ok">Signed in.</p><p class="note">The site says this sign-in lasts until ${h(date(signin.cookieExpiresAt)) || "it ends"}. Unicosm visits it once a day to keep it in use and will ask you to sign in again when it ends.</p><a class="button quiet" href="/setup">Back to setup</a>`);
+      }
+      case "/setup/timetable": {
+        if (!profile || !moduleOn(profile, "timetable")) return redirect("/setup");
+        const all = url.searchParams.get("all") === "1";
+        const feeds = state.timetable ?? [];
+        if (!form) return timetablePage(profile, feeds, all, url.searchParams.get("done"), progress(profile, "timetable", all));
+        if (field("remove")) {
+          await vault.setValue("timetable", feeds.filter((feed) => feed.name !== field("remove")));
+          await vault.setTimetableCache(null);
+          return redirect("/setup/timetable");
+        }
+        const link = normalizeFeedUrl(field("link"));
+        const body = await fetchFeed(link);
+        const name = field("name") || (feeds.length ? `Calendar ${feeds.length + 1}` : "Timetable");
+        const next = [...feeds.filter((feed) => feed.name !== name && feed.url !== link), { name, url: link, addedAt: new Date().toISOString() }];
+        if (next.length > MAX_FEEDS) throw new Error(`At most ${MAX_FEEDS} calendars. Remove one first.`);
+        await vault.setValue("timetable", next);
+        await vault.setTimetableCache(null);
+        const count = (body.match(/BEGIN:VEVENT/g) ?? []).length;
+        return page("Timetable added", `<h1>Timetable added</h1><p class="ok">"${h(name)}" saved, with ${count} events in the calendar.</p><p>Your assistant can now answer "what's on tomorrow" or "where's my next lab". Moodle deadlines are included automatically.</p><p>You can close this page and go back to your assistant.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
       case "/setup/forget": {
         const what = field("what");
@@ -187,6 +217,13 @@ function dashboard(state: VaultState, profile: WorkerProfile | null, origin: str
       ? `<p class="ok">Signed in</p><p class="note">Since ${h(date(u.obtainedAt))}${u.cookieExpiresAt ? `; the site ends this sign-in around ${h(date(u.cookieExpiresAt))}` : ""}. Visited daily to keep it in use.</p><a class="button quiet" href="/setup/union">Sign in again</a>`
       : `<p>${u?.invalidSince ? `<span class="bad">The union sign-in ended on ${h(date(u.invalidSince))}.</span>` : "Not signed in."}</p><a class="button" href="/setup/union">Sign in to the Students' Union</a>`}</section>`;
 
+  const tt = state.timetable ?? [];
+  const timetable = !profile || !moduleOn(profile, "timetable")
+    ? ""
+    : `<h2>Timetable</h2><section>${tt.length
+      ? `<p class="ok">${h(tt.map((feed) => feed.name).join(", "))}</p><p class="note">Plus your Moodle deadlines.</p><a class="button quiet" href="/setup/timetable">Change calendars</a>`
+      : `<p>No calendar link yet. Moodle deadlines work without one.</p><a class="button" href="/setup/timetable">Add your timetable</a>`}</section>`;
+
   const extras = profile
     ? ["readinglists", "library", "discovery"].filter((name) => moduleOn(profile, name)).map((name) => ({ readinglists: "reading lists", library: "library search", discovery: "research repository" })[name]).join(", ")
     : "";
@@ -202,6 +239,7 @@ ${everything}
 <h2>University</h2><section>${university}</section>
 <h2>Moodle</h2><section>${moodle}</section>
 ${union}
+${timetable}
 ${extras ? `<h2>Also on, no sign-in needed</h2><section><p>${h(extras)}</p></section>` : ""}
 <h2>Lecture recordings</h2><section><p class="note">Not in this Cloudflare-only setup yet: recordings still need Unicosm running on a computer (the helper).</p></section>
 <h2>Connect your assistant</h2><section><p>Add a custom connector with this address:</p><p><code>${h(origin)}/mcp</code></p><p class="note">In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps → Create. When it asks, approve with your pairing code.</p></section>
@@ -239,4 +277,23 @@ function unionPage(authorizeUrl: string, profile: WorkerProfile, all = false, do
 <form method="post" action="/setup/union${all ? "?all=1" : ""}"><label for="address">The copied address</label><textarea id="address" name="address" placeholder="https://${h(new URL(profile.unionUrl!).host)}/#code=…" autocapitalize="none" spellcheck="false"></textarea>
 ${pasteButtons("address")}</form></section>
 <p class="note">What's going on: your Worker started this sign-in, so the one-time code in that address can only be used by it. It finishes the sign-in and keeps the union site's session cookie in your Cloudflare account.</p>${PASTE_SCRIPT}`);
+}
+
+function timetablePage(profile: WorkerProfile, feeds: Array<{ name: string; url: string; addedAt: string }>, all: boolean, done: string | null, step: string): Response {
+  const action = `/setup/timetable${all ? "?all=1" : ""}`;
+  const help = profile.timetable?.help ?? "On your university's timetable site, look for Subscribe, Sync, Export or iCal, and copy that link.";
+  const skip = all ? `<a class="button quiet" href="/setup">Skip for now</a>` : "";
+  const saved = feeds.length
+    ? `<h2>Saved calendars</h2><section>${feeds.map((feed) => `<form method="post" action="/setup/timetable"><p><b>${h(feed.name)}</b> <span class="note">${h(redactFeedUrl(feed.url))}, added ${h(date(feed.addedAt))}</span></p><input type="hidden" name="remove" value="${h(feed.name)}"><button class="quiet">Remove</button></form>`).join("")}</section>`
+    : "";
+  return page("Add your timetable", `${doneNote(done)}${step}<h1>Add your timetable</h1>
+<section><ol>
+<li>${h(help)}${profile.timetable?.url ? `<a class="button" href="${h(profile.timetable.url)}" target="_blank" rel="noopener">Open the timetable</a>` : ""}</li>
+<li>Copy the calendar link (it may start with <code>webcal://</code> or <code>https://</code>).</li>
+<li>Come back here and tap <b>Paste and finish</b>.</li></ol>
+<form method="post" action="${action}"><label for="link">Calendar link</label><textarea id="link" name="link" placeholder="https://… or webcal://…" autocapitalize="none" spellcheck="false"></textarea>
+${feeds.length ? `<label for="name">Name (optional)</label><input id="name" name="name" placeholder="e.g. Sports club">` : ""}
+${pasteButtons("link")}</form>${skip}</section>
+<p class="note">Already have your timetable in Google Calendar or Outlook? Use the same link you subscribed with (your timetable site shows it again), or in Google Calendar open that calendar's settings and copy its <b>Secret address in iCal format</b>. Only add a calendar you're happy for your assistant to read. The link is a private key: it stays in your Cloudflare account, and resetting it on the timetable site cuts off access.</p>
+${saved}${PASTE_SCRIPT}`);
 }
