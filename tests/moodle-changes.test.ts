@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as z from "zod/v4";
 
-import { changesSince, collectChanges, describeChanges, reasonOf, safeLink, startOfDayIn, updateCheckFrom, type ChangeModule, type ChangesDeps, type CourseInfo, type RawUpdateInstance } from "../src/moodle/changes.js";
+import { changesSince, collectChanges, MOODLE_CHANGES_INPUT, describeChanges, reasonOf, safeLink, startOfDayIn, updateCheckFrom, type ChangeModule, type ChangesDeps, type CourseInfo, type RawUpdateInstance } from "../src/moodle/changes.js";
 import { TokenMoodleClient } from "../src/moodle/token-client.js";
 import { MoodleWsClient, MoodleWsError } from "../src/moodle/ws-client.js";
 
@@ -432,4 +433,77 @@ test("since: a date is the start of that day in the university's time zone, stri
   assert.throws(() => changesSince({ since: "2027-07-10T12:10:00Z" }, now), /future/);
   assert.doesNotThrow(() => changesSince({ since: "2027-07-10T12:04:00Z" }, now), "a few minutes of clock difference is allowed");
   assert.equal(startOfDayIn(2027, 7, 1, "Asia/Tokyo"), Date.parse("2027-06-30T15:00:00Z"));
+});
+
+test("edges found by mutation testing: grace window, two-type retry, budget inside the retry, warnings per course, schema bounds", async () => {
+  const grace = deps({ courseList: [
+    { id: 10, shortname: "RECENT", fullname: "Ended 30 days before", endDate: SINCE - 86_400 * 30 },
+    { id: 11, shortname: "EDGE", fullname: "Ended exactly 60 days before", endDate: SINCE - 86_400 * 60 },
+    { id: 12, shortname: "LONG", fullname: "Ended 61 days before", endDate: SINCE - 86_400 * 61 },
+  ] });
+  const graced = await collectChanges(grace.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(grace.calls.filter((c) => c.startsWith("modules")), ["modules:10", "modules:11"], "marks can still come after a course ends");
+  assert.equal(graced.endedCoursesNotChecked, 1);
+
+  // Two types (assign, resource): the course is retried type by type.
+  let n = 0;
+  const two = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }], modules: async () => ({ modules: [modules[0]!, modules[1]!] }),
+    answers: { 10: (ids) => { n += 1; if (n === 1) throw new Error("plugin broke"); return ids.includes(2) ? [update(2, { name: "contentfiles" })] : []; } } });
+  const retried = await collectChanges(two.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.equal(n, 3);
+  assert.deepEqual(retried.courses[0]?.changes.map((c) => c.moduleId), [2]);
+  assert.equal(retried.incomplete, undefined);
+  assert.equal("changesFound" in retried, false, "nothing cut, no changesFound");
+
+  // The budget runs out between two per-type requests: the course is left for later, not half reported.
+  let clock = NOW_MS;
+  let m = 0;
+  const midway = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }], budgetMs: 1500, now: () => clock,
+    answers: { 10: () => { m += 1; clock += 1000; if (m === 1) throw new Error("plugin broke"); return [update(1, { name: "configuration" })]; } } });
+  const ranOut = await collectChanges(midway.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(ranOut.incomplete?.notChecked?.map((c) => c.courseId), [10]);
+  assert.equal(ranOut.checkedCourses, 0);
+  assert.deepEqual(ranOut.courses, []);
+  assert.equal(ranOut.incomplete?.typesNotChecked, undefined);
+
+  // Warnings are grouped per course and code, at most 20 activities each; an empty missing-section list is nothing.
+  const many = Array.from({ length: 25 }, (_, i) => ({ item: "module", itemid: 100 + i, warningcode: "missingcallback" }));
+  const warn = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }, { id: 12, shortname: "B", fullname: "B" }],
+    modules: async () => ({ modules, missingSections: [] }),
+    checkUpdates: async (courseId) => ({ instances: [], warnings: courseId === 10 ? [...many, { itemid: 5, warningcode: "other" }, { warningcode: "nocm" }] : [{ itemid: 7, warningcode: "missingcallback" }] }) });
+  const warned = await collectChanges(warn.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(warned.incomplete?.skippedByMoodle?.map((w) => [w.shortname, w.warning, w.activities.length]),
+    [["A", "missingcallback", 20], ["A", "other", 1], ["A", "nocm", 0], ["B", "missingcallback", 1]]);
+  assert.equal(warned.incomplete?.partialCourses, undefined);
+
+  const schema = z.object(MOODLE_CHANGES_INPUT);
+  assert.deepEqual(schema.parse({}), { sinceDays: 7, limit: 60 });
+  for (const ok of [{ since: "2026" }, { since: "x".repeat(40) }, { sinceDays: 1 }, { sinceDays: 120 }, { courseIds: [1] }, { courseIds: Array.from({ length: 30 }, (_, i) => i + 1) }, { limit: 1 }, { limit: 200 }]) {
+    assert.equal(schema.safeParse(ok).success, true, JSON.stringify(ok).slice(0, 60));
+  }
+  for (const bad of [{ since: "202" }, { since: "x".repeat(41) }, { sinceDays: 0 }, { sinceDays: 121 }, { sinceDays: 1.5 }, { courseIds: [] }, { courseIds: [0] }, { courseIds: Array.from({ length: 31 }, (_, i) => i + 1) }, { limit: 0 }, { limit: 201 }]) {
+    assert.equal(schema.safeParse(bad).success, false, JSON.stringify(bad).slice(0, 60));
+  }
+});
+
+test("dates and text: anchors, fractions, exact limits, plain http addresses and user-only credentials", () => {
+  const now = Date.parse("2027-07-10T12:00:00Z");
+  for (const bad of ["x2027-07-01", "2027-07-01x", "2027-07-01T09:00:00Zjunk", "x2027-07-01T09:00:00Z", "2027-07-01T09:00:00.1234Z", "2027-07-01T09:00:00.Z"]) {
+    assert.throws(() => changesSince({ since: bad }, now), /must be a date like/, bad);
+  }
+  assert.equal(changesSince({ since: "2027-07-01T09:00:00.5Z" }, now), Date.parse("2027-07-01T09:00:00.500Z"));
+  assert.equal(changesSince({ since: "2027-07-01T09:00Z" }, now), Date.parse("2027-07-01T09:00:00Z"));
+  assert.equal(changesSince({ since: " 2027-07-01 " }, now), Date.parse("2027-07-01T00:00:00Z"), "spaces around are fine; UTC by default");
+  assert.equal(changesSince({ since: "2027-07-10T12:05:00Z" }, now), now + 5 * 60_000, "exactly the allowed clock difference");
+  assert.equal(changesSince({ since: new Date(now - 366 * 86_400_000).toISOString() }, now), now - 366 * 86_400_000, "exactly 366 days back");
+  assert.equal(changesSince({ since: "2027-07-01", sinceDays: 3 }, now), Date.parse("2027-07-01T00:00:00Z"), "since wins");
+  assert.equal(changesSince({ sinceDays: 3 }, now), now - 3 * 86_400_000);
+  assert.equal(changesSince({}, now), now - 7 * 86_400_000);
+
+  assert.equal(reasonOf(new Error("at http://m.example/x.php?sesskey=abc ok")), "at http://m.example/x.php ok");
+  assert.equal(reasonOf("  spaced\n\tout  "), "spaced out");
+  assert.equal(reasonOf("y".repeat(300)).length, 200);
+  assert.equal(safeLink("https://user@m.example/x"), undefined);
+  assert.equal(safeLink("https://:pw@m.example/x"), undefined);
+  assert.equal(safeLink("http://m.example/mod/url/view.php?id=3"), "http://m.example/mod/url/view.php?id=3");
 });
