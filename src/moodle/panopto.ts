@@ -122,6 +122,61 @@ export function summarizeSessions(rows: PanoptoSessionRow[]): RecordingSummary[]
   return recordings;
 }
 
+export type PanoptoAccess = "signed-in" | "signed-out" | "unknown";
+
+/**
+ * Read DeliveryInfo.aspx's answer. It is the only reliable sign-in signal:
+ * signed out, GenerateSRT.ashx answers HTTP 200 with an empty body, exactly
+ * like a recording that has no captions, while DeliveryInfo answers
+ * {"ErrorCode":2,"LoginRedirect":true,...}.
+ */
+export function deliveryInfoAccess(
+  status: number,
+  body: unknown,
+): { access: PanoptoAccess; languages: Array<number | null> } {
+  const languages: Array<number | null> = [null];
+  if (status === 401 || status === 403) return { access: "signed-out", languages };
+  if (status < 200 || status >= 300 || !body || typeof body !== "object") return { access: "unknown", languages };
+  const value = body as {
+    Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } | null;
+    ErrorCode?: unknown;
+    LoginRedirect?: unknown;
+  };
+  if (value.Delivery && typeof value.Delivery === "object") {
+    for (const caption of value.Delivery.AvailableCaptions ?? []) {
+      const language = typeof caption?.Language === "number" ? caption.Language : null;
+      if (!languages.includes(language)) languages.push(language);
+    }
+    return { access: "signed-in", languages };
+  }
+  if (value.LoginRedirect === true || value.ErrorCode === 2) return { access: "signed-out", languages };
+  return { access: "unknown", languages };
+}
+
+export type CaptionFetch =
+  | { kind: "captions"; srt: string }
+  /** Panopto confirmed access and has no caption text for this recording. */
+  | { kind: "no-captions" }
+  /** The browser has no Panopto session (e.g. it was reopened after idling). */
+  | { kind: "signed-out" }
+  /** Access could not be confirmed, so an empty answer proves nothing. */
+  | { kind: "unconfirmed" };
+
+/**
+ * Decide what the caption responses mean. `bodies` holds one entry per
+ * requested track: the text of a 2xx answer, or undefined for a failed one.
+ */
+export function classifyCaptionFetch(access: PanoptoAccess, bodies: Array<string | undefined>): CaptionFetch {
+  if (access === "signed-out") return { kind: "signed-out" };
+  for (const body of bodies) {
+    if (body && srtToTranscript(body).cueCount > 0) return { kind: "captions", srt: body };
+  }
+  // An HTML page (a sign-in redirect) or a failed request is not "no captions".
+  const allEmpty = bodies.length > 0 && bodies.every((body) => body !== undefined && body.trim() === "");
+  if (access === "signed-in" && allEmpty) return { kind: "no-captions" };
+  return { kind: "unconfirmed" };
+}
+
 /**
  * Turn Panopto's SRT captions into compact timestamped lines, merging
  * consecutive cues from the same speaker so a 2-hour lecture stays readable.
