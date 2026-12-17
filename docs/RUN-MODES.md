@@ -63,6 +63,7 @@ Unicosm 0.4.x and earlier had a third way, `unicosm server`: an always-on HTTPS 
 
 - If you run server mode, keep it on 0.4.x (both the server and the relay) until you move to one of the two ways above: the helper on an always-on machine, or the Cloudflare-only Worker. On 0.5.0 the relay no longer forwards calls to a server (its `RUNTIME_URL` and `RUNTIME_TOKEN` secrets are ignored; you can delete them).
 - Redeploying the relay from 0.5.0 (`unicosm setup relay`, or the Update Unicosm workflow for a Worker made by the Deploy button) deletes the egress tunnel's Durable Object (`EgressTunnel`). It held only open tunnel connections, no sign-ins or documents. Grants, the helper's pairing and the Worker's own sign-ins are not affected.
+- `UCL_BROWSER_SOCKS` (the browser proxy server mode set for the home tunnel) is no longer read: the browser connects directly.
 - A helper that ran in the old `Dockerfile.hosted` container keeps working on 0.4.x; on 0.5.0, run `unicosm helper` on that machine directly (under `xvfb-run` for recordings and the Union).
 - A `settings.env` that still says `UNICOSM_MODE=server` is read as `helper`.
 
@@ -78,8 +79,8 @@ The helper needs Node.js 22 and an outbound internet connection. Moodle, the tim
 
 | Machine | Status |
 |---|---|
-| Another computer or laptop left on (Windows, macOS, Linux) | Supported: this is the normal helper (mode 2), set up with `unicosm setup relay` and started at login. CI builds and tests Unicosm on all three systems. |
-| A Linux server, home box or rented VM | Supported: run `unicosm helper` directly (under `xvfb-run` for recordings and the Union without a screen), for example as a systemd user service (`unicosm setup relay` can write one). CI builds and tests Unicosm on x86-64 Linux; ARM Linux hasn't been tested. A free cloud VM (such as Oracle Cloud's Always Free tier) works the same way, but free providers may reclaim idle VMs, and university sign-in pages may challenge cloud addresses. |
+| Another computer or laptop left on (Windows, macOS, Linux) | Supported: this is the normal helper (mode 2), set up with `unicosm setup` (choose web and phone) and started at login. CI builds and tests Unicosm on all three systems. |
+| A Linux server, home box or rented VM | Supported: run `unicosm helper` directly (under `xvfb-run` for recordings and the Union without a screen), for example as a systemd user service (the full `unicosm setup` offers to write one when you choose web and phone; `unicosm setup relay` alone doesn't). CI builds and tests Unicosm on x86-64 Linux; ARM Linux hasn't been tested. A free cloud VM (such as Oracle Cloud's Always Free tier) works the same way, but free providers may reclaim idle VMs, and university sign-in pages may challenge cloud addresses. |
 | Raspberry Pi 4 or 5, or Pi Zero 2 W, with a 64-bit OS | Not tested. Official Node.js builds exist for 64-bit ARM. The Zero 2 W's 512 MB is tight for a browser, so the browser-based parts (the Students' Union and recordings on a computer) may not fit there. The other parts need no browser. |
 | Original Pi Zero or Zero W (32-bit ARMv6) | Not a supported target: there is no official Node.js build for ARMv6, only the experimental unofficial-builds project. |
 | An Android phone with Termux | Not tested. Node.js runs there, but there is no browser for Unicosm to drive, so only the parts that need none (Moodle through its app token, the timetable, reading lists, library, repository, study spaces) could work. |
