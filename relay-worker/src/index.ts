@@ -7,8 +7,8 @@ import { forwardToCloudRuntime } from "./cloud-runtime.js";
 import { AuthLedger } from "./auth-ledger.js";
 import { DeviceSession, type DeviceToolCall, type DeviceToolResult } from "./device-session.js";
 import { EgressTunnel } from "./egress-tunnel.js";
+import { routeForGrant } from "./grant-route.js";
 import { canonicalRelayOrigin, createRelayOAuthProvider, type RequiredFetchHandler } from "./oauth-provider.js";
-import { routeForAccount } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 import { registerCoreRelayTools } from "./relay-core-tools.js";
 import { registerDiscoveryRelayTools } from "./relay-discovery-tools.js";
@@ -37,14 +37,14 @@ function createServer(env: RelayEnv, origin: string): McpServer {
   );
 
   const forward = async (call: DeviceToolCall): Promise<DeviceToolResult> => {
-    // Enabled state is re-checked on every call; a disabled or unknown
-    // account fails closed with no fallback to another runtime.
-    const route = routeForAccount(env, authenticatedAccountId());
+    // A grant for any account other than the owner or the reviewer demo is
+    // refused; there is no fallback to the owner.
+    const route = routeForGrant(env, authenticatedAccountId());
     if (route.kind === "reviewer") return forwardReviewerDemo(call);
     if (route.kind === "denied") {
       return { type: "tool_result", requestId: call.requestId, ok: false, error: "Authenticated relay account is not recognized." };
     }
-    if (route.kind === "runtime") return await forwardToCloudRuntime(route.runtime, call);
+    if (route.kind === "owner-runtime") return await forwardToCloudRuntime(route.runtime, call);
     // Owner without a cloud runtime: the Worker itself answers what it can
     // (Moodle, the Students' Union, public modules); the paired computer
     // helper answers the rest when it is connected.

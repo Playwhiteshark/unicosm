@@ -9,27 +9,23 @@ import {
 export { CLIENT_STREAM_ID_MAX, CLIENT_STREAM_ID_MIN };
 
 /**
- * Multiplexes several authenticated runtime client sockets over the single
- * home egress agent without changing the agent's wire format.
+ * Stream bookkeeping between the owner runtime's client socket and the home
+ * egress agent, without changing the agent's wire format.
  *
- * Each client picks its own client-local stream IDs (low uint32 range). The
+ * The client picks its own client-local stream IDs (low uint32 range). The
  * relay assigns every stream a relay-unique wire ID in the same low range and
- * rewrites OPEN/DATA/CLOSE frames in both directions, so two runtimes that
- * both open local stream 7 never collide and agent responses reach only the
- * socket that owns the stream. Mappings live in each socket's hibernation
+ * rewrites OPEN/DATA/CLOSE frames in both directions, so a reconnecting
+ * runtime that reuses local stream 7 never collides with the replaced
+ * socket's stream 7 while it is being closed, and agent responses reach only
+ * the socket that owns the stream. Mappings live in each socket's hibernation
  * attachment, so they survive Durable Object hibernation. Stream IDs above
  * CLIENT_STREAM_ID_MAX stay reserved for the relay itself.
  */
 
 export const MAX_STREAMS_PER_CLIENT = 128;
 
-/** Set by the Worker after token authentication; any client-sent copy is stripped. */
-export const EGRESS_CONNECTION_HEADER = "X-UCL-Egress-Connection";
-
 export type ClientAttachment = {
   role: "client";
-  /** Opaque connection identity (account ID) set by the Worker, never by the client. */
-  connection: string;
   /** [clientLocalId, wireId] pairs. */
   streams: Array<[number, number]>;
 };
@@ -73,22 +69,22 @@ export function clientStreamIdAllowed(streamId: number): boolean {
     && streamId <= CLIENT_STREAM_ID_MAX;
 }
 
-export function newClientAttachment(connection: string): ClientAttachment {
-  return { role: "client", connection, streams: [] };
+export function newClientAttachment(): ClientAttachment {
+  return { role: "client", streams: [] };
 }
 
 export function readClientAttachment(socket: AttachedSocket): ClientAttachment | null {
   const value = socket.deserializeAttachment();
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  if (record.role !== "client" || typeof record.connection !== "string") return null;
+  if (record.role !== "client") return null;
   const streams = Array.isArray(record.streams)
     ? record.streams.filter((pair): pair is [number, number] => Array.isArray(pair)
       && pair.length === 2
       && clientStreamIdAllowed(pair[0])
       && clientStreamIdAllowed(pair[1]))
     : [];
-  return { role: "client", connection: record.connection, streams };
+  return { role: "client", streams };
 }
 
 export function wireIdsInUse(sockets: readonly AttachedSocket[]): Set<number> {

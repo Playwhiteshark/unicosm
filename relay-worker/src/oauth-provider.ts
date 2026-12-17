@@ -1,7 +1,7 @@
 import { OAuthError, OAuthProvider } from "@cloudflare/workers-oauth-provider";
 
+import { grantStillAuthorized } from "./grant-route.js";
 import { relayDefaultHandler } from "./oauth-auth-handler.js";
-import { accountStillAuthorized } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 
 export type RequiredFetchHandler = ExportedHandler<RelayEnv> & {
@@ -49,10 +49,11 @@ export function createRelayOAuthProvider(
       resource_name: "Unicosm",
     },
     clientIdMetadataDocumentEnabled: true,
-    // Refreshing a grant re-checks that its account is still enabled, so a
-    // disabled account cannot keep minting access tokens.
+    // Refreshing a grant re-checks that it belongs to the owner or the
+    // reviewer demo, so a grant for any other account cannot keep minting
+    // access tokens.
     tokenExchangeCallback: (options) => {
-      if (env && !accountStillAuthorized(env, options.props?.accountId)) {
+      if (env && !grantStillAuthorized(env, options.props?.accountId)) {
         throw new OAuthError("invalid_grant", { description: "This connection is no longer authorized." });
       }
     },
