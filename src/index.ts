@@ -1,5 +1,7 @@
 import "./load-settings.js";
 
+import { createRequire } from "node:module";
+
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
@@ -14,7 +16,16 @@ import { SyracuseProvider } from "./providers/syracuse.js";
 import { TalisProvider } from "./providers/talis.js";
 import { UnionProvider } from "./providers/union.js";
 
-const VERSION = "0.1.0";
+const VERSION = packageVersion();
+
+/** The version in package.json (one level above src/ and dist/), so status reports match the release. */
+function packageVersion(): string {
+  try {
+    return (createRequire(import.meta.url)("../package.json") as { version?: string }).version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
 const config = loadConfig();
 const documentCache = new DocumentCache(config.documentCacheDirectory);
 const enabled = config.providers;
