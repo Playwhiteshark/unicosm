@@ -225,3 +225,21 @@ test("every place that names the release version agrees with package.json", () =
   assert.equal(read("plugin/.claude-plugin/plugin.json").version, version, "plugin.json");
   assert.deepEqual(read("plugin/.mcp.json").mcpServers.unicosm.args, ["-y", `unicosm-mcp@${version}`, "serve"], "plugin/.mcp.json pins this release");
 });
+
+test("both Wrangler configs delete the retired EgressTunnel and keep the same Durable Objects", () => {
+  const read = (file: string) => JSON.parse(stripJsonComments(fs.readFileSync(path.join(import.meta.dirname, "..", file), "utf8"))) as {
+    durable_objects: { bindings: Array<{ name: string; class_name: string }> };
+    exports: Record<string, { type: string; state?: string; storage?: string }>;
+    migrations?: unknown;
+  };
+  const root = read("wrangler.jsonc");
+  const relay = read("relay-worker/wrangler.jsonc");
+  for (const config of [root, relay]) {
+    assert.equal(config.migrations, undefined);
+    assert.deepEqual(config.exports.EgressTunnel, { type: "durable-object", state: "deleted" });
+    assert.ok(!config.durable_objects.bindings.some((binding) => binding.class_name === "EgressTunnel"));
+    for (const binding of config.durable_objects.bindings) assert.equal(config.exports[binding.class_name]?.storage, "sqlite", binding.class_name);
+  }
+  assert.deepEqual(root.durable_objects.bindings, relay.durable_objects.bindings);
+  assert.deepEqual(root.exports, relay.exports);
+});

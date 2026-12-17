@@ -21,10 +21,6 @@
         "class_name": "DeviceSession"
       },
       {
-        "name": "EGRESS_TUNNEL",
-        "class_name": "EgressTunnel"
-      },
-      {
         "name": "AUTH_LEDGER",
         "class_name": "AuthLedger"
       },
@@ -39,9 +35,10 @@
       "type": "durable-object",
       "storage": "sqlite"
     },
+    // Retired in 0.5.0 with server mode: deploying deletes the egress tunnel's Durable Object (it held no student data).
     "EgressTunnel": {
       "type": "durable-object",
-      "storage": "sqlite"
+      "state": "deleted"
     },
     "AuthLedger": {
       "type": "durable-object",
