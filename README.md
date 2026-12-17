@@ -112,7 +112,7 @@ Everything specific to one university lives in a **profile**: a small JSON file 
 - **Timetable** works with any calendar (iCal) link you can copy: your university timetable's subscribe or sync link, or a calendar you already keep it in. The profile's `timetable` only says where to find the link.
 - **Study spaces** work where the library books rooms with Springshare LibCal; the profile lists the places (`studySpaces`).
 - **Reading lists (Talis) and library search (Primo, or Archimed Syracuse catalogues with `"type": "syracuse"`)** are used by many universities and only need their addresses in your profile.
-- **Anything else** (a different students' union, another recordings platform, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests.
+- **Anything else** (a different students' union, another recordings platform, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Commands
 
@@ -443,8 +443,13 @@ Unicosm remains the policy boundary. Playwright is not exposed as a generic brow
 8. **Client agnostic.** ChatGPT may be one client; the backend is ordinary MCP.
 9. **Reuse before rewrite.** Prefer maintained provider/browser/document libraries over rebuilding stable infrastructure.
 
+## Contributing
+
+Fixes, profiles and new platforms are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains the rules, how to test and how a pull request is reviewed. People who add a platform or module are credited here and in its release notes.
+
 ## Documentation
 
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to contribute, and credit.
 - [`AGENTS.md`](AGENTS.md) — contributor/agent operating contract.
 - [`docs/RUN-MODES.md`](docs/RUN-MODES.md) — the ways to run it, including Cloudflare only.
 - [`docs/SPEC.md`](docs/SPEC.md) — product scope and acceptance criteria.
