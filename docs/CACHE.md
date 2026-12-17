@@ -133,3 +133,15 @@ The cache is acceleration, not infrastructure required to read authoritative sou
 - a successful `moodle_read_resource` still returns its extracted document even if the derived cache write fails.
 
 The entire cache can always be deleted and rebuilt gradually by explicitly reading documents again.
+
+## In the Cloudflare-only Worker
+
+The Worker keeps its own cache with the same rules (explicit reads only, provenance kept, disposable), in the student's own `StudentVault` Durable Object rather than on a disk ([`relay-worker/src/builtin/documents.ts`](../relay-worker/src/builtin/documents.ts)):
+
+- **What enters it:** the extracted text of a file read with `moodle_read_resource` in the Worker, under the source key `moodle:course:<courseId>:module:<moduleId>:file:<filename>`, and each recording transcript read with `moodle_recording_transcript`, under `moodle:course:<courseId>:recording:<recordingId>`. Re-reading a source replaces its entry. No file bytes, file IDs, URLs or tokens.
+- **Search:** SQLite FTS5 (`porter unicode61` tokenizer, BM25 ranking) over passages of about 1,600 characters with their nearest Markdown heading; filters for provider and course ID. Zero provider requests.
+- **Limits:** at most 300 documents and 40 million characters; the oldest are dropped first.
+- **Status:** `document_cache_status` reports the document count, total characters, providers and the limits.
+- **Reset:** **Forget all sign-ins** on `/setup` deletes the whole vault, this cache included. There is no `cache:clear` for the Worker.
+
+Files read on a computer stay in that computer's cache; when the Worker has read nothing yet and a computer helper is connected, `document_search` goes to the helper. Keeping full text in the cloud has its own review in [`SECURITY.md`](../SECURITY.md#worker-document-cache).

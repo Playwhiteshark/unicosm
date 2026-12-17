@@ -4,7 +4,7 @@
 
 This is a worked example of running Unicosm as an always-on server (`unicosm server`, [`RUN-MODES.md`](./RUN-MODES.md) mode 3b), so assistants keep answering when the student's own computer is off, at close to $0 a month. Google Cloud Run with scale-to-zero stays within the free tier for one student. Nothing in the program depends on Google: any host that serves HTTPS and can run the container works the same way. An Oracle Cloud Always Free VM is another option (an earlier plan, kept in [`history/OCI-HOSTED-SPIKE.md`](./history/OCI-HOSTED-SPIKE.md)).
 
-If lecture recordings aren't needed, the relay Worker alone is enough and nothing has to run on Google: see [Cloudflare only](./RUN-MODES.md#cloudflare-only-no-computer). It reads Moodle with the app token and the Students' Union with session cookies over plain HTTPS.
+The relay Worker alone may be enough, with nothing running on Google: see [Cloudflare only](./RUN-MODES.md#cloudflare-only-no-computer). It reads Moodle with the app token, the Students' Union with session cookies over plain HTTPS, and lecture recordings through Panopto's API where the university lets students create a Panopto API client. This runtime is for the browser-based recordings route, where that isn't possible.
 
 What does not work:
 

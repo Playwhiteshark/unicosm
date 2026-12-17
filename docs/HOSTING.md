@@ -2,7 +2,7 @@
 
 ## Requirement
 
-Assistants should keep working when the student's own computer is off, ideally at **$0 recurring cost**. Without lecture recordings, the relay Worker alone does this (Option 0). With recordings, the connector needs a place to run (see [`RUN-MODES.md`](./RUN-MODES.md), mode 3), and that place has to hold the credential-equivalent browser state and the document cache.
+Assistants should keep working when the student's own computer is off, ideally at **$0 recurring cost**. The relay Worker alone does this (Option 0), including lecture recordings where the university lets students create a Panopto API client. Otherwise recordings need the connector to run somewhere (see [`RUN-MODES.md`](./RUN-MODES.md), mode 3), and that place has to hold the credential-equivalent browser state and the document cache.
 
 ```text
 assistant
@@ -31,7 +31,7 @@ The worked example in this repository is Google Cloud Run ([`CLOUD-RUN.md`](./CL
 
 ## Option 0: the relay Worker only (no computer)
 
-The relay Worker answers Moodle (app token), the Students' Union (session cookies after a pasted sign-in, plain HTTPS), reading lists, library search and repository records itself, with sign-ins in a Durable Object in the student's own Cloudflare account. It runs on the Workers Free plan and is deployed from a phone with the "Deploy to Cloudflare" button. Recordings, the document cache, `library_suggest` and `library_cite` are not available unless a computer helper is also connected. See [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).
+The relay Worker answers Moodle (app token), the Students' Union (session cookies after a pasted sign-in, plain HTTPS), lecture recordings (Panopto's API with the student's own API client), the timetable, reading lists, library tools, study spaces, repository records and a document cache itself, with sign-ins and cached text in a Durable Object in the student's own Cloudflare account. It runs on the Workers Free plan and is deployed from a phone with the "Deploy to Cloudflare" button. Recordings need a computer only where the university doesn't let students create Panopto API clients. See [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).
 
 ## Option 1: free VM with persistent disk (Oracle Cloud Always Free A1)
 

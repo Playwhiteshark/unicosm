@@ -1,6 +1,6 @@
 # Ways to run it
 
-There are three ways to run the connector program, and each one adds to the one before. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts any of them. A fourth way needs no computer at all: the relay Worker answers most tools itself (see [Cloudflare only](#cloudflare-only-no-computer)).
+There are three ways to run the connector program, and each one adds to the one before. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts any of them. A fourth way needs no computer at all: the relay Worker answers the tools itself (see [Cloudflare only](#cloudflare-only-no-computer)).
 
 ```text
 1. Just this computer
@@ -18,7 +18,7 @@ There are three ways to run the connector program, and each one adds to the one 
         or:     relay ──HTTPS──▶ unicosm server on an HTTPS host
 
 Cloudflare only (no computer)
-   claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay ──▶ Moodle, Students' Union, reading lists, library, repository
+   claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay ──▶ Moodle, Panopto, Students' Union, timetable, reading lists, library, repository
 ```
 
 ## 1. Just this computer (`local`)
@@ -81,7 +81,7 @@ Server setup itself (accounts, billing, CLIs and DNS) belongs to whichever host 
 
 ## Cloudflare only (no computer)
 
-For students without a computer to run Unicosm on. The relay Worker itself calls Moodle, the Students' Union, reading lists, the library catalogue and the repository, so nothing else has to run. Everything is in the student's own Cloudflare account and is set up from a phone. The code is in [`relay-worker/src/builtin/`](../relay-worker/src/builtin).
+For students without a computer to run Unicosm on. The relay Worker itself calls Moodle, Panopto, the Students' Union, the student's calendar link, reading lists, the library catalogue, the library's study-space bookings and the repository, so nothing else has to run. Everything is in the student's own Cloudflare account and is set up from a phone. The code is in [`relay-worker/src/builtin/`](../relay-worker/src/builtin).
 
 **Deploy.** The "Deploy to Cloudflare" button in the [README](../README.md#without-a-computer) (`https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm`) needs a GitHub account and a free Cloudflare account. Cloudflare copies this repository to the student's GitHub, creates the KV namespace and Durable Objects in their account, asks for `PAIRING_SECRET` (at least 8 characters; this is the pairing code) and deploys through Workers Builds. It uses the root [`wrangler.jsonc`](../wrangler.jsonc), [`.dev.vars.example`](../.dev.vars.example) and `npm run deploy`. `DEVICE_TOKEN` and `REVIEWER_PAIRING_SECRET` are optional: without them (or with fewer than 8 characters) no computer helper and no reviewer account can connect.
 
@@ -90,24 +90,39 @@ For students without a computer to run Unicosm on. The relay Worker itself calls
 1. picks the university: a bundled profile (`ucl`, `eu-business-school`) or "another university (any Moodle)" by its address, which the Worker checks with Moodle's public `tool_mobile_get_public_config`;
 2. signs in to Moodle;
 3. signs in to the Students' Union, where the profile has one (UCL);
-4. shows the address to add to an assistant, `https://<your-worker>/mcp`, approved with the pairing code as in mode 2.
+4. adds the timetable's calendar link (`/setup/timetable`), where the profile has the timetable module; "Sign in to everything" runs steps 2 to 4 in turn;
+5. optionally connects lecture recordings (`/setup/recordings`), where the profile has a `panoptoUrl` (below);
+6. shows the address to add to an assistant, `https://<your-worker>/mcp`, approved with the pairing code as in mode 2.
 
 The sign-ins are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker). A Worker setting can fix the university instead: `UNICOSM_PROFILE_JSON` (a whole profile), `UNICOSM_PROFILE` (a bundled profile) or `MOODLE_URL`, with `TIME_ZONE`.
 
-**What works where.**
+**What works where.** The Worker answers every tool on the relay:
 
-| Answered by the Worker | Needs Unicosm on a computer (the helper) |
+| Area | Tools |
 |---|---|
-| `connector_status` | `moodle_recordings`, `moodle_recording_transcript` |
-| Moodle: `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` | `document_search`, `document_cache_status` |
-| Students' Union: `union_status`, `union_account_section` | `library_suggest`, `library_cite` |
-| `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record` (Primo), `ucl_discovery_record` | |
+| Status | `connector_status` |
+| Moodle | `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` |
+| Recordings | `moodle_recordings`, `moodle_recording_transcript`, after the Panopto connection below |
+| Earlier reads | `document_search`, `document_cache_status`, over files and transcripts read in the Worker |
+| Students' Union | `union_status`, `union_account_section` |
+| Timetable | `timetable_events`, `timetable_next` |
+| Public modules | `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record`, `library_suggest`, `library_cite` (Primo), `ucl_discovery_record`, `study_spaces` |
 
-Tools in the right-hand column go to the computer helper when one is connected to the same Worker; otherwise they answer that they need Unicosm running on a computer. Once a university is chosen on `/setup`, the Worker answers the public tools itself, and the Moodle and Union tools when it holds a working sign-in for them; without one, those calls go to a connected helper, and only return a setup link when no helper is connected. Without a university chosen, every call goes to the helper as in mode 2.
+Once a university is chosen on `/setup`, the Worker answers the public tools itself, and the other tools when it has what they need. When it doesn't (no working Moodle or Union sign-in, recordings not connected, nothing read in the Worker yet for `document_search`, neither a calendar link nor Moodle for the timetable) and a computer helper is connected to the same Worker, the call goes to the helper; with no helper, the Worker answers with what is missing and a setup link. Without a university chosen, every call goes to the helper as in mode 2.
 
-`moodle_read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters and is not cached, so `document_search` has nothing to search in this mode.
+`moodle_read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters. Its text, and the text of recording transcripts, is kept in the student's `StudentVault` for `document_search` (at most 300 documents and 40 million characters, oldest dropped first; [`SECURITY.md`](../SECURITY.md#worker-document-cache)).
 
-**Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token and visits the Students' Union once to keep its session in use. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
+**Lecture recordings.** The Worker reads Panopto through Panopto's own API, with an API client the student creates for their own account once. `/setup/recordings` walks them through it:
+
+1. In Panopto: their name, then User Settings, then API Clients, then Create new API Client.
+2. Client type **Server-side Web Application**; CORS origin `https://<your-worker>`; redirect URL `https://<your-worker>/setup/recordings/callback` (the page shows both with copy buttons).
+3. Paste the Client ID and Client Secret on the page, then sign in on Panopto's own page and allow access. Panopto sends the browser back to the Worker.
+
+A course's recordings are found by searching Panopto folders for the Moodle course code or name. This needs `panoptoUrl` in the profile (UCL's is set), and it works only if the university lets students create API clients; it has not yet been tried against a live university. If Panopto shows no API Clients page, recordings need the computer helper. To cut access, delete the API client in Panopto, or tap **Disconnect** under Lecture recordings on `/setup` (or **Forget all sign-ins**).
+
+**Timetable.** The student pastes their timetable's calendar (iCal) link on `/setup/timetable`; up to 5 calendars, each removable there. Moodle deadlines are included whenever Moodle is signed in. The link is a secret ([`SECURITY.md`](../SECURITY.md#timetable-calendar-links)).
+
+**Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token, visits the Students' Union once to keep its session in use, and refreshes the Panopto token. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
 
 **Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
 

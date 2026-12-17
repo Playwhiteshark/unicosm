@@ -104,15 +104,46 @@ Before enabling any cloud-hosted full-text pipeline, explicitly decide which sou
 
 The Cloudflare-only way to run it is such a decision, made by the student who deploys it to their own Cloudflare account:
 
-- Sign-ins (the Moodle app token and site, Students' Union cookies, sign-ins in progress, short-lived Moodle file IDs) are kept in the `StudentVault` Durable Object of that account and sent only to the university's own sites. **Forget all sign-ins** on `/setup` deletes them.
+- Sign-ins (the Moodle app token and site, Students' Union cookies, the Panopto API client and its tokens, timetable calendar links, sign-ins in progress, short-lived Moodle file IDs) are kept in the `StudentVault` Durable Object of that account and sent only to the sites they belong to. **Forget all sign-ins** on `/setup` deletes them.
 - The `/setup` pages open with the pairing code or a 2-hour link signed with a key derived from `PAIRING_SECRET`, and then keep a signed cookie (`Path=/setup`, `HttpOnly`, `Secure`, `SameSite=Lax`; 30 days, or 2 hours from a link). Changing `PAIRING_SECRET` invalidates all of them.
-- A Moodle file that the student explicitly asks to read is converted to text with Workers AI `toMarkdown` in the same account. Nothing is converted or downloaded otherwise, and nothing is cached.
+- A Moodle file that the student explicitly asks to read is converted to text with Workers AI `toMarkdown` in the same account. Nothing is converted or downloaded otherwise. The text of files read this way, and of recording transcripts, is kept in the same `StudentVault` so `document_search` can find it again (see [Worker document cache](#worker-document-cache)).
 
 See [`docs/AUTH.md`](docs/AUTH.md#sign-in-on-a-cloudflare-only-worker).
 
 ## Security-sensitive changes
 
 Any change that expands provider permissions, introduces write actions, adds background bulk ingestion, persists browser/session state, or sends new classes of full text to a cloud service requires an explicit design/security review and corresponding documentation update before implementation is treated as complete.
+
+## Design and security reviews
+
+Reviews for features that keep new state or full text, as the rule above asks. Each says what is stored, where, who can read it and how to remove it.
+
+### Worker document cache
+
+- **What:** the extracted text of each Moodle file the student reads with `moodle_read_resource` in the Worker, and of each recording transcript read with `moodle_recording_transcript`, with its title, MIME type, course and module IDs and when it was read. Not the file itself, file IDs, download URLs or tokens. Nothing is fetched just to fill it.
+- **Where:** SQLite tables with an FTS5 full-text index inside the student's own `StudentVault` Durable Object, in their own Cloudflare account. At most 300 documents and 40 million characters; the oldest are dropped first. It is full text kept in the cloud, so there is no "nothing leaves the device" guarantee in this mode; there is no setting to turn it off in the Worker, so a student who doesn't want course text kept in Cloudflare should run Unicosm on a computer instead.
+- **Who can read it:** the student, through `document_search` on their own Worker (OAuth approved with their pairing code), and whoever controls that Cloudflare account. A relay serves only its owner and the synthetic reviewer demo, which never reads the vault. No other server receives it.
+- **Removing it:** **Forget all sign-ins** on `/setup` deletes the whole vault, this cache included. Deleting the Worker removes it too. There is no per-document delete. Reading the files again rebuilds it.
+
+### Timetable calendar links
+
+- **What:** up to 5 calendar (iCal) links the student adds, each with a name and the date it was added, and the parsed events from 30 days back to 200 days ahead, refreshed at most every 30 minutes.
+- **Where:** on a computer, `<settings folder>/timetable.json` (file mode 0600 where the system supports it) or the `UNICOSM_TIMETABLE_URL` setting, with the parsed events in memory only. In the Worker, the links and the parsed events are in the `StudentVault`.
+- **Who can read it:** a calendar link is a bearer secret: anyone with it can read the timetable without signing in. Unicosm treats it like a credential: it fetches only https links, and `connector_status`, `unicosm signin timetable --list` and the setup page show only the link's host. The link is sent only to its own calendar site.
+- **Removing it:** `unicosm signin timetable --remove <name>` or `--forget` on a computer; **Remove** on `/setup/timetable` or **Forget all sign-ins** in the Worker. Resetting the link on the timetable site, where it offers that, makes every copy useless.
+
+### Panopto API client in the Worker
+
+- **What:** the Client ID and Client Secret of the API client the student creates in their own Panopto account; the refresh and access tokens from signing in on Panopto's own page (authorization code with PKCE, scopes `openid api offline_access`); a sign-in in progress (15 minutes); and the Panopto folder matched to each Moodle course (kept 7 days).
+- **Where:** the `StudentVault`. They are sent only to the profile's Panopto site (`panoptoUrl`).
+- **Who can read it:** the Worker uses them to search folders, list a folder's sessions and download captions (`/api/v1/auth/legacyLogin`, then `GenerateSRT.ashx`). The token acts as the student in Panopto and could do whatever their account may do through Panopto's API; Unicosm's code only makes those reads. The daily cron refreshes the token; when Panopto refuses it, the connection is marked ended and the student connects again.
+- **Removing it:** delete the API client in Panopto (your name, then User Settings, then API Clients), which ends every token it issued; **Disconnect** under Lecture recordings on `/setup` deletes them (with the stored course-to-folder matches); **Forget all sign-ins** deletes everything.
+
+### LibCal study-space pages
+
+- **What is stored:** nothing about the student. Room lists (24 hours) and availability (5 minutes) are cached in memory, on the computer or in the Worker. Requests carry no cookie or credential.
+- **What is requested:** only `GET <baseUrl>/spaces` and `POST <baseUrl>/spaces/availability/grid`, for at most 4 room groups per `study_spaces` call, only when the student asks, with Unicosm's own User-Agent. Booking addresses are never called, and the booking checksums in LibCal's answers are dropped while parsing.
+- **robots.txt:** UCL's library booking site (the profile's `studySpaces.baseUrl`) disallows automated access to the whole site in its `robots.txt` (`Disallow: /` for every user agent, with `Crawl-delay: 10`). Unicosm is not a crawler: it makes a few requests when the student asks, for the same availability their own browser would load, and caches the answer. A university can leave `studySpaces` out of its profile, and a student can leave `studyspaces` out of `UNICOSM_PROVIDERS` (or the profile's `modules`).
 
 ## Reporting a vulnerability
 

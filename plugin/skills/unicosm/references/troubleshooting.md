@@ -43,6 +43,17 @@ The university may use its own branded copy of the Moodle app, which changes the
 
 In always-on (server) setups, an error can include a private, short-lived sign-in link. Show it to the student exactly as given. They open it on any device and sign in; then retry. Links are short-lived, and the sign-in window they open closes after 10 minutes; if it has expired, retry the tool to get a new one, or run `npx -y unicosm-mcp server-link moodle` (or `union`).
 
+## Timetable: "No timetable calendar link is set up yet" or a link "answered HTTP 4xx" / "didn't return a calendar"
+
+- No link yet: `npx -y unicosm-mcp signin timetable` on a computer (the student pastes the link in the terminal, not in chat), or `/setup/timetable` on the Worker. Moodle deadlines still come back meanwhile. Restart the server after adding a link only if it was set through `UNICOSM_TIMETABLE_URL`; the saved file is read on each call.
+- A link that stopped working was probably reset or turned off on the timetable site: copy a fresh one, then `signin timetable` again with the same `--name` (or Remove and add it on `/setup/timetable`).
+- "didn't return a calendar" means the link opens a web page rather than the calendar feed. The student needs the subscribe/sync/iCal link, not the address of the timetable page.
+- `npx -y unicosm-mcp signin timetable --list` shows the saved calendars by host only. If it says `UNICOSM_TIMETABLE_URL` decides the calendars, change that setting instead.
+
+## Study spaces: "the booking site didn't answer normally"
+
+The library's LibCal site refused or changed its answer (for example a 403 or 429). Unicosm doesn't retry; give the student the booking link from the answer and try again later. "No study-space location matches" lists the places to choose from.
+
 ## "Unknown or expired fileId"
 
 File IDs from `moodle_resources` are short-lived. Call `moodle_resources` again and use the new ID.
@@ -60,7 +71,7 @@ Library search for Primo catalogues runs a pinned Python tool through `uv`; Syra
 
 ## A module's tools aren't there
 
-Modules are switched on in setup (`UNICOSM_PROVIDERS` in `settings.env`: `all`, `none`, or a comma list of `recordings,union,readinglists,library,discovery`; when it isn't set, the profile's `modules` list applies). A module stays off, whatever that setting says, when the university profile has no address for it: reading lists need `readingListsUrl`, library needs `library`, Discovery needs `discoveryUrl`, the Union needs `unionUrl`. Add the address to the profile (see [add-a-university.md](add-a-university.md)), run setup again to switch the module on, then restart the server.
+Modules are switched on in setup (`UNICOSM_PROVIDERS` in `settings.env`: `all`, `none`, or a comma list of `recordings,union,readinglists,library,discovery,timetable,studyspaces`; when it isn't set, the profile's `modules` list applies). A module stays off, whatever that setting says, when the university profile has no address for it: reading lists need `readingListsUrl`, library needs `library`, Discovery needs `discoveryUrl`, the Union needs `unionUrl`, study spaces need `studySpaces`. Add the address to the profile (see [add-a-university.md](add-a-university.md)), run setup again to switch the module on, then restart the server.
 
 ## "University profile ... was not found" or "University profile ...: needs a ..."
 
@@ -74,7 +85,7 @@ The relay forwards calls to the computer running `unicosm helper`.
 - `status` should show `Helper settings: present`. If `missing`, run `setup relay` again from the clone.
 - If setup was asked to start the helper at login: Windows uses a Task Scheduler task, macOS a LaunchAgent, Linux a systemd user service. Check that it's enabled.
 - "Local connector is missing required tools" means the helper's local server doesn't offer one of the core tools (status, document cache, Moodle); usually the computer's code is older or newer than the relay. Update both and redeploy the relay with `setup relay`.
-- "<tool> is not switched on for this university/profile" is expected when that module (recordings, Union, reading lists, library, Discovery) is off in this setup; the helper still runs. Switch the module on with `unicosm setup` if the university has it, then restart the helper.
+- "<tool> is not switched on for this university/profile" is expected when that module (recordings, Union, reading lists, library, Discovery, timetable, study spaces) is off in this setup; the helper still runs. Switch the module on with `unicosm setup` if the university has it, then restart the helper.
 
 ## Relay pairing problems
 
@@ -93,7 +104,12 @@ The relay forwards calls to the computer running `unicosm helper`.
 - **Moodle paste: "That link answers a different sign-in."** The link came from an older or a different sign-in attempt. Start again from the button on the setup page and paste the new link.
 - **"That sign-in timed out."** A started Moodle sign-in lasts 20 minutes (a Union one 15). Start again.
 - **Union paste doesn't sign in.** The pasted address must be the union page the browser landed on after the university sign-in, with `#code=` at the end, and must be pasted within 15 minutes. "No sign-in code" almost always means the student tapped the union's own Log in button after landing (or reloaded): start again and copy the address as soon as the union page appears. If the union's sign-in never comes back to an address with `code=`, it uses a form-post sign-in that only the computer route can handle (see [how-it-works.md](how-it-works.md#students-union-account)).
-- **"needs Unicosm running on a computer (the helper)."** Recordings, `document_search` and the library's suggest and cite tools aren't in the Worker. Everything else is.
+- **Recordings: "aren't connected".** Connecting recordings is a separate, optional step on the setup page (Lecture recordings). If Panopto ended the connection (the API client was deleted, or the sign-in was revoked), connect again from the same page.
+- **Recordings: no "API Clients" in Panopto's User Settings.** The university doesn't let students create API clients, so recordings need Unicosm running on a computer (the helper).
+- **Recordings: "Panopto refused the sign-in" or "didn't give a refresh token".** Check the API client's type is "Server-side Web Application" and its redirect URL is exactly the one the setup page shows, then start again. This route is new, so if it still fails, collect the error text for an issue.
+- **Recordings: "need Unicosm running on a computer".** The university's profile has no `panoptoUrl` for the Worker; a computer helper can still answer recordings.
+- **`document_search` finds nothing.** In the Worker it searches only files and transcripts read there (`document_cache_status` shows how many). **Forget all sign-ins** also empties it.
+- **Timetable: "No timetable calendar link is set up yet".** Add the link on `/setup/timetable`; Moodle deadlines work without it.
 - **A file or record is stopped by a bot check.** Some sites challenge requests from Cloudflare's addresses. The error includes the address so the student can open it directly.
 - **Changing university.** Choose it again on the setup page and sign in to that Moodle; the old Moodle sign-in no longer applies.
 

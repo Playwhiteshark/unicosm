@@ -194,6 +194,7 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
       case "/setup/forget": {
         const what = field("what");
         if (what === "moodle" || what === "union" || what === "site" || what === "panopto") await vault.setValue(what, null);
+        if (what === "panopto") await vault.setValue("panoptoFolders", null);
         if (what === "all") await vault.forgetAll();
         return redirect("/setup");
       }

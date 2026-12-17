@@ -36,7 +36,7 @@
  *
  * Runtime-agnostic: no Node or MCP imports; the caller may pass `fetch`, so the
  * same code runs in the Node connector and in a Cloudflare Worker. No retries and
- * no caching here: the caller caches (LibCal's robots.txt asks for Crawl-delay 10).
+ * no caching here: the caller caches (some LibCal sites' robots.txt, UCL's included, has Disallow: / and Crawl-delay 10, so Unicosm fetches only when the student asks, caches, and never crawls).
  */
 
 import { cleanText } from "./syracuse.js";

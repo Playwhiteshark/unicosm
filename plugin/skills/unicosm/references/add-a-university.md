@@ -7,11 +7,13 @@ You build the university-specific parts for the student. Work in this order and 
 | Module | Works where | What it needs |
 |---|---|---|
 | Moodle | any Moodle site with the Moodle mobile app enabled (most are), whatever the university calls it ("intranet", "campus", "VLE") | the Moodle address (check it with [how-it-works.md](how-it-works.md#moodle)) |
-| Lecture recordings | Moodle sites that embed Panopto | nothing extra |
+| Lecture recordings | Moodle sites that embed Panopto | nothing extra on a computer; `panoptoUrl` for the Cloudflare-only Worker (which also needs the university to let students create Panopto API clients) |
+| Timetable | any timetable or calendar with an iCal link; Moodle deadlines everywhere | nothing; `timetable.help` and `timetable.url` only tell the student where to copy the link |
 | Reading lists | Talis Aspire sites (common in the UK) | the Talis address, e.g. `https://<uni>.rl.talis.com` |
 | Library search | Ex Libris Primo VE catalogues | Primo address, view ID (`vid`), tab, scope, institution name |
 | Library search | Archimed Syracuse catalogues (common at French schools) | `"type": "syracuse"` and the catalogue address |
 | Repository records | EPrints repositories (URLs like `/id/eprint/<number>/`) | the repository address |
+| Study spaces | libraries that book rooms with Springshare LibCal | `studySpaces`: the LibCal address, booking link and the bookable locations and groups |
 | Students' Union | built for `studentsunionucl.org`; another union needs `unionUrl` plus the adjustments in [how-it-works.md](how-it-works.md#students-union-account) | the union site address |
 
 A profile is a JSON file at `<settings folder>/profiles/<id>.json`, where `<id>` is lowercase letters, digits and dashes (for example `kings-college-london`). The settings folder is `%APPDATA%\unicosm` (Windows), `~/Library/Application Support/unicosm` (macOS) or `~/.local/share/unicosm` (Linux). If the student ran setup and chose "Somewhere else", a profile with their Moodle address already exists there; edit it rather than starting again.
@@ -23,7 +25,7 @@ The built-in UCL profile (`profiles/ucl.json` in the package or repository) is t
   "name": "UCL",
   "moodleUrl": "https://moodle.ucl.ac.uk",
   "timeZone": "Europe/London",
-  "modules": ["recordings", "union", "readinglists", "library", "discovery"],
+  "modules": ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"],
   "readingListsUrl": "https://ucl.rl.talis.com",
   "library": {
     "baseUrl": "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
@@ -34,11 +36,27 @@ The built-in UCL profile (`profiles/ucl.json` in the package or repository) is t
   },
   "discoveryUrl": "https://discovery.ucl.ac.uk",
   "unionUrl": "https://studentsunionucl.org",
+  "panoptoUrl": "https://ucl.cloud.panopto.eu",
+  "timetable": {
+    "help": "In UCL's online timetable, open your personal timetable, choose Sync Calendar, then Copy URL. It is the same link you may already have added to Google Calendar or Outlook.",
+    "url": "https://timetable.ucl.ac.uk"
+  },
+  "studySpaces": {
+    "type": "libcal",
+    "baseUrl": "https://library-calendars.ucl.ac.uk",
+    "bookingUrl": "https://library-calendars.ucl.ac.uk/r",
+    "advanceDays": 3,
+    "locations": [
+      { "lid": 692, "name": "Science Library", "groups": [{ "gid": 5420, "name": "Single Study Pods" }, { "gid": 5421, "name": "Group Study" }] }
+    ]
+  },
   "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
 }
 ```
 
-Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs an `https://` `baseUrl`; `library.type` is `"primo"` (the default when left out) or `"syracuse"`; a Primo library also needs `vid` and `institutionName` (`tab` and `scope` are optional), a Syracuse library needs nothing else; `modules` and `egressHosts` are lists of strings. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
+(`locations` is cut to one place here; the real file lists 11.)
+
+Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs an `https://` `baseUrl`; `library.type` is `"primo"` (the default when left out) or `"syracuse"`; a Primo library also needs `vid` and `institutionName` (`tab` and `scope` are optional), a Syracuse library needs nothing else; `studySpaces.type` must be `"libcal"` with an `https://` `baseUrl` and `locations` as a list of `{ "lid": <number>, "name": "...", "groups": [{ "gid": <number>, "name": "..." }] }` (`bookingUrl` and `advanceDays` are optional); `timetable` is an object whose `help` is text and whose `url`, if given, starts with `https://`; `modules` and `egressHosts` are lists of strings. The module names are `recordings`, `union`, `readinglists`, `library`, `discovery`, `timetable` and `studyspaces`. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
 
 Finding the values, from public pages only:
 
@@ -54,6 +72,9 @@ Finding the values, from public pages only:
 
   Only `library_search` is available for Syracuse (no `library_record`, `library_suggest` or `library_cite`), and it needs no uv. Results carry title, creators, date, publisher, ISBN, the catalogue's document type, a link to the record page and any online-access links; shelf availability is not in the search results.
 - **Repository:** the EPrints repository's home page address. Check that a record page looks like `<address>/id/eprint/<number>/`.
+- **Recordings without a computer (`panoptoUrl`):** the Panopto site's address, the part before `/Panopto/` when the student opens a recording (for example `https://<uni>.cloud.panopto.eu` or `https://<uni>.hosted.panopto.com`). Whether students may create API clients only shows once signed in (User Settings, API Clients); ask the student to look.
+- **Timetable (`timetable`):** find where the university's timetable offers a calendar feed ("Subscribe", "Sync", "Export", "iCal") from its help pages, and write `help` as one or two sentences in the student's terms: where to click and what to copy. `url` is the timetable site. Never put a student's own calendar link in a profile: it is private.
+- **Study spaces (`studySpaces`):** on the library's room-booking page, a LibCal site has addresses like `https://<host>/spaces?lid=<number>`. `baseUrl` is `https://<host>`; each location's `lid` and its room groups' `gid` values are in the page's location and category drop-downs; `bookingUrl` is the page students book from; `advanceDays` is how far ahead bookings open, if the library says. List only groups students can book (rooms, pods, seats, desks). Read the site's `robots.txt` and terms first and tell the student what they say (step 2).
 - **`egressHosts`:** only for an always-on setup that routes through a home connection; the university's own domains plus its Panopto domain.
 
 Then:
@@ -66,7 +87,7 @@ On Cloudflare only (no computer), the Worker reads the profile from, in order: t
 
 ## 2. Before building something new: find the best way in
 
-When the student wants a system no existing module covers and [how-it-works.md](how-it-works.md) can't adapt (a timetable, another recordings platform, a union site that works differently), look at how the site can be reached before writing code. Routes that the site itself offers to apps are the most stable, so check, roughly in this order:
+When the student wants a system no existing module covers and [how-it-works.md](how-it-works.md) can't adapt (another recordings platform, a room-booking system other than LibCal, a union site that works differently), look at how the site can be reached before writing code. Routes that the site itself offers to apps are the most stable, so check, roughly in this order:
 
 1. **An official API or app sign-in.** A documented student API, an OAuth client the university or vendor lets users create (Panopto, for example, lets users create API clients), or the token route the site's own mobile app uses (like Moodle's).
 2. **An export or feed.** iCal calendars, CSV or RIS exports, RSS.
@@ -87,14 +108,14 @@ These are the conventions the existing modules follow, so a new module fits in w
 
 ## 4. Build it the way existing modules are built
 
-A module that should also work on Cloudflare only needs a fetch-only client (no browser): write it as a pure function that takes `fetchImpl` (like `src/library/syracuse.ts`), call it from the local provider, and from `relay-worker/src/builtin/` for the Worker (`public.ts` for modules without sign-in, `moodle.ts` and `union.ts` for signed-in ones, routing in `runtime.ts`). Call `fetch` unbound (`(input, init) => fetch(input, init)`); Workers reject `fetch` called as a method of another object.
+A module that should also work on Cloudflare only needs a fetch-only client (no browser): write it as a pure function that takes `fetchImpl` (like `src/library/syracuse.ts`), call it from the local provider, and from `relay-worker/src/builtin/` for the Worker (`public.ts` for modules without sign-in, like `study_spaces`; `moodle.ts`, `union.ts`, `panopto.ts` and `timetable.ts` for ones that keep a sign-in or link in the vault; routing in `runtime.ts`). Code that should be shared word for word, like `src/timetable/service.ts`, takes where its state lives as parameters. Call `fetch` unbound (`(input, init) => fetch(input, init)`); Workers reject `fetch` called as a method of another object.
 
 Use the Students' Union module as the model: `src/providers/union.ts` (the provider) and `src/union/browser-client.ts` (the site client) in the repository. The pattern:
 
 - **A provider class** with `register(server)` that registers each tool with `title`, `description`, a `zod` input schema and read-only annotations (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`).
 - **Bounded output.** Return compact text or JSON, capped in size (the Union client caps page text at 40,000 characters and marks it `[truncated]`). Expose only the sections the student needs; leave out sensitive pages such as bank or contact details.
 - **Clear sign-in errors.** When there is no session or it has expired, return an error that tells the student exactly which command to run (for example "Run `unicosm signin <module>` ..., then retry") and that the password is never stored.
-- **Wiring.** A module name in `OPTIONAL_PROVIDERS` (`src/config.ts`), its address in the profile, registration in `src/index.ts` behind `enabled.has(...)`, a `signin` sub-command in `src/cli.ts` if it needs a browser sign-in, and a line in `status`.
+- **Wiring.** A module name in `OPTIONAL_PROVIDERS` (`src/config.ts`) and in setup's `MODULE_TEXT` and `supportedModules` (`src/setup/wizard.ts`), its address in the profile (checked in `validateProfile`, `src/profiles.ts`), registration in `src/index.ts` behind `enabled.has(...)`, the tool names in `PRODUCTION_TOOL_NAMES` (`src/chatgpt/production-tool-policy.ts`) and in a `relay-worker/src/relay-*-tools.ts` file if web assistants should reach it, a `signin` sub-command in `src/cli.ts` if it needs a sign-in or a secret link, and a line in `status`.
 - **Tests with saved pages.** Save the relevant pages as fixtures under `tests/fixtures/`, scrubbed of personal details (names, IDs, emails, student numbers, order numbers; replace with obvious fakes like `Student Example` or `900001`), and test the parser against them, like the `moodle-*.html` fixtures and their tests. Never commit real personal data or session files.
 - Run `npm run check` (typecheck and tests) before handing it over.
 

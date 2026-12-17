@@ -54,7 +54,15 @@ Change only the site-specific parts; the conventions in step 3 of [add-a-univers
 
 **Varies:**
 - **How Panopto is added to courses.** This code expects the `panoptocourseembed` activity. A university that adds Panopto as a Moodle block or as a plain external tool (`lti`) needs a different way to find the folder. Look at the module names in `moodle_course_outline` for a course that has recordings.
-- **The Panopto host.** It is taken from the embedded frame, so no setting is needed.
+- **The Panopto host.** It is taken from the embedded frame, so no setting is needed on a computer.
+
+**The Worker version** (`relay-worker/src/builtin/panopto.ts`, Cloudflare only) uses Panopto's own REST API instead of a browser, with an API client the student creates for their own Panopto account:
+1. On `/setup/recordings` the student creates the API client in Panopto (their name, User Settings, API Clients; type "Server-side Web Application"; CORS origin = the Worker's address; redirect URL `https://<their-worker>/setup/recordings/callback`) and pastes its Client ID and Secret.
+2. The Worker sends them to Panopto's `/Panopto/oauth2/connect/authorize` (authorization code with PKCE, scopes `openid api offline_access`); Panopto redirects back and the Worker keeps a refresh token, refreshed daily by the cron.
+3. For a course it searches Panopto folders (`/Panopto/api/v1/folders/search`) for the Moodle course code or name, preferring this year's folder, and lists that folder's sessions.
+4. Captions: `/Panopto/api/v1/auth/legacyLogin` turns the token into a web session for `GenerateSRT.ashx`.
+
+It needs `panoptoUrl` in the profile (the Panopto site, e.g. `https://<uni>.cloud.panopto.eu`). Whether students may create API clients is a per-university Panopto setting: if the student sees no API Clients page under User Settings, it is off and recordings need a computer. A course whose Panopto folder is named differently from its Moodle course may not be found. This route has not yet been tried against a live university.
 
 ## Reading lists, library search, repository records
 
@@ -126,15 +134,33 @@ How to check another union: open its sign-in start without following redirects a
 
 A university with no separate union site (or whose union account lives inside Moodle or the university portal) has nothing for this module to read; that would be a different module.
 
+## Timetable
+
+**How it works** (`src/timetable/`): the student's own calendar (iCal, `.ics`) links, fetched over https (`webcal://` is rewritten) and parsed with `ical.js`, plus their Moodle deadlines from `core_calendar_get_action_events_by_timesort`. Up to 5 links, refreshed at most every 30 minutes. On a computer the links are in `<settings folder>/timetable.json` (`unicosm signin timetable`); in the Worker they're in the `StudentVault` (`/setup/timetable`).
+
+**The same everywhere:** any calendar that publishes an iCal link works, including Google Calendar ("Secret address in iCal format") and Outlook calendars. Moodle deadlines work wherever the Moodle tools do.
+
+**Varies:** where the university's timetable shows its link ("Subscribe", "Sync", "Export", "iCal", "Add to calendar"), and how events are titled. Put the student-facing directions in the profile's `timetable.help` and the timetable site in `timetable.url`. The module code is guessed from titles with a pattern like `COMP0202`; a university with a different code format gets events without a module code, which still match by title words. A timetable that only offers a PDF or a signed-in web page has no link to use.
+
+## Library study spaces
+
+**How it works** (`src/library/libcal.ts`, `src/library/study-spaces.ts`): Springshare LibCal's public pages, `GET <base>/spaces?lid=<location>&gid=<group>` (an HTML page whose inline script lists the bookable items) and `POST <base>/spaces/availability/grid` (JSON slots). Read-only: booking endpoints are never called and booking checksums are dropped. At most 4 groups per call; room lists are cached 24 hours, availability 5 minutes.
+
+**Varies:** the LibCal address, and which locations (`lid`) and groups (`gid`) are bookable spaces. To find them, open the library's room-booking page: its address is `https://<host>/spaces?lid=<number>`, the page's location and category drop-downs give each `lid` and `gid`, and the booking link students use is the profile's `bookingUrl`. Check the site's `robots.txt` and terms and tell the student what they say (see step 2 of [add-a-university.md](add-a-university.md)). Libraries that book rooms with another system (Skedda, Resource Booker, their own pages) need a new module.
+
 ## The Cloudflare-only Worker
 
 Code: `relay-worker/src/builtin/`. When the relay's owner account has no always-on runtime (`RUNTIME_URL`), `runtime.ts` answers tools inside the Worker:
 - **Moodle** (`moodle.ts`): the same web-service calls and token client as the local server, with the token from the setup page. Selected files are converted to text with Workers AI `toMarkdown` (free for documents), up to 25 MB per file.
+- **Document cache** (`documents.ts`): the text of files read with `moodle_read_resource` and of recording transcripts, in SQLite FTS5 tables in the vault, for `document_search` (at most 300 documents / 40 million characters, oldest dropped first).
+- **Recordings** (`panopto.ts`): through the student's own Panopto API client, as described above.
 - **Union** (`union.ts`): as described above.
-- **Reading lists, library, repository** (`public.ts`): the same Talis and Discovery handlers as the local server, Primo VE search and record lookups, and Syracuse search.
-- **Not in the Worker:** recordings, the document cache, `library_suggest` and `library_cite`. These go to the computer helper when one is connected, and otherwise say they need it.
+- **Timetable** (`timetable.ts`): the shared timetable code, with the links from the setup page.
+- **Reading lists, library, repository, study spaces** (`public.ts`): the same Talis and Discovery handlers as the local server; Primo VE search, record, suggestions and citations (`src/library/citations.ts`, ported from primo-mcp-server); Syracuse search; and LibCal study spaces.
 
-Sign-ins and short-lived file IDs live in the `StudentVault` Durable Object, one per account (`vault.ts`). The `/setup` pages (`pages.ts`) open with the pairing code or with a signed link valid for 2 hours (`links.ts`), which tool errors include when a sign-in is missing. A cron (`23 5 * * *`) checks the Moodle token and visits the Union daily (`dailyCheck`).
+There is no list of computer-only tools. When the Worker has nothing for a call (recordings not connected, no documents read in the Worker, no calendar link and no Moodle, a sign-in only on the computer) and a computer helper is connected, the call goes to the helper.
+
+Sign-ins, timetable links, the document cache and short-lived file IDs live in the owner's `StudentVault` Durable Object (`vault.ts`); a relay serves one student. The `/setup` pages (`pages.ts`) open with the pairing code or with a signed link valid for 2 hours (`links.ts`), which tool errors include when a sign-in is missing. A cron (`23 5 * * *`) checks the Moodle token, visits the Union and refreshes the Panopto token daily (`dailyCheck`).
 
 Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `moodle_find_activity` across many courses is the heaviest call.
 
@@ -150,7 +176,9 @@ What tends to vary, and how to tell from public pages:
 | Moodle sign-in | single sign-on (Microsoft, Google, Shibboleth/SAML, CAS), or Moodle's own form | all, through `launch.php`; plain form also through `login/token.php` | public config `typeoflogin`, `showloginform`, `identityproviders` |
 | Moodle app | standard app or the university's own branded app | both | public config `tool_mobile_androidappid`, `tool_mobile_setuplink` |
 | Bot check in front of Moodle | none, Cloudflare, another vendor | web service usually exempt | a "Just a moment" or "checking your browser" page on `/login/index.php` |
-| Recordings | Panopto, Echo360, Kaltura, YuJa, Moodle-hosted video | Panopto (`panoptocourseembed`) | module names in `moodle_course_outline` |
+| Recordings | Panopto, Echo360, Kaltura, YuJa, Moodle-hosted video | Panopto (`panoptocourseembed` on a computer; in the Worker, where students may create Panopto API clients) | module names in `moodle_course_outline`; API Clients under Panopto's User Settings |
+| Timetable | iCal subscribe/sync link, PDF only, signed-in web page only | any iCal link | a "Subscribe", "Sync" or "iCal" option on the student's timetable |
+| Study-space booking | Springshare LibCal, Skedda, other booking systems | LibCal | the booking page's address (`/spaces?lid=` is LibCal) and footer |
 | Reading lists | Talis Aspire, Ex Libris Leganto, lists inside Moodle | Talis | the reading list site's address and footer |
 | Library catalogue | Ex Libris Primo VE, Archimed Syracuse, EBSCO EDS, ProQuest Summon, OCLC WorldCat Discovery, Koha and other OPACs | Primo VE, Syracuse | the catalogue's address (`/discovery/search?vid=` is Primo VE), page footer, the JSON its pages load |
 | Repository | EPrints, DSpace, Pure | EPrints | record addresses (`/id/eprint/`, `/handle/`, `/portal/en/publications/`) |

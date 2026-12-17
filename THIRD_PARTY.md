@@ -75,6 +75,10 @@ This library replaces format-specific home-grown parsers. Upgrade deliberately b
 
 The exact commit is intentional: do not replace it with an unpinned branch or `latest` merely for convenience. Review and deliberately advance the pin when needed.
 
+### Citation formatting ported for the Worker
+
+The Cloudflare Worker cannot run the Python child, so `library_cite` there uses `src/library/citations.ts`: a TypeScript port of the citation formatting (`src/primo_mcp_server/citations.py`) and record parsing (`models.py`) of the same pinned commit, so citations read the same in both places. The file keeps upstream's MIT licence notice (copyright Gehe Haridas). When the pin moves, compare upstream's citation code with the port. `library_suggest` in the Worker calls Primo VE's public `suggest` endpoint directly and copies no code.
+
 ## MCP TypeScript SDK
 
 - Upstream: Model Context Protocol TypeScript SDK
@@ -91,6 +95,16 @@ The v2 split packages are used for the parent even though some child MCPs still 
 
 No custom secret-file parser is maintained in this project. `.env.example` contains variable names/default public endpoints only; real credentials belong only in local settings/process environment state.
 
+## `ical.js`
+
+- Upstream: `kewisch/ical.js`.
+- Package: `ical.js@2.2.1` (exact pin).
+- Licence: MPL-2.0. Used unmodified as a dependency; no source is copied.
+- Runtime use: the timetable module (`src/timetable/ical.ts`) parses the student's calendar (`.ics`) feeds and expands repeating events, cancellations and moved occurrences, on a computer and in the Cloudflare Worker.
+- Why reused: recurrence rules, time zones and exceptions are where hand-written iCalendar parsers usually go wrong.
+
+Upgrade deliberately and rerun `tests/timetable.test.ts`.
+
 ## `zod`
 
 Used only for MCP input schemas/validation.
@@ -104,6 +118,6 @@ Used only for MCP input schemas/validation.
 
 The agent exposes no listener and uses this dependency only for the framed tunnel transport. Keep the version pinned and review its changelog/API before upgrading.
 
-## No copied upstream source
+## Copied upstream source
 
-This repository does not vendor source from the Moodle or Primo MCPs. They remain independent dependencies/processes with their own licence notices and update history. If upstream source is ever copied or substantially modified here, preserve the applicable copyright/licence notice and document exactly what was imported.
+This repository does not vendor the Moodle or Primo MCPs; they remain independent dependencies/processes with their own licence notices and update history. The one exception is the citation port in `src/library/citations.ts` (see [Citation formatting ported for the Worker](#citation-formatting-ported-for-the-worker)), which keeps upstream's MIT notice. If upstream source is copied or substantially modified here again, preserve the applicable copyright/licence notice and document exactly what was imported.

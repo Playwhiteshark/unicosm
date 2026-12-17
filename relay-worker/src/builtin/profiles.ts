@@ -51,7 +51,7 @@ export function resolveProfile(env: ProfileEnv, site: SiteChoice | undefined): W
   }
   const moodleUrl = profile?.moodleUrl ?? site?.moodleUrl ?? env.MOODLE_URL?.trim();
   if (!profile && !moodleUrl) return null;
-  profile ??= { id: "moodle", name: "Moodle", modules: [] };
+  profile ??= { id: "moodle", name: "Moodle", modules: ["timetable"] };
   if (moodleUrl) profile.moodleUrl = moodleUrl.replace(/\/+$/, "");
   profile.timeZone = profile.timeZone ?? site?.timeZone ?? env.TIME_ZONE ?? "UTC";
   return profile;
