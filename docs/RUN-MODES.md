@@ -197,11 +197,11 @@ Run `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if
 
 Setup writes assistant settings that start `npx -y unicosm-mcp@<version> serve`, pinned to the version that ran setup, so running a newer setup moves every assistant to the new version. If you added Unicosm to an assistant by hand with an unpinned `npx -y unicosm-mcp serve`, npx can keep starting the copy it downloaded first: use `unicosm-mcp@latest` in that line, or run setup. The Claude Code plugin pins the version of each plugin release.
 
-### Upgrading to 1.0: new tool names
+### Upgrading to 0.7: new tool names
 
-1.0 names the learning-platform tools by what they do, not by Moodle, so another platform can sit behind the same names later and an assistant never sees tools for a platform the student doesn't use:
+0.7 names the learning-platform tools by what they do, not by Moodle, so another platform can sit behind the same names later and an assistant never sees tools for a platform the student doesn't use:
 
-| Before 1.0 | From 1.0 |
+| Before 0.7 | From 0.7 |
 |---|---|
 | `moodle_status` | `learning_platform_status` |
 | `moodle_courses` | `courses` |
@@ -220,7 +220,7 @@ Setup writes assistant settings that start `npx -y unicosm-mcp@<version> serve`,
 
 There are no aliases for the old names. When you update:
 
-- Update the computer and the Worker together: a helper and a Worker on different sides of 1.0 don't know each other's tool names.
+- Update the computer and the Worker together: a helper and a Worker on different sides of 0.7 don't know each other's tool names.
 - ChatGPT keeps its own copy of an app's tools: open the app in ChatGPT's settings and refresh its tools (or reconnect it).
 - Saved instructions, prompts or permission rules that name an old tool (for example Claude Code's `mcp__unicosm__moodle_courses`) need the new name.
 
