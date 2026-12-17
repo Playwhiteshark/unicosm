@@ -29,7 +29,7 @@ const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: 
  * (a sign-in, recordings, calendar links, or documents read there) while the
  * Worker has nothing of its own for it.
  */
-export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall, helperOnline: () => Promise<boolean> = async () => false): Promise<DeviceToolResult | null> {
+export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall): Promise<DeviceToolResult | null> {
   if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return null;
   const vault = vaultFor(env, accountId);
   const state = await readVault(vault);
@@ -39,8 +39,6 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
   const hint = async () => `Open this private link on any device to sign in (it works for 2 hours): ${await setupLink(origin, env.PAIRING_SECRET, accountId)}`;
 
   if (call.tool === "connector_status") {
-    // A connected computer with the Worker not signed in to anything: the computer's status is the useful one.
-    if (!moodleReady && !unionReady && await helperOnline()) return null;
     return done(call, { ok: true, text: JSON.stringify({
       runtime: "cloudflare-worker",
       ...(await versionStatus(UNICOSM_VERSION, "worker", { check: (env as { UNICOSM_UPDATE_CHECK?: string }).UNICOSM_UPDATE_CHECK })),
@@ -63,15 +61,12 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
 
   if (MOODLE_TOOLS.has(call.tool)) {
     if (!state.moodle && !profile.moodleUrl) return null;
-    // Signed in only on the computer: let the connected helper answer.
-    if (!moodleReady && await helperOnline()) return null;
     return done(call, await runMoodleTool({ profile, state, vault, ...(env.AI ? { ai: env.AI } : {}), signinHint: hint }, call.tool, call.arguments));
   }
 
   if (UNION_TOOLS.has(call.tool)) {
     if (!moduleOn(profile, "union")) return done(call, { ok: false, error: `${call.tool} is not switched on for ${profile.name}.` });
     const signin = state.union;
-    if (!unionReady && await helperOnline()) return null;
     if (!signin || signin.invalidSince) return done(call, { ok: false, error: `The Students' Union isn't signed in${signin?.invalidSince ? " any more (the site ended the sign-in)" : ""}. ${await hint()}` });
     const outcome = await runUnionTool(signin, call.tool, call.arguments);
     if (outcome.ok || outcome.signin) await vault.setValue("union", outcome.ok ? outcome.signin : outcome.signin!);
@@ -84,8 +79,6 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
 
   if (RECORDING_TOOLS.has(call.tool)) {
     const panopto = state.panopto && !state.panopto.invalidSince && state.panopto.siteUrl === profile.panoptoUrl ? state.panopto : undefined;
-    // Recordings set up only on a computer: let the connected helper answer.
-    if (!panopto && await helperOnline()) return null;
     if (!moduleOn(profile, "recordings")) return done(call, { ok: false, error: `Lecture recordings aren't switched on for ${profile.name}.` });
     if (!profile.panoptoUrl) return done(call, { ok: false, error: `Lecture recordings for ${profile.name} need Unicosm running on a computer (the helper), which isn't connected right now; this university's profile has no Panopto address for the Worker.` });
     if (!panopto) return done(call, { ok: false, error: `Lecture recordings aren't connected${state.panopto?.invalidSince ? " any more (Panopto ended the sign-in)" : ""}. It's a one-time step on the setup page (Lecture recordings). ${await hint()}` });
@@ -99,15 +92,11 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
 
   if (TIMETABLE_TOOLS.has(call.tool)) {
     if (!moduleOn(profile, "timetable")) return done(call, { ok: false, error: `The timetable isn't switched on for ${profile.name}.` });
-    // Nothing set up in the Worker but a computer is connected: it may hold the calendar link.
-    if (!state.timetable?.length && !moodleReady && await helperOnline()) return null;
     return done(call, await runTimetableTool(timetableService(profile, state, vault, hint), call.tool, call.arguments));
   }
 
   if (DOCUMENT_TOOLS.has(call.tool)) {
-    // Files read on the computer are in the computer's own cache: ask it when the Worker has read nothing itself.
     const status = await vault.documentCacheStatus();
-    if (!status.cachedDocuments && await helperOnline()) return null;
     if (call.tool === "document_cache_status") return done(call, { ok: true, text: JSON.stringify(status, null, 2) });
     const args = call.arguments;
     const query = String(args.query ?? "").trim();
