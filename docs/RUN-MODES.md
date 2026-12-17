@@ -114,7 +114,7 @@ Once a university is chosen on `/setup`, the Worker answers the public tools its
 
 **Lecture recordings.** The Worker reads Panopto through Panopto's own API, with an API client the student creates for their own account once. `/setup/recordings` walks them through it:
 
-1. In Panopto: their name, then User Settings, then API Clients, then Create new API Client.
+1. In Panopto: their name, then User Settings, then API Clients, then Create a new API Client.
 2. Client type **Server-side Web Application**; CORS origin `https://<your-worker>`; redirect URL `https://<your-worker>/setup/recordings/callback` (the page shows both with copy buttons).
 3. Paste the Client ID and Client Secret on the page, then sign in on Panopto's own page and allow access. Panopto sends the browser back to the Worker.
 

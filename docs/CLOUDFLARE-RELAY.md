@@ -52,7 +52,7 @@ All exposed tools are read-only with respect to authoritative provider data. Mos
 | `runtime.ts` | `runBuiltin` decides whether the Worker answers a call; `dailyCheck` is the cron job |
 | `vault.ts` | `StudentVault` Durable Object: the chosen university, Moodle token and site, union cookies, Panopto API client and tokens, timetable links and parsed timetable, sign-ins in progress, short-lived file IDs, and the document cache |
 | `documents.ts` | the document cache: SQLite FTS5 tables in the vault, for `document_search` and `document_cache_status` |
-| `panopto.ts` | lecture recordings through the student's own Panopto API client (OAuth with PKCE, redirect back to `/setup/recordings/callback`) |
+| `panopto.ts` | lecture recordings through the student's own Panopto API client (OAuth authorization code, redirect back to `/setup/recordings/callback`) |
 | `timetable.ts` | `timetable_events` and `timetable_next` on the shared timetable service, with links and cache in the vault |
 | `pages.ts`, `links.ts` | the `/setup` pages, their pairing-code unlock, 2-hour signed links and 30-day cookie |
 | `moodle.ts` | Moodle sign-in (pasted app link, bare token, or `login/token.php` where allowed) and the Moodle tools, on the same `TokenMoodleClient` and read-only allowlist as the connector |

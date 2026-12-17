@@ -176,7 +176,7 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         const clientId = field("clientId");
         const clientSecret = field("clientSecret");
         if (!/^[0-9a-f-]{36}$/i.test(clientId) || clientSecret.length < 16) return recordingsPage(profile, origin, state, "Paste the Client ID (a long code with dashes) and the Client Secret from the API client you made in Panopto.");
-        const { pending, authorizeUrl } = await startPanoptoSignin(profile.panoptoUrl, origin, clientId, clientSecret);
+        const { pending, authorizeUrl } = startPanoptoSignin(profile.panoptoUrl, origin, clientId, clientSecret);
         await vault.setValue("pendingPanopto", pending);
         return redirect(authorizeUrl);
       }
@@ -339,7 +339,7 @@ ${error ? `<p class="bad">${h(error)}</p>` : ""}
 <p class="note">Panopto, where the recordings live, lets each user make a key for apps they use. You make one for your own Worker once; after that, Panopto sends you straight back here.</p>
 <section><ol>
 <li>Open Panopto and sign in the way you normally reach your recordings.<a class="button" href="${h(panopto)}/Panopto/Pages/Home.aspx" target="_blank" rel="noopener">Open Panopto</a></li>
-<li>Tap your name (top right) → <b>User Settings</b> → <b>API Clients</b> → <b>Create new API Client</b>.</li>
+<li>Tap your name (top right) → <b>User Settings</b> → <b>API Clients</b> → <b>Create a new API Client</b>.</li>
 <li>Client name: <b>Unicosm</b>. Client type: <b>Server-side Web Application</b>.</li>
 <li>CORS Origin URL:${copy("cors", origin)}</li>
 <li>Redirect URL:${copy("redir", redirectUrl)}</li>

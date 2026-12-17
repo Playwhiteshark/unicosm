@@ -65,7 +65,6 @@ export interface PendingPanopto {
   clientId: string;
   clientSecret: string;
   state: string;
-  verifier: string;
   expiresAt: number;
 }
 

@@ -15,15 +15,15 @@ test("folder matching prefers this year's folder for the course", () => {
   assert.equal(folderScore("WXYZ0002 Something else", course), 0);
 });
 
-test("sign-in uses PKCE and redirects back to the Worker", async () => {
-  const { pending, authorizeUrl } = await startPanoptoSignin(SITE, "https://worker.example", "client-id", "secret-secret-secret");
+test("sign-in redirects back to the Worker with a one-time state and no PKCE (Panopto refuses it)", () => {
+  const { pending, authorizeUrl } = startPanoptoSignin(SITE, "https://worker.example", "client-id", "secret-secret-secret");
   const url = new URL(authorizeUrl);
   assert.equal(url.origin + url.pathname, `${SITE}/Panopto/oauth2/connect/authorize`);
   assert.equal(url.searchParams.get("redirect_uri"), "https://worker.example/setup/recordings/callback");
-  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(url.searchParams.get("code_challenge"), null);
   assert.equal(url.searchParams.get("scope"), "openid api offline_access");
   assert.equal(url.searchParams.get("state"), pending.state);
-  assert.ok(pending.verifier.length >= 43);
+  assert.ok(pending.state.length >= 20);
 });
 
 function fakeVault() {

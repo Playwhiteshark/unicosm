@@ -58,7 +58,7 @@ Change only the site-specific parts; the conventions in step 3 of [add-a-univers
 
 **The Worker version** (`relay-worker/src/builtin/panopto.ts`, Cloudflare only) uses Panopto's own REST API instead of a browser, with an API client the student creates for their own Panopto account:
 1. On `/setup/recordings` the student creates the API client in Panopto (their name, User Settings, API Clients; type "Server-side Web Application"; CORS origin = the Worker's address; redirect URL `https://<their-worker>/setup/recordings/callback`) and pastes its Client ID and Secret.
-2. The Worker sends them to Panopto's `/Panopto/oauth2/connect/authorize` (authorization code with PKCE, scopes `openid api offline_access`); Panopto redirects back and the Worker keeps a refresh token, refreshed daily by the cron.
+2. The Worker sends them to Panopto's `/Panopto/oauth2/connect/authorize` (authorization code with the client secret and a one-time state; Panopto refuses PKCE for this client type; scopes `openid api offline_access`); Panopto redirects back and the Worker keeps a refresh token, refreshed daily by the cron.
 3. For a course it searches Panopto folders (`/Panopto/api/v1/folders/search`) for the Moodle course code or name, preferring this year's folder, and lists that folder's sessions.
 4. Captions: `/Panopto/api/v1/auth/legacyLogin` turns the token into a web session for `GenerateSRT.ashx`.
 

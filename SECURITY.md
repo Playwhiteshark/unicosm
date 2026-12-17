@@ -134,7 +134,7 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 
 ### Panopto API client in the Worker
 
-- **What:** the Client ID and Client Secret of the API client the student creates in their own Panopto account; the refresh and access tokens from signing in on Panopto's own page (authorization code with PKCE, scopes `openid api offline_access`); a sign-in in progress (15 minutes); and the Panopto folder matched to each Moodle course (kept 7 days).
+- **What:** the Client ID and Client Secret of the API client the student creates in their own Panopto account; the refresh and access tokens from signing in on Panopto's own page (authorization code with the client secret and a one-time state; Panopto refuses PKCE for this client type; scopes `openid api offline_access`); a sign-in in progress (15 minutes); and the Panopto folder matched to each Moodle course (kept 7 days).
 - **Where:** the `StudentVault`. They are sent only to the profile's Panopto site (`panoptoUrl`).
 - **Who can read it:** the Worker uses them to search folders, list a folder's sessions and download captions (`/api/v1/auth/legacyLogin`, then `GenerateSRT.ashx`). The token acts as the student in Panopto and could do whatever their account may do through Panopto's API; Unicosm's code only makes those reads. The daily cron refreshes the token; when Panopto refuses it, the connection is marked ended and the student connects again.
 - **Removing it:** delete the API client in Panopto (your name, then User Settings, then API Clients), which ends every token it issued; **Disconnect** under Lecture recordings on `/setup` deletes them (with the stored course-to-folder matches); **Forget all sign-ins** deletes everything.

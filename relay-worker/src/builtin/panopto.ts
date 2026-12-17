@@ -19,9 +19,7 @@ export const panoptoCallbackPath = "/setup/recordings/callback";
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-export async function startPanoptoSignin(siteUrl: string, origin: string, clientId: string, clientSecret: string): Promise<{ pending: PendingPanopto; authorizeUrl: string }> {
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+export function startPanoptoSignin(siteUrl: string, origin: string, clientId: string, clientSecret: string): { pending: PendingPanopto; authorizeUrl: string } {
   const state = base64url(crypto.getRandomValues(new Uint8Array(16)));
   const authorize = new URL(`${siteUrl}/Panopto/oauth2/connect/authorize`);
   authorize.searchParams.set("client_id", clientId);
@@ -29,9 +27,10 @@ export async function startPanoptoSignin(siteUrl: string, origin: string, client
   authorize.searchParams.set("redirect_uri", `${origin}${panoptoCallbackPath}`);
   authorize.searchParams.set("scope", SCOPES);
   authorize.searchParams.set("state", state);
-  authorize.searchParams.set("code_challenge", challenge);
-  authorize.searchParams.set("code_challenge_method", "S256");
-  return { pending: { siteUrl, clientId, clientSecret, state, verifier, expiresAt: Date.now() + 15 * 60_000 }, authorizeUrl: authorize.toString() };
+  // No PKCE: Panopto refuses the code exchange for a "Server-side Web
+  // Application" client when a code_verifier is sent (checked on UCL's site,
+  // Dec 2026). The client secret plus a one-time state protect the exchange.
+  return { pending: { siteUrl, clientId, clientSecret, state, expiresAt: Date.now() + 15 * 60_000 }, authorizeUrl: authorize.toString() };
 }
 
 interface TokenResponse { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string }
@@ -59,7 +58,6 @@ export async function finishPanoptoSignin(pending: PendingPanopto, origin: strin
     redirect_uri: `${origin}${panoptoCallbackPath}`,
     client_id: pending.clientId,
     client_secret: pending.clientSecret,
-    code_verifier: pending.verifier,
   });
   if (!tokens.refresh_token) throw new Error("Panopto didn't give a refresh token. In the API client, check the type is \"Server-side Web Application\".");
   return {
@@ -163,7 +161,8 @@ async function courseFolder(ctx: PanoptoContext, token: string): Promise<{ folde
 
 async function listRecordings(ctx: PanoptoContext, token: string) {
   const folder = await courseFolder(ctx, token);
-  const recordings: Array<RecordingSummary & { viewerUrl?: string }> = [];
+  // Panopto's REST API doesn't say whether captions exist, so hasCaptions is left out.
+  const recordings: Array<Omit<RecordingSummary, "hasCaptions"> & { viewerUrl?: string }> = [];
   for (let pageNumber = 0; pageNumber < 6; pageNumber += 1) {
     const page = await api<{ Results?: ApiSession[] }>(ctx.signin.siteUrl, token, `/folders/${folder.folderId}/sessions?pageNumber=${pageNumber}&sortField=CreatedDate&sortOrder=Desc`);
     const rows = page.Results ?? [];
@@ -174,7 +173,6 @@ async function listRecordings(ctx: PanoptoContext, token: string) {
         title: row.Name || "Untitled recording",
         ...(row.StartTime ? { recordedAt: new Date(row.StartTime).toISOString() } : {}),
         ...(typeof row.Duration === "number" ? { durationMinutes: Math.round(row.Duration / 60) } : {}),
-        hasCaptions: false,
         ...(row.Urls?.ViewerUrl ? { viewerUrl: row.Urls.ViewerUrl } : {}),
       });
     }
