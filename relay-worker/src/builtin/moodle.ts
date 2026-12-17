@@ -114,6 +114,8 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
   }
   const client = new TokenMoodleClient(new MoodleWsClient({ siteUrl: signin.siteUrl, token: signin.token, timeoutMs: 25_000, maxDownloadBytes: 25 * 1024 * 1024 }), {
     timeZone: ctx.profile.timeZone ?? "UTC",
+    // Workers Free: 50 outside requests per call, and each quiz takes a few.
+    maxQuizzesPerCall: 10,
   });
   try {
     switch (tool) {

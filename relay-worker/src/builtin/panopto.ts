@@ -163,6 +163,8 @@ async function listRecordings(ctx: PanoptoContext, token: string) {
   const folder = await courseFolder(ctx, token);
   // Panopto's REST API doesn't say whether captions exist, so hasCaptions is left out.
   const recordings: Array<Omit<RecordingSummary, "hasCaptions"> & { viewerUrl?: string }> = [];
+  // Workers Free allows 50 outside requests per call: read at most 6 pages (150 recordings, newest first).
+  let more = false;
   for (let pageNumber = 0; pageNumber < 6; pageNumber += 1) {
     const page = await api<{ Results?: ApiSession[] }>(ctx.signin.siteUrl, token, `/folders/${folder.folderId}/sessions?pageNumber=${pageNumber}&sortField=CreatedDate&sortOrder=Desc`);
     const rows = page.Results ?? [];
@@ -177,9 +179,10 @@ async function listRecordings(ctx: PanoptoContext, token: string) {
       });
     }
     if (rows.length < 25) break;
+    if (pageNumber === 5) more = true;
   }
   recordings.sort((a, b) => (b.recordedAt ?? "").localeCompare(a.recordedAt ?? ""));
-  return { folder, recordings };
+  return { folder, recordings, more };
 }
 
 /** Panopto's caption download still uses its web cookie; the API swaps the bearer token for one. */
@@ -207,11 +210,12 @@ async function fetchCaptions(siteUrl: string, cookie: string, recordingId: strin
 export async function runRecordingsTool(ctx: PanoptoContext, tool: string, args: Record<string, unknown>): Promise<ToolText> {
   try {
     if (tool === "moodle_recordings") {
-      const { folder, recordings } = await withToken(ctx, (token) => listRecordings(ctx, token));
+      const { folder, recordings, more } = await withToken(ctx, (token) => listRecordings(ctx, token));
       return { ok: true, text: JSON.stringify({
         courseId: ctx.course.id,
         panoptoFolder: folder.name,
         recordingCount: recordings.length,
+        ...(more ? { olderNotListed: "Only the newest 150 recordings in this folder are listed (a Cloudflare Worker limit); older ones exist. Unicosm on a computer lists them all." } : {}),
         recordings,
         note: "Use moodle_recording_transcript with a recordingId to read a recording's captions. Captions are Panopto's automatic transcription and may contain errors.",
       }, null, 2) };

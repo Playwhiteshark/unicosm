@@ -40,7 +40,13 @@ export async function runPublicTool(profile: WorkerProfile, tool: string, args: 
   if (tool === "study_spaces") {
     if (!profile.studySpaces || !profile.modules.includes("studyspaces")) return null;
     try {
-      const value = await new StudySpacesService(profile.studySpaces, { timeZone: profile.timeZone ?? "UTC", userAgent: UA }).run(studySpacesInput.parse(args));
+      const value = await new StudySpacesService(profile.studySpaces, {
+        timeZone: profile.timeZone ?? "UTC",
+        userAgent: UA,
+        // Workers Free: 50 outside requests per call. A computer has no cap.
+        maxGroupsPerCall: 4,
+        maxPages: 3,
+      }).run(studySpacesInput.parse(args));
       return { ok: true, text: JSON.stringify(value, null, 2) };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };

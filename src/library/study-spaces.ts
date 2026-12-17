@@ -22,7 +22,7 @@ export interface StudySpacesProfile {
 }
 
 export const studySpacesInput = z.object({
-  location: z.string().optional().describe("Library or building name (or part of it). Leave out to list the places."),
+  location: z.string().optional().describe("Library or building name (or part of it), or \"all\" for every place. Leave out to list the places."),
   date: z.string().optional().describe("today, tomorrow or YYYY-MM-DD (bookings open a few days ahead). Default today."),
   from: z.string().regex(/^\d{1,2}:\d{2}$/).optional().describe("HH:MM, earliest start"),
   to: z.string().regex(/^\d{1,2}:\d{2}$/).optional().describe("HH:MM, latest end"),
@@ -32,11 +32,12 @@ export const studySpacesInput = z.object({
 });
 
 export const STUDY_SPACES_DESCRIPTION =
-  "Free bookable study spaces (group study rooms, pods, seats) at the university's libraries for a day and time, from the library's public booking system. Read-only: gives booking links, never books. Call with no location to list the places.";
+  "Free bookable study spaces (group study rooms, pods, seats) at the university's libraries for a day and time, from the library's public booking system. Read-only: gives booking links, never books. Call with no location to list the places, or location \"all\" to check every place at once.";
 
 const SPACES_TTL_MS = 24 * 60 * 60_000;
 const GRID_TTL_MS = 5 * 60_000;
-const MAX_GROUPS_PER_CALL = 4;
+// Room groups checked at the same time.
+const CONCURRENCY = 4;
 const cache = new Map<string, { at: number; value: unknown }>();
 
 async function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
@@ -65,7 +66,12 @@ function localDate(value: string | undefined, timeZone: string, now = new Date()
 }
 
 export class StudySpacesService {
-  constructor(private readonly profile: StudySpacesProfile, private readonly options: { timeZone: string; fetchImpl?: FetchLike; userAgent?: string; now?: () => Date }) {}
+  /**
+   * maxGroupsPerCall and maxPages exist for the Cloudflare Worker (Workers Free
+   * allows 50 outside requests per call); on a computer there is no cap and the
+   * booking grid is read to LibCal's default depth.
+   */
+  constructor(private readonly profile: StudySpacesProfile, private readonly options: { timeZone: string; fetchImpl?: FetchLike; userAgent?: string; now?: () => Date; maxGroupsPerCall?: number; maxPages?: number }) {}
 
   private base() {
     return { baseUrl: this.profile.baseUrl, ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {}), ...(this.options.userAgent ? { userAgent: this.options.userAgent } : {}) };
@@ -77,27 +83,29 @@ export class StudySpacesService {
       return {
         places: this.profile.locations.map((l) => ({ location: l.name, spaces: l.groups.map((g) => `${g.name} (${groupKind(g.name)})`) })),
         bookingUrl,
-        note: "Call again with a location (and optionally date, from, to, kind, minCapacity).",
+        note: "Call again with a location, or \"all\" for every place (and optionally date, from, to, kind, minCapacity).",
       };
     }
     const wanted = input.location.trim().toLowerCase();
-    const matches = this.profile.locations.filter((l) => l.name.toLowerCase().includes(wanted) || String(l.lid) === wanted);
+    const matches = wanted === "all" || wanted === "everywhere"
+      ? this.profile.locations
+      : this.profile.locations.filter((l) => l.name.toLowerCase().includes(wanted) || String(l.lid) === wanted);
     if (!matches.length) throw new Error(`No study-space location matches "${input.location}". Places: ${this.profile.locations.map((l) => l.name).join("; ")}.`);
     const date = localDate(input.date, this.options.timeZone, this.options.now?.());
     const groups = matches.flatMap((location) => location.groups
       .filter((g) => input.kind === "any" || groupKind(g.name) === input.kind)
       .map((group) => ({ location, group })));
     if (!groups.length) throw new Error(`${matches.map((l) => l.name).join(", ")} has no ${input.kind === "group" ? "group rooms" : "single spaces"}. Try kind "any".`);
-    const chosen = groups.slice(0, MAX_GROUPS_PER_CALL);
+    const chosen = groups.slice(0, this.options.maxGroupsPerCall ?? groups.length);
 
     const results: Array<{ location: string; space: string; free: Array<Omit<LibCalFreeBlock, "itemId" | "eid" | "gid" | "kind">>; complete?: false }> = [];
     const problems: string[] = [];
-    for (const { location, group } of chosen) {
+    const checkGroup = async ({ location, group }: (typeof chosen)[number]) => {
       try {
         const rooms = await cached<LibCalRoom[]>(`spaces:${this.profile.baseUrl}:${location.lid}:${group.gid}`, SPACES_TTL_MS, async () =>
           (await libcalLocations({ ...this.base(), lid: location.lid, gid: group.gid })).rooms.filter((room) => room.gid === group.gid));
         const grid = await cached(`grid:${this.profile.baseUrl}:${location.lid}:${group.gid}:${date}`, GRID_TTL_MS, () =>
-          libcalAvailability({ ...this.base(), lid: location.lid, gid: group.gid, date, rooms, maxPages: 3 }));
+          libcalAvailability({ ...this.base(), lid: location.lid, gid: group.gid, date, rooms, ...(this.options.maxPages ? { maxPages: this.options.maxPages } : {}) }));
         const blocks = freeBlocks(grid.slots, rooms, {
           ...(input.from ? { from: input.from.padStart(5, "0") } : {}),
           ...(input.to ? { to: input.to.padStart(5, "0") } : {}),
@@ -113,12 +121,17 @@ export class StudySpacesService {
       } catch (error) {
         problems.push(`${location.name} / ${group.name}: ${error instanceof LibCalUnavailableError ? `the booking site didn't answer normally (${error.message}); check ${bookingUrl}` : error instanceof Error ? error.message : String(error)}`);
       }
+    };
+    for (let next = 0; next < chosen.length; next += CONCURRENCY) {
+      await Promise.all(chosen.slice(next, next + CONCURRENCY).map(checkGroup));
     }
+    const order = new Map(chosen.map(({ location, group }, i) => [`${location.name}\u0000${group.name}`, i]));
+    results.sort((x, y) => order.get(`${x.location}\u0000${x.space}`)! - order.get(`${y.location}\u0000${y.space}`)!);
     return {
       date,
       ...(input.from || input.to ? { between: `${input.from ?? "opening"}–${input.to ?? "closing"}` } : {}),
       results,
-      ...(groups.length > chosen.length ? { skipped: groups.slice(chosen.length).map((g) => `${g.location.name} / ${g.group.name}`), skippedNote: "Ask about one of these by naming the location more precisely." } : {}),
+      ...(groups.length > chosen.length ? { skipped: groups.slice(chosen.length).map((g) => `${g.location.name} / ${g.group.name}`), skippedNote: "Ask about these in another call by naming the location more precisely." } : {}),
       ...(problems.length ? { problems } : {}),
       bookingUrl,
       note: `Free times only; booking needs the student's own sign-in on the library site${this.profile.advanceDays ? ` and opens ${this.profile.advanceDays} days ahead` : ""}. Availability changes quickly.`,

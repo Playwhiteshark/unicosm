@@ -306,7 +306,7 @@ The link is a secret: anyone who has it can read your timetable without signing 
 
 `study_spaces` lists the library's bookable rooms, pods and seats that are free on a day and between two times, from the library's public Springshare LibCal booking pages (`GET /spaces` and `POST /spaces/availability/grid`). It is read-only: it never books and never calls a booking address. Answers carry the booking link, and you book in your own browser with your own sign-in.
 
-It makes requests only when asked, for at most 4 room groups per call, caches room lists for 24 hours and availability for 5 minutes, and sends Unicosm's own User-Agent. The places come from the profile's `studySpaces` (the UCL profile lists 11 libraries and study centres). UCL's booking site asks automated crawlers to stay away in its `robots.txt`; [SECURITY.md](SECURITY.md#libcal-study-space-pages) explains why Unicosm still reads it on request and how to leave it out.
+It makes requests only when asked (`location: "all"` checks every place in one call on a computer; the Cloudflare Worker checks at most 4 room groups per call and names the rest), caches room lists for 24 hours and availability for 5 minutes, and sends Unicosm's own User-Agent. The places come from the profile's `studySpaces` (the UCL profile lists 11 libraries and study centres). UCL's booking site asks automated crawlers to stay away in its `robots.txt`; [SECURITY.md](SECURITY.md#libcal-study-space-pages) explains why Unicosm still reads it on request and how to leave it out.
 
 ## Verification commands
 

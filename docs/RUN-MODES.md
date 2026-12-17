@@ -124,6 +124,8 @@ A course's recordings are found by searching Panopto folders for the Moodle cour
 
 **Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token, visits the Students' Union once to keep its session in use, and refreshes the Panopto token. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
 
+**Per-call limits.** To stay inside Workers Free, the Worker reads at most 10 quizzes per `moodle_quiz_results` call, 4 room groups per `study_spaces` call and 6 pages of a Panopto folder per `moodle_recordings` call; each answer says what it left out, so the assistant can ask again. Unicosm on a computer has none of these caps.
+
 **Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
 
 ### Updating a Worker deployed with the button

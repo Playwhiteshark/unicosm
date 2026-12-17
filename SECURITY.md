@@ -142,7 +142,7 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 ### LibCal study-space pages
 
 - **What is stored:** nothing about the student. Room lists (24 hours) and availability (5 minutes) are cached in memory, on the computer or in the Worker. Requests carry no cookie or credential.
-- **What is requested:** only `GET <baseUrl>/spaces` and `POST <baseUrl>/spaces/availability/grid`, for at most 4 room groups per `study_spaces` call, only when the student asks, with Unicosm's own User-Agent. Booking addresses are never called, and the booking checksums in LibCal's answers are dropped while parsing.
+- **What is requested:** only `GET <baseUrl>/spaces` and `POST <baseUrl>/spaces/availability/grid`, for the room groups one `study_spaces` call asks about (every place for `location: "all"` on a computer, at most 4 groups per call in the Cloudflare Worker), at most 4 at a time, only when the student asks, with Unicosm's own User-Agent. Booking addresses are never called, and the booking checksums in LibCal's answers are dropped while parsing.
 - **robots.txt:** UCL's library booking site (the profile's `studySpaces.baseUrl`) disallows automated access to the whole site in its `robots.txt` (`Disallow: /` for every user agent, with `Crawl-delay: 10`). Unicosm is not a crawler: it makes a few requests when the student asks, for the same availability their own browser would load, and caches the answer. A university can leave `studySpaces` out of its profile, and a student can leave `studyspaces` out of `UNICOSM_PROVIDERS` (or the profile's `modules`).
 
 ## Reporting a vulnerability
