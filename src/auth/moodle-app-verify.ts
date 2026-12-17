@@ -59,6 +59,10 @@ await check("grades / quizzes / announcements (all courses)", async () => {
   }
   return `${totals.grades} grade rows in ${totals.gradeCourses}/${courses.length} courses, ${totals.quizzes} quizzes, ${totals.announcements} announcements (120 days)`;
 });
+await check("what changed in the last 30 days (current courses)", async () => {
+  const changed = await moodle.changes({ sinceMs: Date.now() - 30 * 86_400_000, limit: 200 });
+  return `${changed.changeCount} changes in ${changed.courses.length} of ${changed.checkedCourses} checked courses (${changed.endedCoursesNotChecked ?? 0} ended courses skipped)`;
+});
 if (pdf) {
   const fileId = pdf;
   await check("read one file", async () => {

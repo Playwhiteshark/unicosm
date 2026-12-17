@@ -8,6 +8,7 @@ import type { MoodleConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
 import { childFailure } from "../mcp/child.js";
 import { BrowserMoodleClient } from "../moodle/browser-client.js";
+import { changesSince, MOODLE_CHANGES_DESCRIPTION, type ChangesInput } from "../moodle/changes.js";
 import { TokenMoodleClient } from "../moodle/token-client.js";
 import { MoodleWsClient, MoodleWsError } from "../moodle/ws-client.js";
 
@@ -47,6 +48,7 @@ interface MoodleReader {
   outline(courseId: number): Promise<unknown>;
   findActivity(input: { query: string; courseIds?: number[] | undefined; modnames?: string[] | undefined; limit: number }): Promise<unknown>;
   announcements(courseId: number, options: { sinceDays: number; limit: number }): Promise<unknown>;
+  changes(input: ChangesInput): Promise<unknown>;
   courseGrades(courseId: number): Promise<unknown>;
   quizResults(courseId: number, quizIds?: number[]): Promise<unknown>;
   resources(courseId: number): Promise<unknown>;
@@ -180,6 +182,24 @@ export class MoodleProvider {
       },
       async ({ courseId, sinceDays, limit }) => {
         return this.run("Moodle announcements", (moodle) => moodle.announcements(courseId, { sinceDays, limit }));
+      },
+    );
+
+    server.registerTool(
+      "moodle_changes",
+      {
+        title: "What changed on Moodle since a date",
+        description: MOODLE_CHANGES_DESCRIPTION,
+        inputSchema: z.object({
+          since: z.string().trim().min(4).max(40).optional(),
+          sinceDays: z.number().int().min(1).max(120).default(7),
+          courseIds: z.array(z.number().int().positive()).min(1).max(30).optional(),
+          limit: z.number().int().min(1).max(200).default(60),
+        }),
+        annotations: READ_ONLY,
+      },
+      async ({ since, sinceDays, courseIds, limit }) => {
+        return this.run("Moodle changes", (moodle) => moodle.changes({ sinceMs: changesSince({ since, sinceDays }), courseIds, limit }));
       },
     );
 

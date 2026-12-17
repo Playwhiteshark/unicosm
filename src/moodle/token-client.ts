@@ -24,6 +24,7 @@ import {
   type GradeValue,
 } from "./grades.js";
 import { QUIZ_RESULTS_NOTES, quizViewUrl, type QuizAttempt, type QuizAttemptState, type QuizResult, type QuizScore } from "./quiz.js";
+import { collectChanges, type ChangeModule, type ChangesInput, type RawUpdateInstance } from "./changes.js";
 import { MoodleWsClient, MoodleWsError } from "./ws-client.js";
 import { decodeEntities, htmlToText, truncate } from "./ws-html.js";
 
@@ -55,6 +56,8 @@ interface RawContent {
   fileurl?: string;
   mimetype?: string;
   sortorder?: number;
+  timecreated?: number;
+  timemodified?: number;
 }
 
 interface RawModule {
@@ -121,7 +124,7 @@ export class TokenMoodleClient {
   constructor(
     private readonly ws: MoodleWsClient,
     /** maxQuizzesPerCall and maxCoursesPerSearch are for the Cloudflare Worker's per-call request limit; a computer reads everything. */
-    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number; maxCoursesPerSearch?: number } = {},
+    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number; maxCoursesPerSearch?: number; maxRequestsForChanges?: number } = {},
   ) {}
 
   get siteUrl(): string {
@@ -518,6 +521,37 @@ export class TokenMoodleClient {
         COMPLETION_NOTE,
       ],
     };
+  }
+
+  /** What changed in the student's current courses since a time (Moodle's own record; nothing stored). */
+  async changes(input: ChangesInput) {
+    return collectChanges({
+      courses: () => this.courses(),
+      modules: async (courseId) => {
+        const sections = await this.contents(courseId);
+        return sections.flatMap((section) => section.modules.map((module): ChangeModule => ({
+          id: module.id,
+          name: moduleName(module),
+          type: module.modname ?? "unknown",
+          url: module.url,
+          sectionNumber: section.section,
+          sectionName: decodeEntities(section.name ?? ""),
+          ...(module.dates && module.dates.length > 0
+            ? { dates: module.dates.map((date) => `${date.label.trim()} ${this.formatDate(date.timestamp)}`) }
+            : {}),
+          files: (module.contents ?? [])
+            .filter((content) => content.type === "file")
+            .map((content) => ({ name: decodeEntities(content.filename), created: content.timecreated, modified: content.timemodified })),
+        })));
+      },
+      checkUpdates: async (courseId, moduleIds, since) =>
+        (await this.ws.call<{ instances?: RawUpdateInstance[] }>("core_course_check_updates", {
+          courseid: courseId,
+          tocheck: moduleIds.map((id) => ({ contextlevel: "module", id, since })),
+        })).instances ?? [],
+      isFatal: (error) => error instanceof MoodleWsError && (error.code === "invalid_token" || error.code === "bot_protection"),
+      maxRequests: this.options.maxRequestsForChanges,
+    }, input);
   }
 
   async announcements(courseId: number, options: { sinceDays: number; limit: number }) {

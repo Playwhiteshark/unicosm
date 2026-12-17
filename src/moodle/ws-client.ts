@@ -15,6 +15,7 @@ export const READ_ONLY_FUNCTIONS = [
   "core_webservice_get_site_info",
   "core_enrol_get_users_courses",
   "core_course_get_contents",
+  "core_course_check_updates",
   "core_completion_get_activities_completion_status",
   "core_calendar_get_action_events_by_timesort",
   "gradereport_user_get_grade_items",

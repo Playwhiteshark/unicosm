@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 import { browserStorageStatePath } from "./browser-state.js";
+import { collectChanges, type ChangesInput, type RawUpdateInstance } from "./changes.js";
 import {
   classifyCaptionFetch,
   deliveryInfoAccess,
@@ -793,6 +794,34 @@ export class BrowserMoodleClient {
    * paced like other page reads. Only forums named as announcements/news are
    * read. Nothing is posted, subscribed, marked or stored.
    */
+  /** What changed in the student's current courses since a time, through Moodle's page API (file names need the app token). */
+  async changes(input: ChangesInput) {
+    return this.lifecycle.run(() => collectChanges({
+      courses: async () => (await this.courses()).map((course) => ({
+        id: course.id as number,
+        shortname: course.shortname ?? "",
+        fullname: course.fullname ?? "",
+        startDate: "startDate" in course ? course.startDate : undefined,
+        endDate: "endDate" in course ? course.endDate : undefined,
+      })),
+      checkUpdates: async (courseId, moduleIds, since) =>
+        (await this.ajax<{ instances?: RawUpdateInstance[] }>("core_course_check_updates", {
+          courseid: courseId,
+          tocheck: moduleIds.map((id) => ({ contextlevel: "module", id, since })),
+        })).instances ?? [],
+      modules: async (courseId) => (await this.outline(courseId)).sections.flatMap((section) => section.modules.map((module) => ({
+        id: module.id as number,
+        name: module.name,
+        type: module.type,
+        url: module.url,
+        sectionNumber: section.number,
+        sectionName: section.name,
+        dates: module.dates,
+      }))),
+      isFatal: (error) => isDataEndpointBlocked(error),
+    }, input));
+  }
+
   async announcements(courseId: number, options: { sinceDays: number; limit: number }) {
     return this.lifecycle.run(async () => {
       if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
