@@ -435,5 +435,5 @@ relay-worker/src/     Cloudflare relay (OAuth, helper/Worker routing)
 └── builtin/          tools the Worker answers itself (Cloudflare only)
 wrangler.jsonc        root Worker config for the "Deploy to Cloudflare" button
 scripts/              build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
-.github/workflows/    CI, and update-unicosm.yml (run by hand in a button-made copy)
+.github/workflows/    CI, publish-npm.yml (npm on each release) and update-unicosm.yml (run by hand in a button-made copy)
 ```

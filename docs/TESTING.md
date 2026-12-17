@@ -16,7 +16,7 @@ npm run build
 
 CI contains no UCL credentials, authenticated browser profile, reusable Moodle storage state or real teaching documents.
 
-The CI workflows (`ci.yml`, `relay-worker-ci.yml`) run in this repository and in forks, but not in copies made by the Deploy button (`if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork`). The Update Unicosm workflow (`update-unicosm.yml`) runs only by hand, and only outside this repository.
+The CI workflows (`ci.yml`, `relay-worker-ci.yml`) run in this repository and in forks, but not in copies made by the Deploy button (`if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork`). The Update Unicosm workflow (`update-unicosm.yml`) runs only by hand, and only outside this repository. Publish to npm (`publish-npm.yml`) runs only in this repository, when a release is published or when started by hand ([`DEVELOPMENT.md`](DEVELOPMENT.md#releasing)).
 
 ## Deterministic tests
 

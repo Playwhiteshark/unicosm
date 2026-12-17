@@ -134,10 +134,18 @@ Update notices (`connector_status`, the Worker's `/setup` page) and the Update U
 
 To release `X.Y.Z`:
 
-1. Set the version to `X.Y.Z` in `package.json` (and `package-lock.json`), `relay-worker/package.json`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`. No test checks that these agree, so check them by hand. What each one affects: the root `package.json` is what `connector_status` reports on a computer and, through `relay-worker/src/builtin/version.ts`, in the Worker, and what the updater compares with the release tag; `npm run build:mcpb` copies it into the built extension's manifest (and says when `mcpb/manifest.json` differed); `plugin.json` is what Claude Code shows for the plugin.
+1. Set the version to `X.Y.Z` in `package.json` (and `package-lock.json`), `relay-worker/package.json`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`, and the pinned `unicosm-mcp@X.Y.Z` in `plugin/.mcp.json`. A packaging test (`tests/packaging.test.ts`) fails when they disagree. What each one affects: the root `package.json` is what `connector_status` reports on a computer and, through `relay-worker/src/builtin/version.ts`, in the Worker, and what the updater compares with the release tag; `npm run build:mcpb` copies it into the built extension's manifest (and says when `mcpb/manifest.json` differed); `plugin.json` is what Claude Code shows for the plugin.
 2. Merge to `main` with CI passing.
 3. Publish a GitHub release from `main` whose tag is `vX.Y.Z`, matching `package.json` exactly. The updater accepts only tags of the form `vX.Y.Z` (optionally with a `-pre` suffix), and a copy is "already on" a release when its `package.json` version equals the tag without the `v`.
-4. Publish the same version to npm as `unicosm-mcp` (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release.
+4. npm follows by itself: publishing the release starts `.github/workflows/publish-npm.yml`, which publishes `unicosm-mcp` X.Y.Z to npm (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release. Check the run under **Actions**.
+
+The npm workflow uses npm's trusted publishing: npm accepts a publish only from this repository's `publish-npm.yml`, proven by GitHub Actions, so there is no npm token to store or leak, and npm shows a provenance statement linking each version to its workflow run. It was set up once on npmjs.com (`unicosm-mcp` → **Settings** → **Trusted publishing** → GitHub Actions, this repository, workflow `publish-npm.yml`). What it does:
+
+- It publishes the version in `package.json` at the release's tag, and stops if that differs from the tag.
+- A version already on npm is skipped. A pre-release (`X.Y.Z-something`) goes to npm's `next` tag, not `latest`.
+- It refuses a version older than npm's `latest`, so a late run for an old release can't move `npx -y unicosm-mcp@latest` back.
+- To publish a release that already exists: **Actions** → **Publish to npm** → **Run workflow**, with the tag (for example `v0.5.0`).
+- It runs only in this repository, never in a fork or a Deploy-button copy.
 
 If a release changes anything in `.github/workflows`, say so in the release notes: button-made copies have to bring those files in by hand ([`RUN-MODES.md`](RUN-MODES.md#updating-a-worker-deployed-with-the-button)).
 
