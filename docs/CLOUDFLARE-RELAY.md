@@ -1,6 +1,6 @@
 # Cloudflare relay
 
-The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint. With a computer helper or an always-on runtime, provider authentication and state stay with the connector. In the Cloudflare-only way to run it, the Worker also answers the tools itself (see [Built-in runtime](#built-in-runtime-cloudflare-only)).
+The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint. With a computer helper, provider authentication and state stay with the connector on that computer. In the Cloudflare-only way to run it, the Worker also answers the tools itself (see [Built-in runtime](#built-in-runtime-cloudflare-only)).
 
 ## Topology
 
@@ -12,13 +12,13 @@ assistant (ChatGPT, claude.ai, ...)
   -> local Unicosm stdio MCP
 ```
 
-An always-on `unicosm server` can sit behind the relay instead of a WebSocket helper (see [`RUN-MODES.md`](./RUN-MODES.md)).
+For the owner account ([`routing.ts`](../relay-worker/src/routing.ts)):
 
-For the owner account, a call goes to the first of these that applies:
+1. a connected helper answers first, within 45 seconds. Its answer stands unless the error means it can't answer now (offline, too slow, its own sign-in lapsed);
+2. then the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings); `connector_status`, `document_cache_status` and `document_search` ask both sides and combine the answers;
+3. with neither, the call fails with the helper's "device is offline" error, which for Moodle, Union and timetable tools points to `/setup`.
 
-1. `RUNTIME_URL` is set: the always-on runtime answers every call;
-2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings). A call goes on to the helper instead when the Worker has nothing of its own for it (no working Moodle or Union sign-in, recordings not connected, no documents read in the Worker, neither a calendar link nor Moodle for the timetable) and a helper is connected;
-3. the helper's WebSocket; if no helper is connected, the call fails with the helper's "device is offline" error, which for Moodle, Union and timetable tools points to `/setup`.
+Before 0.5.0 the relay could also forward every call to an always-on HTTPS runtime (`unicosm server`); that is gone (see [Upgrading from server mode](./RUN-MODES.md#upgrading-from-server-mode)).
 
 A relay serves one student. The only other grant it accepts is the reviewer demo (`REVIEWER_PAIRING_SECRET`), which gets synthetic fixtures. A grant for any other account is refused ("Authenticated relay account is not recognized.") and cannot be refreshed.
 
@@ -63,7 +63,7 @@ All exposed tools are read-only with respect to authoritative provider data. Mos
 
 Every relay tool can be served there. Selected Moodle files are converted with Workers AI `toMarkdown` (the `AI` binding). A cron trigger (`23 5 * * *`) checks the Moodle token, keeps the union session in use and refreshes the Panopto token. The sign-ins themselves are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker).
 
-Two Wrangler configurations deploy the same Worker with the same bindings (`OAUTH_KV`; `DeviceSession`, `EgressTunnel`, `AuthLedger` and `StudentVault` Durable Objects; `AI`; the cron trigger):
+Two Wrangler configurations deploy the same Worker with the same bindings (`OAUTH_KV`; `DeviceSession`, `AuthLedger` and `StudentVault` Durable Objects; `AI`; the cron trigger). Both also mark the retired `EgressTunnel` Durable Object as deleted, so redeploying a relay made before 0.5.0 removes it:
 
 - [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), the template `unicosm setup relay` copies;
 - the root [`wrangler.jsonc`](../wrangler.jsonc), used by the "Deploy to Cloudflare" button. Its KV namespace has no id, so Cloudflare creates one, and only `PAIRING_SECRET` is required ([`.dev.vars.example`](../.dev.vars.example)). `npm run deploy` installs the Worker's dependencies and deploys it.

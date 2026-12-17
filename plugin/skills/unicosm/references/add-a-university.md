@@ -49,14 +49,13 @@ The built-in UCL profile (`profiles/ucl.json` in the package or repository) is t
     "locations": [
       { "lid": 692, "name": "Science Library", "groups": [{ "gid": 5420, "name": "Single Study Pods" }, { "gid": 5421, "name": "Group Study" }] }
     ]
-  },
-  "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
+  }
 }
 ```
 
 (`locations` is cut to one place here; the real file lists 11.)
 
-Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs an `https://` `baseUrl`; `library.type` is `"primo"` (the default when left out) or `"syracuse"`; a Primo library also needs `vid` and `institutionName` (`tab` and `scope` are optional), a Syracuse library needs nothing else; `studySpaces.type` must be `"libcal"` with an `https://` `baseUrl` and `locations` as a list of `{ "lid": <number>, "name": "...", "groups": [{ "gid": <number>, "name": "..." }] }` (`bookingUrl` and `advanceDays` are optional); `timetable` is an object whose `help` is text and whose `url`, if given, starts with `https://`; `modules` and `egressHosts` are lists of strings. The module names are `recordings`, `union`, `readinglists`, `library`, `discovery`, `timetable` and `studyspaces`. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
+Rules the loader checks: `name` and `moodleUrl` are required; every `...Url` must start with `https://`; if `library` is present it needs an `https://` `baseUrl`; `library.type` is `"primo"` (the default when left out) or `"syracuse"`; a Primo library also needs `vid` and `institutionName` (`tab` and `scope` are optional), a Syracuse library needs nothing else; `studySpaces.type` must be `"libcal"` with an `https://` `baseUrl` and `locations` as a list of `{ "lid": <number>, "name": "...", "groups": [{ "gid": <number>, "name": "..." }] }` (`bookingUrl` and `advanceDays` are optional); `timetable` is an object whose `help` is text and whose `url`, if given, starts with `https://`; `modules` is a list of strings. The module names are `recordings`, `union`, `readinglists`, `library`, `discovery`, `timetable` and `studyspaces`. Leave out any key you don't have a verified value for. A module with no address stays off; never guess an address.
 
 Finding the values, from public pages only:
 
@@ -75,7 +74,6 @@ Finding the values, from public pages only:
 - **Recordings without a computer (`panoptoUrl`):** the Panopto site's address, the part before `/Panopto/` when the student opens a recording (for example `https://<uni>.cloud.panopto.eu` or `https://<uni>.hosted.panopto.com`). Whether students may create API clients only shows once signed in (User Settings, API Clients); ask the student to look.
 - **Timetable (`timetable`):** find where the university's timetable offers a calendar feed ("Subscribe", "Sync", "Export", "iCal") from its help pages, and write `help` as one or two sentences in the student's terms: where to click and what to copy. `url` is the timetable site. Never put a student's own calendar link in a profile: it is private.
 - **Study spaces (`studySpaces`):** on the library's room-booking page, a LibCal site has addresses like `https://<host>/spaces?lid=<number>`. `baseUrl` is `https://<host>`; each location's `lid` and its room groups' `gid` values are in the page's location and category drop-downs; `bookingUrl` is the page students book from; `advanceDays` is how far ahead bookings open, if the library says. List only groups students can book (rooms, pods, seats, desks). Read the site's `robots.txt` and terms first and tell the student what they say (step 2).
-- **`egressHosts`:** only for an always-on setup that routes through a home connection; the university's own domains plus its Panopto domain.
 
 Then:
 

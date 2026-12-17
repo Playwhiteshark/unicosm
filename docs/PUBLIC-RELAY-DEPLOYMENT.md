@@ -12,7 +12,7 @@ The connector's helper connects outward to:
 wss://<relay-host>/device
 ```
 
-With a paired helper or always-on server, the Worker holds no provider credentials: provider execution, Moodle browser state, Students' Union UCL browser state and the disposable document cache stay on that machine. (The Cloudflare-only way keeps sign-ins and a document cache in the Worker's own `StudentVault`; see [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).)
+With a paired helper alone, the Worker holds no provider credentials: provider execution, Moodle browser state, Students' Union UCL browser state and the disposable document cache stay on that machine. (The Cloudflare-only way keeps sign-ins and a document cache in the Worker's own `StudentVault`; see [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).)
 
 ## What is deployed
 
@@ -28,7 +28,7 @@ The relay exposes the same assistant-safe tool definitions to both identities (t
 
 ## Required Cloudflare bindings
 
-`relay-worker/wrangler.jsonc` is the source of truth (`unicosm setup relay` writes your own copy, with your Worker name and KV id, to `<settings folder>/relay/wrangler.jsonc`; `deploy/cloud-run/deploy.ps1` uses `relay-worker/wrangler.local.jsonc` if you keep one there, which is gitignored). The production build uses:
+`relay-worker/wrangler.jsonc` is the source of truth (`unicosm setup relay` writes your own copy, with your Worker name and KV id, to `<settings folder>/relay/wrangler.jsonc`). The production build uses:
 
 - `DEVICE_SESSIONS` Durable Object binding;
 - `DeviceSession` as a SQLite-backed Durable Object export;

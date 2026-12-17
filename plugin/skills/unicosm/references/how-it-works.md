@@ -150,7 +150,7 @@ A university with no separate union site (or whose union account lives inside Mo
 
 ## The Cloudflare-only Worker
 
-Code: `relay-worker/src/builtin/`. When the relay's owner account has no always-on runtime (`RUNTIME_URL`), `runtime.ts` answers tools inside the Worker:
+Code: `relay-worker/src/builtin/`. Once a university is chosen on `/setup`, `runtime.ts` answers tools inside the Worker (a connected computer helper answers first; see `relay-worker/src/routing.ts`):
 - **Moodle** (`moodle.ts`): the same web-service calls and token client as the local server, with the token from the setup page. Selected files are converted to text with Workers AI `toMarkdown` (free for documents), up to 25 MB per file.
 - **Document cache** (`documents.ts`): the text of files read with `moodle_read_resource` and of recording transcripts, in SQLite FTS5 tables in the vault, for `document_search` (at most 300 documents / 40 million characters, oldest dropped first).
 - **Recordings** (`panopto.ts`): through the student's own Panopto API client, as described above.

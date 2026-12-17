@@ -28,10 +28,10 @@ What it asks, in order:
 1. **University.** A list of university profiles (UCL is built in, plus any the student has in `<settings folder>/profiles/`) and "Somewhere else (any Moodle)". "Somewhere else" asks for the university's name, its **Moodle address** (for example `https://moodle.example.ac.uk`, from the browser's address bar on their Moodle) and the **time zone** for dates, then saves a profile with Moodle and recordings. To add reading lists, library or other systems for that university afterwards, follow [add-a-university.md](add-a-university.md).
 2. **Modules to include.** Moodle is always on. Setup offers only the optional modules the chosen profile has addresses for (recordings is always offered), each as a yes/no question: recordings, Students' Union (offered when the profile has a `unionUrl`; built for UCL's union), reading lists, library, Discovery, timetable (always offered) and study spaces (offered when the profile has `studySpaces`).
 3. **Browser.** Only asked if recordings or the Union are on. Unicosm drives a browser the student already has, hidden and with its own separate profile, so their normal browser, tabs and logins are never touched. If none is found it offers a private Chromium download (about 150 MB).
-4. **How they'll use it.** "Just this computer" (assistants installed here), "web and phone while this computer is on" (relay + helper), or "always on" (relay + an always-on machine). Start with "just this computer" unless they asked for web or phone.
+4. **How they'll use it.** "Just this computer" (assistants installed here) or "web and phone" (relay + helper, on this computer or on another machine that stays on). Start with "just this computer" unless they asked for web or phone. For always-on use without a machine, the Cloudflare-only Worker (below) is simpler.
 5. **Sign-ins.** See step 2 below.
 6. **Connecting assistants on this computer.** Setup offers to add Unicosm to Claude Desktop, Claude Code, Codex and Cursor, editing each config only after a yes and keeping a backup. It also prints snippets for any other assistant.
-7. **Relay** (only for the web/phone or always-on choices). See step 4 below.
+7. **Relay** (only for the web and phone choice). See step 4 below.
 8. **Check.** Runs `unicosm status`.
 
 Flags: `--yes` takes every default without questions (non-interactive, skips sign-ins), `--no-signin` skips the sign-in step, `--no-assistants` skips step 6. Run setup again any time to change an answer.

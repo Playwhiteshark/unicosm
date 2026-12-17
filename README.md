@@ -39,11 +39,10 @@ npx -y unicosm-mcp setup
 | | Who can use it | What runs where | Extra you need |
 |---|---|---|---|
 | **1. Just this computer** | Assistants installed on this computer | They start `unicosm serve` themselves | Nothing |
-| **2. Web and phone, while this computer is on** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `unicosm helper` on this computer | A free Cloudflare account |
-| **3. Always on** | The same, with this computer off | The same relay + Unicosm on a machine that is always on | A machine you run |
+| **2. Web and phone (the helper)** | Also claude.ai, ChatGPT and their phone apps | Our relay (a Cloudflare Worker) + `unicosm helper` on this computer, or on another machine of yours that stays on | A free Cloudflare account |
 | **Without a computer** | claude.ai, ChatGPT and their phone apps | Only the relay, which reads your university sites itself | Free GitHub and Cloudflare accounts |
 
-Ways 1 to 3 each add to the one before. Ways 2 and 3 use **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to your computer or your always-on machine over a connection that machine opens. In those ways it stores no university passwords, sign-ins or files. `unicosm setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. Details: [docs/RUN-MODES.md](docs/RUN-MODES.md).
+Way 2 adds to way 1. It uses **the relay**, which is part of this project (`relay-worker/`): it gives web assistants an address, handles their sign-in (OAuth with a pairing code only you know), and passes each call to the computer running the helper over a connection that computer opens. With a helper alone it stores no university passwords, sign-ins or files. `unicosm setup relay` deploys your own copy to your Cloudflare account and connects this computer to it. Details: [docs/RUN-MODES.md](docs/RUN-MODES.md).
 
 ### Without a computer
 
@@ -71,7 +70,7 @@ Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
 
 ### Always on
 
-Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection). Which machines can run the helper (another computer, a home server, a Raspberry Pi, an Android phone), and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). For most students the Cloudflare-only Worker above is simpler, because it needs no machine at all.
+For most students the Cloudflare-only Worker above is the simplest way to keep assistants working while their computer is off, because it needs no machine at all. If you have a machine that stays on (another computer, a Linux box at home), run `unicosm helper` there instead of on your laptop: it connects out to your relay like any helper, so it needs no inbound port, and it has none of the Worker's per-call limits. It needs Node.js 22 and an outbound internet connection; lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb). Which machines can run the helper, and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). Upgrading from the old always-on server (`unicosm server`, 0.4.x): see [docs/RUN-MODES.md](docs/RUN-MODES.md#upgrading-from-server-mode).
 
 ## Updates
 
@@ -119,13 +118,12 @@ Everything specific to one university lives in a **profile**: a small JSON file 
 
 ```text
 unicosm setup | setup relay | status
-unicosm serve | helper | server | start
+unicosm serve | helper | start
 unicosm signin moodle | recordings | union     (--status, --forget for moodle)
 unicosm signin timetable                       (--name, --list, --remove <name>, --forget)
-unicosm server-push | server-link <moodle|union> | server-status
 ```
 
-From a clone, use `npm run cli -- <command>` (or `npm link` once to get `unicosm`). The older `npm run auth:*`, `chatgpt:companion` and `hosted:*` scripts still work, and `study-connector` is kept as an alias of `unicosm`.
+From a clone, use `npm run cli -- <command>` (or `npm link` once to get `unicosm`). The older `npm run auth:*` and `chatgpt:companion` scripts still work, and `study-connector` is kept as an alias of `unicosm`.
 
 ## How it works
 
@@ -138,7 +136,7 @@ Unicosm stays read-only against the university's systems. Local session state an
 Components:
 
 - **Moodle app token: the default Moodle transport.** It uses a strict read-only allowlist of web service functions, honest identification, and opaque file IDs, so no token ever reaches the model. The code is in `src/moodle/ws-client.ts` and `src/moodle/token-client.ts`.
-- **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb. The RSS token visible in Moodle is not an API token.
+- **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine calls are headless; an always-on Linux machine can set `UCL_MOODLE_BROWSER_HEADLESS=0` to run headed Chromium inside Xvfb. The RSS token visible in Moodle is not an API token.
 - **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery,timetable,studyspaces`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables; a Syracuse library comes from the profile only.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
@@ -222,7 +220,7 @@ Real-account recovery testing has also proven the inverse path: if the dedicated
 
 ## Moodle browser transport
 
-Routine calls run the chosen browser **headless** on every system, so assistant queries never create a visible window. Earlier real-account testing showed that one saved state worked in headed Edge but not headless Edge; an expired/incompatible state therefore produces a clear reauthentication-required error without opening login UI. Hosted Linux defaults to headed Chromium inside Xvfb, which has no visible Windows desktop window.
+Routine calls run the chosen browser **headless** on every system, so assistant queries never create a visible window. Earlier real-account testing showed that one saved state worked in headed Edge but not headless Edge; an expired/incompatible state therefore produces a clear reauthentication-required error without opening login UI. On an always-on Linux machine, `UCL_MOODLE_BROWSER_HEADLESS=0` runs headed Chromium inside Xvfb, which shows no window anywhere.
 
 Moodle and Students' Union browsers launch lazily and close after 120 seconds without an active provider call. `UCL_BROWSER_IDLE_TIMEOUT_MS` changes the shared interval; provider-specific overrides are also available. Idle close does not delete saved authentication, Moodle file IDs, or document-cache state.
 
@@ -448,8 +446,6 @@ Unicosm remains the policy boundary. Playwright is not exposed as a generic brow
 - [`docs/SPEC.md`](docs/SPEC.md) — product scope and acceptance criteria.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — boundaries and data flow.
 - [`docs/AUTH.md`](docs/AUTH.md) — Moodle authentication decision record.
-- [`docs/CLOUD-RUN.md`](docs/CLOUD-RUN.md) — worked example: always-on Google Cloud Run runtime with hosted sign-in.
-- [`docs/HOME-EGRESS.md`](docs/HOME-EGRESS.md) — allowlisted outbound home-connection tunnel for hosted browser traffic.
 - [`docs/CACHE.md`](docs/CACHE.md) — local extracted-document cache/retrieval lifecycle.
 - [`SECURITY.md`](SECURITY.md) — security/privacy/content handling.
 - [`docs/TESTING.md`](docs/TESTING.md) — verification strategy.

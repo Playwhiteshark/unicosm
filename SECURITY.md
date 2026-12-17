@@ -110,6 +110,15 @@ The Cloudflare-only way to run it is such a decision, made by the student who de
 
 See [`docs/AUTH.md`](docs/AUTH.md#sign-in-on-a-cloudflare-only-worker).
 
+## An always-on helper machine
+
+A helper on another machine that stays on (see [`docs/RUN-MODES.md`](docs/RUN-MODES.md#always-on)) holds the same settings folder as a laptop, so the same rules apply there:
+
+- the settings folder (Moodle app token, browser profiles, storage-state files, timetable links, relay device token) is credential material: keep it on an encrypted disk, readable only by the account that runs the helper, and out of backups that are less protected than the machine itself;
+- the helper only connects out to the relay; it needs no open port, and the machine should expose none for Unicosm;
+- remote administration (SSH or similar) is the machine owner's choice and should use keys only;
+- revoking access means deleting that machine's settings folder as well as any copy on the laptop, or cancelling the token in Moodle.
+
 ## Security-sensitive changes
 
 Any change that expands provider permissions, introduces write actions, adds background bulk ingestion, persists browser/session state, or sends new classes of full text to a cloud service requires an explicit design/security review and corresponding documentation update before implementation is treated as complete.

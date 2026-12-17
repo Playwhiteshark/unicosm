@@ -2,7 +2,7 @@
 
 ## Decision
 
-Moodle uses the **Moodle app (mobile web service) token**. `unicosm signin moodle` (developers: `npm run auth:moodle-app`) opens a visible browser at Moodle's own app-launch page (`/admin/tool/mobile/launch.php?service=moodle_mobile_app`), the student signs in with their normal university SSO, and Moodle hands back the same token the official Moodle app gets. The connector then calls Moodle's REST API (`webservice/rest/server.php`) and file endpoint (`webservice/pluginfile.php`) directly. No browser, cookies or home egress are needed for Moodle after sign-in, so this also works from a cloud host. A Cloudflare-only Worker uses the same launch page from the student's own browser; see [Sign-in on a Cloudflare-only Worker](#sign-in-on-a-cloudflare-only-worker).
+Moodle uses the **Moodle app (mobile web service) token**. `unicosm signin moodle` (developers: `npm run auth:moodle-app`) opens a visible browser at Moodle's own app-launch page (`/admin/tool/mobile/launch.php?service=moodle_mobile_app`), the student signs in with their normal university SSO, and Moodle hands back the same token the official Moodle app gets. The connector then calls Moodle's REST API (`webservice/rest/server.php`) and file endpoint (`webservice/pluginfile.php`) directly. No browser or cookies are needed for Moodle after sign-in, so this also works from a cloud host such as the Worker. A Cloudflare-only Worker uses the same launch page from the student's own browser; see [Sign-in on a Cloudflare-only Worker](#sign-in-on-a-cloudflare-only-worker).
 
 How the sign-in hands the token back:
 
@@ -19,20 +19,9 @@ The **browser-session transport** (dedicated profile and Moodle's own AJAX/pages
 - as the only route for **Panopto lecture recordings**, which Moodle launches through LTI and which the app API does not expose;
 - for the Students' Union, which is not Moodle.
 
-For an always-on server, the provider-scoped storage state is a **portable credential artifact** that may be transferred only through an explicit secure channel to the user's own server. It must never be committed to Git, pasted into chat/issues, exposed as an MCP resource, or printed in logs.
+For a helper on an always-on machine of the student's own, the provider-scoped storage state is a **portable credential artifact** that may be copied only through an explicit secure channel to that machine (see [Copying sign-ins to an always-on helper](#copying-sign-ins-to-an-always-on-helper)). It must never be committed to Git, pasted into chat/issues, exposed as an MCP resource, or printed in logs.
 
-See [`HOSTING.md`](./HOSTING.md) for hosting options and the threat model.
-
-## Hosted sign-in
-
-For an always-on server that needs the browser transport, the server can hold the **full sign-in profile**, including Microsoft identity-provider cookies, so that expired sessions can be renewed while the student's computer is off. This is an explicit opt-in of the person running the server. Renewal happens in two ways:
-
-- silent SSO in a real headed browser;
-- a short-lived private sign-in link where the student types their own password and MFA into the real pages.
-
-No password or MFA value is ever stored or replayed. See [`CLOUD-RUN.md`](./CLOUD-RUN.md).
-
-Plain HTTPS requests that carry a `MoodleSession` cookie can be blocked by UCL's Cloudflare managed challenge, so browser-based Moodle access from a server requires a real headed browser. The app token avoids this.
+Plain HTTPS requests that carry a `MoodleSession` cookie can be blocked by UCL's Cloudflare managed challenge, so browser-based Moodle access needs a real browser. The app token avoids this.
 
 ## Observed browser-session behavior (UCL Moodle)
 
@@ -44,7 +33,7 @@ Plain HTTPS requests that carry a `MoodleSession` cookie can be blocked by UCL's
 - the course page calls `core_courseformat_get_state` and `core_course_get_contents`; direct connector calls to `core_course_get_contents` failed over browser AJAX, so the browser transport uses `core_courseformat_get_state` for course structure (the token transport can call `core_course_get_contents` directly);
 - Moodle may redirect a selected same-host resource activity to a different HTTPS document-serving host; that redirect is valid only after the user-selected activity is revalidated and opened through the authenticated browser.
 
-Routine local calls default to a **headless** browser so they cannot create visible windows. A hosted Linux server defaults to headed Chromium under Xvfb. The explicit sign-in command is always visible and user-initiated.
+Routine local calls default to a **headless** browser so they cannot create visible windows. An always-on Linux machine may run headed Chromium under Xvfb instead (`UCL_MOODLE_BROWSER_HEADLESS=0`). The explicit sign-in command is always visible and user-initiated.
 
 ## Interactive authentication
 
@@ -70,28 +59,28 @@ After successful Moodle authentication, the command saves a Moodle-scoped reusab
 
 Only cookies/storage applicable to the configured Moodle site are copied into that file; Microsoft identity-provider state is not copied.
 
-Both the dedicated browser profile and storage-state file are credential-equivalent authentication material. The **profile stays local**. The minimal provider-scoped storage-state file may be securely transferred to the user's own server as part of the explicit deployment/auth refresh flow, but it must never travel through Git, ChatGPT conversation content, issue attachments, ordinary application logs, public object URLs, or CI artifacts.
+Both the dedicated browser profile and storage-state file are credential-equivalent authentication material. The **profile stays local**. The minimal provider-scoped storage-state file may be securely copied to the user's own always-on helper machine, but it must never travel through Git, ChatGPT conversation content, issue attachments, ordinary application logs, public object URLs, or CI artifacts.
 
 The auth command also writes a sanitized report at `<settings folder>/moodle-browser-report.json`. That report omits cookie values, storage values, sesskey values, user identity, course names/IDs and document contents and is safe to share for debugging.
 
-## Hosted authentication-state lifecycle
+## Copying sign-ins to an always-on helper
 
 ```text
 initial auth / expiry recovery
-  -> sign in locally (normal SSO + MFA in a local browser)
-  -> export the provider-scoped Playwright storage state
-  -> `unicosm server-push` uploads/replaces only that secret state
-  -> the server restores it for provider calls
+  -> sign in (normal SSO + MFA in the visible sign-in window)
+  -> on the student's computer, then copy the settings folder to the always-on machine,
+     or directly on that machine when it has a display
+  -> the helper there restores it for provider calls
 ```
 
-or the student signs in through a private sign-in link served by the server (`unicosm server-link <moodle|union>`). The server must not receive the ordinary browser profile.
+Copying is done by the student, over a channel they trust (for example `scp` to their own machine). Unicosm has no upload endpoint for sign-ins. The always-on machine should not receive the student's ordinary browser profile.
 
-### Hosted-state security requirements
+### Requirements for any copy outside the student's computer
 
-Any implementation that stores the reusable state outside the student's computer must:
+Any place that keeps the reusable state outside the student's computer must:
 
 - encrypt it at rest;
-- restrict read/write access to the connector runtime and explicit deployment/auth tooling;
+- restrict read/write access to the account that runs the helper;
 - avoid returning it through MCP/HTTP diagnostics;
 - avoid cookie/session values in logs;
 - support explicit deletion/revocation;
@@ -102,7 +91,7 @@ Any implementation that stores the reusable state outside the student's computer
 
 Normal browser-backed Moodle operations restore the saved Moodle state lazily. They reuse one browser/context across nearby calls, then close browser resources after the configurable idle interval (120 seconds by default). Closing the browser does not remove the provider-scoped saved state, short-lived Moodle file IDs, or derived document cache.
 
-Routine local calls are headless and never open interactive authentication UI. If the state is expired or is not accepted in that browser mode, the tool reports reauthentication required. Only an explicit sign-in command opens the visible SSO flow. On a hosted Linux server, headed Chromium runs inside Xvfb and has no visible window.
+Routine local calls are headless and never open interactive authentication UI. If the state is expired or is not accepted in that browser mode, the tool reports reauthentication required. Only an explicit sign-in command opens the visible SSO flow. On an always-on Linux machine running headed Chromium inside Xvfb, it has no visible window.
 
 The browser transport uses Moodle's authenticated AJAX service only for these functions:
 
@@ -143,7 +132,7 @@ The Moodle login cookie is session-scoped and UCL/Moodle may separately impose i
 
 If UCL invalidates the stored session, Moodle tools fail with an authentication-required error. The recovery command is `unicosm signin recordings` (or `signin union`), run again.
 
-On a hosted server, successful re-authentication must also replace the server's provider-scoped state (`unicosm server-push`, or a sign-in link).
+If an always-on helper holds a copy, successful re-authentication must also replace that copy (copy the settings folder again, or sign in on that machine).
 
 No password/MFA replay or timeout bypass is implemented.
 
@@ -154,7 +143,7 @@ To revoke local connector access, remove both:
 <settings folder>/moodle-browser-storage-state.json
 ```
 
-If a server holds a copy, revocation must additionally delete the hosted copy. Deleting only the local profile is not sufficient while any reusable storage-state copy still exists.
+If an always-on helper holds a copy, revocation must additionally delete that copy. Deleting only the local profile is not sufficient while any reusable storage-state copy still exists.
 
 ## Verification commands
 
@@ -197,7 +186,7 @@ Optional local runtime override for deliberate compatibility testing:
 UCL_MOODLE_BROWSER_HEADLESS=0
 ```
 
-Local runs default to headless; the hosted server runtime runs headed under Xvfb. Do not use a headed override for routine assistant traffic.
+Local runs default to headless; an always-on Linux machine may run headed under Xvfb. Do not use a headed override for routine assistant traffic.
 
 ## Moodle app token transport
 
@@ -210,7 +199,7 @@ unicosm signin moodle --forget     # deletes the local token file
 npm run verify:moodle-app          # developers: live smoke test; prints counts only
 ```
 
-Where the token comes from, in order: `UCL_MOODLE_TOKEN` (or `MOODLE_TOKEN`) in the environment, then the token file (`UCL_MOODLE_APP_TOKEN_FILE`, default `moodle-app-token.json` in the settings folder). A token file written for another Moodle site is ignored. On Cloud Run the token is the Secret Manager secret `ucl-moodle-token` (`ucl-moodle-token-<account>` per extra account), set with `deploy/cloud-run/set-moodle-token.ps1` and wired by `deploy.ps1` when it exists.
+Where the token comes from, in order: `UCL_MOODLE_TOKEN` (or `MOODLE_TOKEN`) in the environment, then the token file (`UCL_MOODLE_APP_TOKEN_FILE`, default `moodle-app-token.json` in the settings folder). A token file written for another Moodle site is ignored.
 
 How it is kept safe:
 
@@ -221,7 +210,7 @@ How it is kept safe:
 
 Revoking: delete the token file, or remove the secret, and reset "Moodle mobile web service" under Moodle → Preferences → Security keys.
 
-When the token expires, tools say "Moodle rejected the connector's Moodle app token". Run `unicosm signin moodle` again (and `set-moodle-token.ps1` for Cloud Run). The token's lifetime is set by the university.
+When the token expires, tools say "Moodle rejected the connector's Moodle app token". Run `unicosm signin moodle` again (and copy the token file to an always-on helper, if one uses it). The token's lifetime is set by the university.
 
 The computer sign-in never uses username/password calls to `/login/token.php`. The Cloudflare-only Worker offers such a form only where Moodle's own login page has a username/password form (see below); UCL signs in through Microsoft SSO, where that form is not offered. Microsoft credentials are never automated.
 
@@ -282,7 +271,7 @@ Do not:
 
 ## Other providers
 
-- Students' Union UCL: authenticated browser state is also credential-equivalent and must follow the same hosted-state principles; see `STUDENT-UNION-INTEGRATION.md`.
+- Students' Union UCL: authenticated browser state is also credential-equivalent and must follow the same rules for copies outside the student's computer; see `STUDENT-UNION-INTEGRATION.md`.
 - ReadingLists@UCL: public Talis endpoints; no user credential.
 - UCL Explore / Primo: public discovery endpoint; no UCL account credential.
 - Archimed Syracuse library catalogues: the portal's public JSON search service; no account credential.

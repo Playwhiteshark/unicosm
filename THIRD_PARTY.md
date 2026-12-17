@@ -69,7 +69,7 @@ This library replaces format-specific home-grown parsers. Upgrade deliberately b
 - Licence: MIT
 - Runtime use: launched lazily with `uvx` from an exact Git commit.
 - Pinned commit: `9637a0d31df506db0aecec181d33c3b09d8c88ac`
-- Dependency constraint: launched with `--with "mcp>=1.2,<2"`. The upstream commit leaves `mcp` unbounded, and a later fresh resolve pulled mcp 2.x, which removed `mcp.server.fastmcp`, so the server crashed at import (seen in the container image CI).
+- Dependency constraint: launched with `--with "mcp>=1.2,<2"`. The upstream commit leaves `mcp` unbounded, and a later fresh resolve pulled mcp 2.x, which removed `mcp.server.fastmcp`, so the server crashed at import (seen in CI).
 - Why reused: established Ex Libris Primo search, record-detail, autocomplete and citation behavior.
 - UCL-specific boundary: configured for UCL's verified public `Everything` / `MyInst_and_CI` discovery scope; no UCL account credential is supplied.
 
@@ -108,15 +108,6 @@ Upgrade deliberately and rerun `tests/timetable.test.ts`.
 ## `zod`
 
 Used only for MCP input schemas/validation.
-
-## Python `websockets`
-
-- Package: `websockets==17.4`.
-- Licence: BSD-3-Clause.
-- Runtime use: the home-egress agent's outbound authenticated WebSocket to the relay Worker.
-- Compatibility: Python 3.11+ and distributed as a pure-Python wheel suitable for small devices such as a Raspberry Pi Zero W (armv6).
-
-The agent exposes no listener and uses this dependency only for the framed tunnel transport. Keep the version pinned and review its changelog/API before upgrading.
 
 ## Copied upstream source
 
