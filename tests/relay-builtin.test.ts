@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { anchors, htmlToText, mainRegion, pageTitle } from "../relay-worker/src/builtin/html.js";
 import { mintAccess, sameSecret, setupLink, verifyAccess } from "../relay-worker/src/builtin/links.js";
-import { launchUrl, normaliseMoodleAddress, tokenFromLink } from "../relay-worker/src/builtin/moodle.js";
+import { launchUrl, normaliseMoodleAddress, runMoodleTool, tokenFromLink, type MoodleContext } from "../relay-worker/src/builtin/moodle.js";
 
 const SECRET = "fake-pairing-secret";
 
@@ -64,4 +64,41 @@ test("HTML helpers keep links and readable text", () => {
   assert.match(text, /Two tickets/);
   assert.doesNotMatch(text, /ignored|Menu/);
   assert.deepEqual(anchors(mainRegion(html), "https://union.example.org/"), [{ href: "https://union.example.org/account/tickets", text: "Tickets" }]);
+});
+
+test("the Worker reads at most ten quizzes per call and says so", async () => {
+  const site = "https://moodle.example.ac.uk";
+  const quizzes = Array.from({ length: 11 }, (_, index) => ({ id: 60 + index, course: 7, coursemodule: 801 + index, name: `Quiz ${index + 1}`, grade: 10, sumgrades: 10 }));
+  const answers: Record<string, unknown> = {
+    core_webservice_get_site_info: { sitename: "Example", userid: 42 },
+    core_enrol_get_users_courses: [{ id: 7, shortname: "C7", fullname: "Course 7" }],
+    mod_quiz_get_quizzes_by_courses: { quizzes },
+    mod_quiz_get_user_attempts: { attempts: [] },
+    mod_quiz_get_user_best_grade: { hasgrade: false },
+  };
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    const fn = new URLSearchParams(String(init?.body ?? "")).get("wsfunction") ?? "";
+    asked.push(fn);
+    return new Response(JSON.stringify(answers[fn] ?? { exception: "x", errorcode: "nofixture", message: fn }));
+  }) as typeof fetch;
+  try {
+    const ctx = {
+      profile: { id: "example", name: "Example", moodleUrl: site, modules: [], timeZone: "Europe/London" },
+      state: { moodle: { siteUrl: site, token: "0123456789abcdef0123456789abcdef", siteName: "Example", userId: 42, obtainedAt: "2030-01-01T00:00:00.000Z", lastCheckedAt: "2030-01-01T00:00:00.000Z" } },
+      vault: {},
+      signinHint: async () => "Sign in again.",
+    } as unknown as MoodleContext;
+    const result = await runMoodleTool(ctx, "moodle_quiz_results", { courseId: 7 });
+    assert.ok(result.ok, result.ok ? "" : result.error);
+    if (!result.ok) return;
+    const value = JSON.parse(result.text) as { visibleQuizCount: number; quizzes: Array<{ moduleId: number }>; warnings: string[] };
+    assert.equal(value.visibleQuizCount, 11);
+    assert.deepEqual(value.quizzes.map((quiz) => quiz.moduleId), Array.from({ length: 10 }, (_, index) => 801 + index));
+    assert.deepEqual(value.warnings, ["This course has 11 visible quizzes; only the first 10 were read. Pass quizIds to read others."]);
+    assert.equal(asked.length, 3 + 2 * 10, "within the Workers Free outside-request budget");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

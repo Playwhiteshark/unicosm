@@ -4,7 +4,7 @@ import { UNICOSM_VERSION } from "./version.js";
 import { escapeHtml as h } from "./html.js";
 import { launchUrl, moodlePublicConfig, normaliseMoodleAddress, tokenFromLink, tokenFromPassword, verifyMoodleToken } from "./moodle.js";
 import { BUNDLED_PROFILES, moduleOn, resolveProfile, type WorkerProfile } from "./profiles.js";
-import { fetchFeed, MAX_FEEDS, normalizeFeedUrl, redactFeedUrl } from "../../../src/timetable/service.js";
+import { defaultFeedName, fetchFeed, MAX_FEEDS, normalizeFeedUrl, redactFeedUrl } from "../../../src/timetable/service.js";
 import { finishPanoptoSignin, panoptoCallbackPath, startPanoptoSignin } from "./panopto.js";
 import { finishUnionSignin, startUnionSignin } from "./union.js";
 import { readVault, vaultFor, type VaultState } from "./vault.js";
@@ -99,6 +99,7 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         const profileId = field("profile");
         const timeZone = field("timeZone") || undefined;
         if (profileId && profileId !== "other" && BUNDLED_PROFILES[profileId]) {
+          if (state.site?.profileId !== profileId) await vault.forgetReading();
           await vault.setValue("site", { profileId, ...(timeZone ? { timeZone } : {}) });
           return redirect("/setup");
         }
@@ -110,7 +111,9 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         if (config.enablemobilewebservice === 0 || config.enablewebservices === 0) {
           return dashboard(state, profile, origin, env, `${h(config.sitename ?? siteUrl)} is Moodle, but it has the Moodle app switched off, so this sign-in can't work there.`);
         }
-        await vault.setValue("site", { moodleUrl: (config.wwwroot ?? siteUrl).replace(/\/+$/, ""), ...(timeZone ? { timeZone } : {}) });
+        const moodleUrl = (config.wwwroot ?? siteUrl).replace(/\/+$/, "");
+        if (state.site?.moodleUrl !== moodleUrl) await vault.forgetReading();
+        await vault.setValue("site", { moodleUrl, ...(timeZone ? { timeZone } : {}) });
         return redirect("/setup");
       }
       case "/setup/moodle": {
@@ -164,7 +167,7 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         }
         const link = normalizeFeedUrl(field("link"));
         const body = await fetchFeed(link);
-        const name = field("name") || (feeds.length ? `Calendar ${feeds.length + 1}` : "Timetable");
+        const name = field("name") || defaultFeedName(feeds);
         const next = [...feeds.filter((feed) => feed.name !== name && feed.url !== link), { name, url: link, addedAt: new Date().toISOString() }];
         if (next.length > MAX_FEEDS) throw new Error(`At most ${MAX_FEEDS} calendars. Remove one first.`);
         await vault.setValue("timetable", next);
@@ -184,19 +187,26 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
       }
       case panoptoCallbackPath: {
         const pending = state.pendingPanopto;
-        if (url.searchParams.get("error")) throw new Error(`Panopto didn't finish the sign-in: ${url.searchParams.get("error_description") ?? url.searchParams.get("error")}`);
+        if (url.searchParams.get("error")) {
+          await vault.setValue("pendingPanopto", null);
+          throw new Error(`Panopto didn't finish the sign-in (${(url.searchParams.get("error") ?? "").replace(/[^\w.-]/g, "").slice(0, 40)}). Start again from Connect lecture recordings.`);
+        }
         if (!pending || pending.expiresAt < Date.now() || pending.state !== url.searchParams.get("state")) {
           return page("Start again", `<h1>Start again</h1><p>That Panopto sign-in timed out or came from an older attempt.</p><a class="button" href="/setup/recordings">Connect recordings</a>`);
         }
+        // One use only: clear it before the exchange, so a replayed callback finds nothing.
+        await vault.setValue("pendingPanopto", null);
         const signin = await finishPanoptoSignin(pending, origin, url.searchParams.get("code") ?? "");
         await vault.setValue("panopto", signin);
-        await vault.setValue("pendingPanopto", null);
         return page("Recordings connected", `<h1>Lecture recordings connected</h1><p class="ok">Panopto is connected.</p><p>Ask your assistant about a course's recordings, or what was said in a lecture. Unicosm refreshes the connection daily.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
       case "/setup/forget": {
         const what = field("what");
         if (what === "moodle" || what === "union" || what === "site" || what === "panopto") await vault.setValue(what, null);
-        if (what === "panopto") await vault.setValue("panoptoFolders", null);
+        if (what === "panopto") {
+          await vault.setValue("panoptoFolders", null);
+          await vault.setValue("pendingPanopto", null);
+        }
         if (what === "all") await vault.forgetAll();
         return redirect("/setup");
       }
@@ -269,7 +279,7 @@ async function dashboard(state: VaultState, profile: WorkerProfile | null, origi
 
   const release = await versionStatus(UNICOSM_VERSION, "worker", { check: env.UNICOSM_UPDATE_CHECK });
   const updates = `<h2>Updates</h2><section>${release.update
-    ? `<p class="bad">A newer Unicosm is out. This Worker runs ${h(release.version)}.</p><p>Releases can include security fixes. On GitHub (the app or the website), open your copy of Unicosm, then <b>Actions</b> → <b>Update Unicosm</b> → <b>Run workflow</b>. Cloudflare redeploys it in a minute or two, and your sign-ins stay.</p>`
+    ? `<p class="bad">A newer Unicosm is out. This Worker runs ${h(release.version)}.</p><p>Releases can include security fixes. If you made this Worker with the Deploy to Cloudflare button: on GitHub (the app or the website), open your copy of Unicosm, then <b>Actions</b> → <b>Update Unicosm</b> → <b>Run workflow</b>. Cloudflare redeploys it in a minute or two, and your sign-ins stay.</p><p class="note">If you set it up from a computer with <code>unicosm setup relay</code>, update Unicosm on that computer and run <code>unicosm setup relay</code> again.</p>`
     : `<p class="note">Unicosm ${h(release.version)}. Unicosm doesn't update itself; this page and your assistant tell you when a new version is out.</p>`}</section>`;
 
   return page("Unicosm setup", `<h1>Unicosm setup</h1>

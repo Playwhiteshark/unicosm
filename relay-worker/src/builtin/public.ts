@@ -178,16 +178,21 @@ async function primoSuggest(library: Library, query: string): Promise<ToolText> 
   }
 }
 
+const MAX_WORKER_CITATIONS = 40;
+
 /** Citations in the same styles and wording as the local connector's Primo helper (see src/library/citations.ts). */
 async function primoCite(library: Library, args: Record<string, unknown>): Promise<ToolText> {
   if (!library.vid) return { ok: false, error: "The library profile has no Primo view ID (vid)." };
-  const ids = Array.isArray(args.recordIds) ? args.recordIds.map(String).filter(Boolean).slice(0, 50) : [];
+  const asked = Array.isArray(args.recordIds) ? [...new Set(args.recordIds.map(String).filter(Boolean))] : [];
+  // Workers Free allows 50 outside requests per call (redirects count too): keep headroom.
+  const ids = asked.slice(0, MAX_WORKER_CITATIONS);
   if (!ids.length) return { ok: false, error: "Give one or more record IDs from library_search." };
   const style = (CITATION_STYLES as readonly string[]).includes(String(args.style ?? "apa7")) ? (String(args.style ?? "apa7") as CitationStyle) : null;
   if (!style) return { ok: false, error: `Invalid citation style "${String(args.style)}". Use one of: ${[...CITATION_STYLES].sort().join(", ")}` };
   const citations: string[] = [];
   const missing: string[] = [];
-  // One lookup per record, a few at a time, well inside the Workers Free subrequest limit for the 50-record maximum.
+  const failed: string[] = [];
+  // One lookup per record, a few at a time.
   for (let i = 0; i < ids.length; i += 5) {
     const batch = ids.slice(i, i + 5);
     const docs = await Promise.all(batch.map(async (id) => {
@@ -199,12 +204,21 @@ async function primoCite(library: Library, args: Record<string, unknown>): Promi
       try {
         return (await primoGet(url)) as { pnx?: Record<string, Record<string, unknown>> };
       } catch {
-        return null;
+        return "failed" as const;
       }
     }));
-    docs.forEach((doc, index) => (doc?.pnx ? citations.push(formatCitation(citableFromPrimo(doc), style)) : missing.push(batch[index]!)));
+    docs.forEach((doc, index) => {
+      if (doc === "failed") failed.push(batch[index]!);
+      else if (doc?.pnx) citations.push(formatCitation(citableFromPrimo(doc), style));
+      else missing.push(batch[index]!);
+    });
   }
-  if (!citations.length) return { ok: false, error: "No records found for the provided IDs." };
+  const extra = [
+    ...(missing.length ? [`(Not found: ${missing.join(", ")})`] : []),
+    ...(failed.length ? [`(Couldn't reach the library catalogue for: ${failed.join(", ")}; try these again)`] : []),
+    ...(asked.length > ids.length ? [`(Only the first ${ids.length} records were cited in one go; ask again for: ${asked.slice(ids.length).join(", ")})`] : []),
+  ];
+  if (!citations.length) return { ok: false, error: failed.length ? `Couldn't reach the library catalogue. ${extra.join(" ")}` : "No records found for the provided IDs." };
   const note = "-- Note: verify citations before submission. Automated formatting may not cover all edge cases.";
-  return { ok: true, text: [...citations, ...(missing.length ? [`(Not found: ${missing.join(", ")})`] : []), note].join("\n\n") };
+  return { ok: true, text: [...citations, ...extra, note].join("\n\n") };
 }

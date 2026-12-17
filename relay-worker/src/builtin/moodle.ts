@@ -120,7 +120,7 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
   try {
     switch (tool) {
       case "moodle_status":
-        return json({ ...(await client.status()), runtime: "cloudflare-worker", signedInSince: signin.obtainedAt, recordings: "not available in the Worker yet (needs the computer helper)" });
+        return json({ ...(await client.status()), runtime: "cloudflare-worker", signedInSince: signin.obtainedAt, recordings: ctx.state.panopto && !ctx.state.panopto.invalidSince ? "connected (Panopto)" : ctx.profile.panoptoUrl ? "not connected (optional; see /setup)" : "need the computer helper for this university" });
       case "moodle_courses":
         return json(await client.courses());
       case "moodle_course_outline":
@@ -157,6 +157,16 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
   }
 }
 
+/** "week1/notes.pdf" from a pluginfile URL's ".../content/<revision>/week1/notes.pdf" (query string, and any token in it, dropped). */
+export function filePathInActivity(fileUrl: string): string | undefined {
+  try {
+    const inside = /\/content\/\d+\/(.+)$/.exec(new URL(fileUrl).pathname)?.[1];
+    return inside ? decodeURIComponent(inside) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function readResource(ctx: MoodleContext, client: TokenMoodleClient, fileId: string, format: string): Promise<ToolText> {
   const result = (await client.fetchResource(fileId)) as {
     content: Array<{ type: string; text?: string; resource?: { uri: string; mimeType: string; text?: string; blob?: string } }>;
@@ -187,7 +197,8 @@ async function readResource(ctx: MoodleContext, client: TokenMoodleClient, fileI
   if (ref) {
     // Remember what the student read so document_search can find it again; a failure here never blocks the answer.
     await ctx.vault.cacheDocument({
-      sourceKey: `moodle:course:${ref.courseId}:module:${ref.moduleId}:file:${filename}`,
+      // The file's path inside the activity (subfolders included), so two notes.pdf in one folder stay apart.
+      sourceKey: `moodle:course:${ref.courseId}:module:${ref.moduleId}:file:${filePathInActivity(ref.fileUrl) ?? filename}`,
       title: filename, mimeType, courseId: ref.courseId, moduleId: ref.moduleId, moduleName: ref.moduleName,
       truncated, text: text.slice(0, MAX_DOCUMENT_CHARS),
     }).catch(() => undefined);

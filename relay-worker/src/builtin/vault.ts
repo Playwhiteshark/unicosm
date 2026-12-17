@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { FileRef } from "../../../src/moodle/token-client.js";
 import type { TimetableCache, TimetableFeed } from "../../../src/timetable/service.js";
-import { documentStatus, searchDocuments, storeDocument, type CachedDocumentInput } from "./documents.js";
+import { clearDocuments, documentStatus, searchDocuments, storeDocument, type CachedDocumentInput } from "./documents.js";
 
 /** The university the student picked on the setup page (overrides nothing set in wrangler vars). */
 export interface SiteChoice {
@@ -104,8 +104,20 @@ export class StudentVault extends DurableObject<Env> {
   }
 
   async setValue<K extends VaultKey>(key: K, value: VaultState[K] | null): Promise<void> {
+    if (key === "moodle") {
+      // Another Moodle account or site: what the last one read (files, cached documents, recordings folders) isn't this one's.
+      const before = await this.ctx.storage.get<MoodleSignin>("moodle");
+      const after = value as MoodleSignin | null;
+      if (before && (!after || after.siteUrl !== before.siteUrl || after.userId !== before.userId)) await this.forgetReading();
+    }
     if (value === null || value === undefined) await this.ctx.storage.delete(key);
     else await this.ctx.storage.put(key, value);
+  }
+
+  /** Drop the document cache, file IDs and Panopto folder matches (sign-ins stay). */
+  async forgetReading(): Promise<void> {
+    clearDocuments(this.ctx.storage.sql);
+    await this.ctx.storage.delete(["files", "panoptoFolders"]);
   }
 
   /** Merge new file IDs, dropping expired ones; keeps at most 500. */

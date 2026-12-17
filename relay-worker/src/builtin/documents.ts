@@ -64,7 +64,7 @@ export function chunkText(text: string): Array<{ heading?: string; text: string 
     if (trimmed) chunks.push({ ...(heading ? { heading } : {}), text: trimmed });
     current = "";
   };
-  for (const paragraph of text.split(/\n{2,}/)) {
+  for (const paragraph of text.replace(/\r\n?/g, "\n").split(/\n{2,}/)) {
     const headingMatch = /^#{1,6}\s+(.+)$/m.exec(paragraph.trim());
     if (headingMatch && paragraph.trim().startsWith("#")) {
       flush();
@@ -109,6 +109,12 @@ function trimDocuments(sql: Sql): void {
     sql.exec("DELETE FROM document_chunks WHERE source_key = ?", oldest.source_key);
     sql.exec("DELETE FROM documents WHERE source_key = ?", oldest.source_key);
   }
+}
+
+export function clearDocuments(sql: Sql): void {
+  ensureDocumentTables(sql);
+  sql.exec("DELETE FROM document_chunks");
+  sql.exec("DELETE FROM documents");
 }
 
 export function documentStatus(sql: Sql) {
