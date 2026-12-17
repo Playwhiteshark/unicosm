@@ -108,6 +108,7 @@ It holds `settings.env`, your own university profiles, the saved sign-ins (the M
 Everything specific to one university lives in a **profile**: a small JSON file with the Moodle address, time zone, which parts apply, the addresses of the reading-list, library and repository systems, and where to find the timetable link and the library's bookable study spaces. [`profiles/ucl.json`](profiles/ucl.json) is built in; your own go in `<settings folder>/profiles/`, and `UNICOSM_PROFILE` picks one.
 
 - **Moodle** works at any university: choose "Somewhere else" in setup and give your Moodle address.
+- **Canvas** isn't supported yet. It's the next platform, and help is welcome: [issue #15](https://github.com/Playwhiteshark/unicosm/issues/15).
 - **Lecture recordings** work wherever Moodle links Panopto. Without a computer, the profile also needs the Panopto address (`panoptoUrl`).
 - **Timetable** works with any calendar (iCal) link you can copy: your university timetable's subscribe or sync link, or a calendar you already keep it in. The profile's `timetable` only says where to find the link.
 - **Study spaces** work where the library books rooms with Springshare LibCal; the profile lists the places (`studySpaces`).
