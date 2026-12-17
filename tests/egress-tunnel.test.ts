@@ -73,7 +73,7 @@ function openOn(socket: FakeRelaySocket, localId: number, all: FakeRelaySocket[]
 }
 
 test("relay closes every stream owned by a disconnected client", () => {
-  const client = new FakeRelaySocket(newClientAttachment("local_account"));
+  const client = new FakeRelaySocket(newClientAttachment());
   const agent = new FakeRelaySocket({ role: "agent" });
   const allocator = new WireIdAllocator();
   const wireA = openOn(client, 11, [client], allocator);
@@ -90,8 +90,8 @@ test("relay closes every stream owned by a disconnected client", () => {
 
 test("relay replacement cleanup cannot close a replacement client's reused local ID", () => {
   const allocator = new WireIdAllocator();
-  const replaced = new FakeRelaySocket(newClientAttachment("local_account"));
-  const replacement = new FakeRelaySocket(newClientAttachment("local_account"));
+  const replaced = new FakeRelaySocket(newClientAttachment());
+  const replacement = new FakeRelaySocket(newClientAttachment());
   const wireOld = openOn(replaced, 23, [replaced, replacement], allocator);
   const wireNew = openOn(replacement, 23, [replaced, replacement], allocator);
   assert.notEqual(wireOld, wireNew);
@@ -103,7 +103,7 @@ test("relay replacement cleanup cannot close a replacement client's reused local
 
 test("relay drops late client DATA and CLOSE after the agent closed the stream", () => {
   const allocator = new WireIdAllocator();
-  const client = new FakeRelaySocket(newClientAttachment("local_account"));
+  const client = new FakeRelaySocket(newClientAttachment());
   const wire = openOn(client, 37, [client], allocator);
   const closed = routeAgentFrame(decodeEgressFrame(encodeEgressFrame(EGRESS_FRAME_TYPE.CLOSE, wire)), [client]);
   assert.equal(closed.action, "deliver");
@@ -115,7 +115,7 @@ test("relay drops late client DATA and CLOSE after the agent closed the stream",
 });
 
 test("client frames in the relay-reserved range close the client and never reach the agent", () => {
-  const client = new FakeRelaySocket(newClientAttachment("local_account"));
+  const client = new FakeRelaySocket(newClientAttachment());
   const piStreamId = CLIENT_STREAM_ID_MAX + 1;
   const route = routeClientFrame(
     client,

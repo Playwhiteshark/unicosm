@@ -24,7 +24,7 @@ Clone the repository anywhere. Do not commit a machine's absolute checkout path 
 The repository holds the plain product only. A machine adds its own setup without changing tracked files:
 
 - the settings file (`settings.env` in the settings folder, or a `.env` in the current folder during development): per-machine settings such as `UCL_MOODLE_URL`, `UNICOSM_PROVIDERS`, `UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`, `UCL_RUNTIME_URL`/`UCL_RUNTIME_TOKEN`;
-- the settings folder: `moodle-app-token.json`, browser profiles, `relay-accounts.json`, caches. It is `%APPDATA%\unicosm` on Windows, `~/Library/Application Support/unicosm` on macOS and `~/.local/share/unicosm` on Linux; `UNICOSM_HOME` moves it. A `.local` folder next to `package.json` is used if it already exists;
+- the settings folder: `moodle-app-token.json`, browser profiles, caches. It is `%APPDATA%\unicosm` on Windows, `~/Library/Application Support/unicosm` on macOS and `~/.local/share/unicosm` on Linux; `UNICOSM_HOME` moves it. A `.local` folder next to `package.json` is used if it already exists;
 - Secret Manager and Cloudflare secrets: everything the hosted runtime and relay need;
 - the operator's own records of a deployment's non-secret facts (project ID, relay hostname, device names, accounts), kept outside this repository.
 

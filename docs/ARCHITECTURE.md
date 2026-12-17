@@ -336,7 +336,7 @@ Broad scholarly discovery starts with Primo. The Discovery adapter handles a kno
 
 For the Cloudflare-only way to run it ([`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer)), the relay Worker answers tools itself from [`relay-worker/src/builtin/`](../relay-worker/src/builtin). It reuses runtime-agnostic connector code rather than a second implementation: `MoodleWsClient`/`TokenMoodleClient` with the same `READ_ONLY_FUNCTIONS` allowlist, the Talis and UCL Discovery providers, the Syracuse client and the Moodle app-link parser (`src/auth/moodle-app-token-parse.ts`). Primo is called through Primo VE's public REST search API directly, because the Python child cannot run in a Worker.
 
-Routing for the owner account, in the relay's `forward` (`relay-worker/src/index.ts`):
+A relay serves one student, the owner account. The reviewer demo grant gets synthetic fixtures, and a grant for any other account is refused (`relay-worker/src/grant-route.ts`). Routing for the owner, in the relay's `forward` (`relay-worker/src/index.ts`):
 
 ```text
 tool call

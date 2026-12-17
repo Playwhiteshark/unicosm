@@ -87,7 +87,6 @@
     "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
     "hosted:call": "tsx src/hosted/push-state.ts call",
     "ssh-proxy": "node tools/server-ssh-proxy.mjs",
-    "relay:accounts": "tsx tools/relay-accounts.ts",
     "prepublishOnly": "npm run check && npm run build",
     "build:mcpb": "node scripts/build-mcpb.mjs",
     "deploy": "npm ci --prefix relay-worker && node relay-worker/node_modules/wrangler/bin/wrangler.js deploy"

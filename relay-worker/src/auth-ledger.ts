@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 
 /**
- * Strongly consistent single-use and rate-limit ledger.
+ * Strongly consistent single-use and rate-limit ledger: the per-IP limit on
+ * failed pairing attempts and single use of sign-in link nonces.
  *
- * KV is eventually consistent, so two concurrent requests could both see an
- * invitation as unused. One Durable Object instance serializes these checks:
+ * KV is eventually consistent, so two concurrent requests could both see a
+ * nonce as unused. One Durable Object instance serializes these checks:
  * each method runs to completion against transactional storage before the
  * next request is handled.
  */

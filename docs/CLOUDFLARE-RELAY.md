@@ -20,7 +20,7 @@ For the owner account, a call goes to the first of these that applies:
 2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings) and the tool is one it serves; Moodle and Union tools go on to the helper instead when the Worker has no working sign-in for them and a helper is connected;
 3. the helper's WebSocket; if no helper is connected, tools the Worker can't serve answer that they need Unicosm running on a computer.
 
-Additional accounts from `ACCOUNT_REGISTRY` always go to their own runtimes.
+A relay serves one student. The only other grant it accepts is the reviewer demo (`REVIEWER_PAIRING_SECRET`), which gets synthetic fixtures. A grant for any other account is refused ("Authenticated relay account is not recognized.") and cannot be refreshed.
 
 Reasons for this shape:
 
@@ -33,7 +33,7 @@ Reasons for this shape:
 
 `/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library: protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens and refresh tokens. The only MCP scope is `mcp:read`.
 
-`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page and the `/setup` pages. OAuth grants and client records use the `OAUTH_KV` namespace. Only `PAIRING_SECRET` is required: an unset `DEVICE_TOKEN` or `REVIEWER_PAIRING_SECRET` (or one shorter than 8 characters) never matches, so such a Worker accepts no computer helper or no reviewer sign-in.
+`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page and the `/setup` pages. OAuth grants and client records use the `OAUTH_KV` namespace. The `AuthLedger` Durable Object limits failed pairing attempts per IP address (10 in 15 minutes) and makes each `/signin` link usable once. Only `PAIRING_SECRET` is required: an unset `DEVICE_TOKEN` or `REVIEWER_PAIRING_SECRET` (or one shorter than 8 characters) never matches, so such a Worker accepts no computer helper or no reviewer sign-in.
 
 With a helper or runtime, provider credentials, Moodle cookies, browser state and cached teaching documents stay with the connector, not in the Worker, KV namespace or Durable Objects. In the Cloudflare-only way, the student's Moodle token and Students' Union cookies are kept in the `StudentVault` Durable Object (see below); browser state and a document cache are never kept in the Worker.
 
@@ -71,7 +71,3 @@ UCL Discovery sometimes answers requests from Cloudflare's addresses with its ow
 ## Verifying a deployment
 
 `npm run verify:relay-worker`, `verify:relay-oauth`, `verify:relay-simulator`, `verify:relay-reviewer` and `verify:production-tools` exercise the relay's transport and OAuth path (see [`TESTING.md`](./TESTING.md)). Together they check that unauthenticated `/mcp` gets an OAuth challenge, discovery and PKCE authorization work, a wrong pairing secret is rejected, an access token lists the exact tool allowlist, a call travels Worker -> Durable Object -> WebSocket -> connector and back, and refresh-token exchange issues a usable access token.
-
-## Additional accounts
-
-The optional `ACCOUNT_REGISTRY` secret (managed by `npm run relay:accounts`) routes additional students' grants to their own runtimes. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).

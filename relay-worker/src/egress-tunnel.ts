@@ -9,14 +9,12 @@ import {
 import {
   CLIENT_STREAM_ID_MAX,
   closeOwnedClientStreams,
-  EGRESS_CONNECTION_HEADER,
   newClientAttachment,
   readClientAttachment,
   routeAgentFrame,
   routeClientFrame,
   WireIdAllocator,
 } from "./egress-client-streams.js";
-import { accountStillAuthorized } from "./relay-accounts.js";
 import type { RelayEnv } from "./relay-env.js";
 
 type EgressRole = "agent" | "client";
@@ -34,12 +32,6 @@ export class EgressTunnel extends DurableObject<RelayEnv> {
     const role = roleFromPath(new URL(request.url).pathname);
     if (!role) return new Response("Unknown egress role.", { status: 404 });
 
-    // The Worker authenticated the token and set this; it is never client-chosen.
-    const connection = request.headers.get(EGRESS_CONNECTION_HEADER) ?? "";
-    if (role === "client" && !/^[a-z][a-z0-9_-]{1,31}$/.test(connection)) {
-      return new Response("Unknown egress connection.", { status: 403 });
-    }
-
     if (role === "agent") {
       for (const existing of this.ctx.getWebSockets("agent")) {
         if (existing.readyState === 1) existing.close(1012, "replaced by a new connection");
@@ -53,10 +45,8 @@ export class EgressTunnel extends DurableObject<RelayEnv> {
         if (existing.readyState === 1) existing.close(1013, "egress agent replaced");
       }
     } else {
-      // A runtime reconnecting replaces only its own previous socket; other
-      // accounts' clients and their streams are untouched.
+      // The runtime reconnecting replaces its previous socket.
       for (const existing of this.ctx.getWebSockets("client")) {
-        if (readClientAttachment(existing)?.connection !== connection) continue;
         this.closeClientStreams(existing);
         if (existing.readyState === 1) existing.close(1012, "replaced by a new connection");
       }
@@ -66,7 +56,7 @@ export class EgressTunnel extends DurableObject<RelayEnv> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, [role]);
-    server.serializeAttachment(role === "client" ? newClientAttachment(connection) : { role });
+    server.serializeAttachment(role === "client" ? newClientAttachment() : { role });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -106,12 +96,6 @@ export class EgressTunnel extends DurableObject<RelayEnv> {
 
     const agents = this.liveSockets("agent");
     if (frame.type === EGRESS_FRAME_TYPE.OPEN) {
-      const attachment = readClientAttachment(socket);
-      if (!attachment || (attachment.connection !== "admin" && !accountStillAuthorized(this.env, attachment.connection))) {
-        this.closeClientStreams(socket);
-        socket.close(1008, "connection is no longer authorized");
-        return;
-      }
       if (agents.length === 0) {
         if (frame.streamId >= 1 && frame.streamId <= CLIENT_STREAM_ID_MAX) {
           socket.send(encodeEgressFrame(EGRESS_FRAME_TYPE.OPEN_FAIL, frame.streamId, "agent offline"));
