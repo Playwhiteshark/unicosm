@@ -1,0 +1,132 @@
+{"beaconO22":"107",
+  "context" : "L",
+  "@id" : "https://eu02.alma.exlibrisgroup.com/primaws/rest/pub/pnxs/L/9932677770304761",
+  "adaptor" : "Local Search Engine",
+  "pnx" : {
+    "display" : {
+      "source" : [ "Alma" ],
+      "type" : [ "book" ],
+      "language" : [ "eng" ],
+      "title" : [ "Halliday & Resnick fundamentals of physics / Jearl Walker." ],
+      "format" : [ "1 online resource (xxvi, 1444, A1-15, 1AN1-13, I1-27 pages) : illustrations (some colour)" ],
+      "identifier" : [ "$$CISBN$$V9781119773474 epub;$$CISBN$$V9781119773511 loose-leaf" ],
+      "creationdate" : [ "[2022]" ],
+      "creator" : [ "Walker, Jearl, 1945- author.$$QWalker, Jearl" ],
+      "publisher" : [ "Hoboken, NJ : Wiley" ],
+      "mms" : [ "9932677770304761" ],
+      "addtitle" : [ "Halliday and Resnick fundamentals of physics", "Fundamentals of physics" ],
+      "edition" : [ "Twelfth edition.", "Extended edition." ],
+      "place" : [ "Hoboken, NJ :" ],
+      "version" : [ "1" ],
+      "lds05" : [ "• Includes index.", "• Electronic reproduction. [London] : BibliU, [2025]. Available to read online or download using the BibliU app. Description based on contents viewed 1 October 2025." ],
+      "lds12" : [ "UCL username and password required for access." ],
+      "lds46" : [ "uclebkbibliu mrcbibliu20251001", "readinglist20262027" ],
+      "subject" : [ "Physics -- Textbooks" ]
+    },
+    "control" : {
+      "sourcerecordid" : [ "9932677770304761" ],
+      "recordid" : [ "alma9932677770304761" ],
+      "sourceid" : "alma",
+      "originalsourceid" : [ "on1315024488" ],
+      "sourcesystem" : [ "WorldCat (OCLC)" ],
+      "sourceformat" : [ "MARC21" ],
+      "score" : [ "1.0" ],
+      "isDedup" : false
+    },
+    "addata" : {
+      "originatingSystemIDAuthor" : [ "n80060860" ],
+      "aulast" : [ "Walker" ],
+      "aufirst" : [ "Jearl" ],
+      "auinit" : [ "J" ],
+      "au" : [ "Walker, Jearl" ],
+      "creatorfull" : [ "$$NWalker, Jearl$$LWalker$$FJearl$$Rauthor" ],
+      "addtitle" : [ "Halliday and Resnick fundamentals of physics", "Fundamentals of physics" ],
+      "date" : [ "2022 - 2022", "[2022]" ],
+      "isbn" : [ "9781119773474", "9781119773511" ],
+      "cop" : [ "Hoboken, NJ" ],
+      "pub" : [ "Wiley" ],
+      "oclcid" : [ "(ocolc)1315024488", "(ocolc)on1315024488" ],
+      "edition" : [ "Twelfth edition." ],
+      "format" : [ "book" ],
+      "genre" : [ "book" ],
+      "ristype" : [ "BOOK" ],
+      "btitle" : [ "Halliday & Resnick fundamentals of physics" ],
+      "url" : [ "https://bibliu.com/users/saml/samlUCL?RelayState=eyJjdXN0b21fbGF1bmNoX3VybCI6IiMvdmlldy9ib29rcy85NzgxMTE5NzczNDc0L2VwdWIvT1BTL3RvYy5odG1sIn0%253D" ]
+    },
+    "sort" : {
+      "title" : [ "Halliday & Resnick fundamentals of physics /" ],
+      "author" : [ "Walker, Jearl, 1945- author." ],
+      "creationdate" : [ "2022" ]
+    },
+    "facets" : {
+      "frbrtype" : [ "6" ],
+      "frbrgroupid" : [ "9030288664040244034" ]
+    }
+  },
+  "delivery" : {
+    "bestlocation" : null,
+    "holding" : null,
+    "electronicServices" : null,
+    "additionalElectronicServices" : null,
+    "filteredByGroupServices" : null,
+    "quickAccessService" : null,
+    "deliveryCategory" : [ "Alma-E" ],
+    "serviceMode" : [ "Viewit" ],
+    "availability" : [ "not_restricted" ],
+    "availabilityLinks" : null,
+    "availabilityLinksUrl" : null,
+    "displayedAvailability" : "Not available",
+    "displayLocation" : null,
+    "additionalLocations" : null,
+    "titleRequestableAtItemLevel" : null,
+    "physicalItemTextCodes" : null,
+    "feDisplayOtherLocations" : null,
+    "almaInstitutionsList" : [ ],
+    "recordInstitutionCode" : null,
+    "recordOwner" : "44UCL_INST",
+    "hasFilteredServices" : null,
+    "digitalAuxiliaryMode" : false,
+    "digitalAuxiliaryThumbnail" : false,
+    "hideResourceSharing" : false,
+    "sharedDigitalCandidates" : null,
+    "consolidatedCoverage" : null,
+    "electronicContextObjectId" : null,
+    "almaOpenurl" : null,
+    "GetIt1" : [ ],
+    "physicalServiceId" : null,
+    "link" : [ {
+      "@id" : ":_0",
+      "linkType" : "thumbnail",
+      "linkURL" : "https://proxy-eu.hosted.exlibrisgroup.com/exl_rewrite/books.google.com/books?bibkeys=ISBN:9781119773474,OCLC:,LCCN:&jscmd=viewapi&callback=updateGBSCover",
+      "displayLabel" : "thumbnail"
+    }, {
+      "@id" : ":_1",
+      "linkType" : "thumbnail",
+      "linkURL" : "http://www.amazon.co.uk/gp/product/9781119773474",
+      "displayLabel" : "thumbnail"
+    }, {
+      "@id" : ":_1",
+      "linkType" : "thumbnail",
+      "linkURL" : "https://proxy-eu.hosted.exlibrisgroup.com/exl_rewrite/books.google.com/books?bibkeys=ISBN:9781119773474,OCLC:9781119773474,LCCN:9781119773474&jscmd=viewapi&callback=updateGBSCover",
+      "displayLabel" : "thumbnail"
+    }, {
+      "@id" : ":_1",
+      "linkType" : "linktorsrc",
+      "linkURL" : "https://bibliu.com/users/saml/samlUCL?RelayState=eyJjdXN0b21fbGF1bmNoX3VybCI6IiMvdmlldy9ib29rcy85NzgxMTE5NzczNDc0L2VwdWIvT1BTL3RvYy5odG1sIn0%253D",
+      "displayLabel" : "$$Elinktorsrc"
+    } ],
+    "hasD" : null
+  },
+  "enrichment" : {
+    "virtualBrowseObject" : {
+      "isVirtualBrowseEnabled" : false,
+      "callNumber" : "",
+      "callNumberBrowseField" : ""
+    },
+    "bibVirtualBrowseObject" : {
+      "isVirtualBrowseEnabled" : true,
+      "callNumber" : "qc!21.3ǂ h35 2022",
+      "callNumberBrowseField" : "LOC_CL"
+    }
+  }
+}
