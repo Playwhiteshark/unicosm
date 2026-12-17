@@ -230,3 +230,73 @@ test("the app-token client asks Moodle per course and names changed files from t
   });
   assert.equal(result.courses[0]?.fullname, "Robotics & AI");
 });
+
+test("each kind of the student's own activity is left out; a course-level answer never names a module", () => {
+  for (const own of ["completion", "outcomes", "ratings", "comments", "submissions", "attempts", "responses", "answers"]) {
+    assert.deepEqual(describeChanges([update(1, { name: own })], modules, SINCE), [], own);
+  }
+  assert.deepEqual(describeChanges([{ contextlevel: "course", id: 1, updates: [{ name: "configuration", timeupdated: SINCE + 1 }] }], modules, SINCE), []);
+});
+
+test("updatedAt only comes from a settings change; files only when a file area changed; empty dates are dropped; newest first, undated last", () => {
+  const withEmptyDates: ChangeModule[] = [...modules, { id: 5, name: "Page", type: "page", dates: [], files: [{ name: "x.pdf", created: SINCE + 1 }] }];
+  const changes = describeChanges([
+    update(5, { name: "gradeitems", timeupdated: SINCE + 50 }),
+    update(2, { name: "configuration" }),
+    update(1, { name: "configuration", timeupdated: SINCE + 10 }),
+    update(4, { name: "configuration", timeupdated: SINCE + 20 }),
+  ], withEmptyDates, SINCE);
+  assert.deepEqual(changes.map((c) => [c.moduleId, c.updatedAt ?? null]), [
+    [4, new Date((SINCE + 20) * 1000).toISOString()],
+    [1, new Date((SINCE + 10) * 1000).toISOString()],
+    [5, null],
+    [2, null],
+  ]);
+  const page = changes.find((c) => c.moduleId === 5);
+  assert.equal("files" in (page ?? {}), false, "a grade change lists no files");
+  assert.equal("dates" in (page ?? {}), false);
+  assert.equal("section" in (page ?? {}), false, "no section known");
+  assert.equal("files" in (changes.find((c) => c.moduleId === 2) ?? {}), false, "a settings change alone lists no files");
+});
+
+test("one course over the limit is cut to the limit and says so; incomplete holds only what happened", async () => {
+  const four = [1, 2, 3, 4].map((id) => update(id, { name: "configuration", timeupdated: SINCE + id }));
+  const { d } = deps({ answers: { 10: four } });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 3 });
+  assert.equal(result.courses[0]?.changes.length, 3);
+  assert.equal(result.changeCount, 3);
+  assert.match(result.truncated ?? "", /first 3 changes/);
+
+  const failing = deps({ answers: { 10: new Error("boom") } });
+  const failed = await collectChanges(failing.d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 60 });
+  assert.deepEqual(Object.keys(failed.incomplete ?? {}), ["failed"]);
+
+  const broken = deps({ courseList: [{ id: 10, shortname: "NOW", fullname: "Now" }], answers: { 10: (ids) => { if (ids.includes(3)) throw new Error("forum broke"); return []; } } });
+  const typed = await collectChanges(broken.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(Object.keys(typed.incomplete ?? {}), ["typesNotChecked"]);
+});
+
+test("budget edges: exactly enough requests is enough, and the retry counts its requests", async () => {
+  const one = [{ id: 10, shortname: "A", fullname: "A" }, { id: 11, shortname: "B", fullname: "B" }];
+  const exact = deps({ courseList: one, maxRequests: 4 });
+  assert.equal((await collectChanges(exact.d, { sinceMs: SINCE * 1000, limit: 60 })).checkedCourses, 2);
+
+  // The first course needs 2 + 4 type-by-type requests; with 7 allowed, the second course (2 more) doesn't fit.
+  const retry = deps({ courseList: one, maxRequests: 7, answers: { 10: (ids) => { if (ids.length > 1) throw new Error("list broke"); return []; } } });
+  const result = await collectChanges(retry.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.equal(result.checkedCourses, 1);
+  assert.deepEqual(result.incomplete?.notChecked?.map((c) => c.shortname), ["B"]);
+
+  let clock = NOW_MS;
+  const atBudget = deps({ courseList: one, budgetMs: 1000, now: () => clock, checkUpdates: async () => { clock += 1000; return []; } });
+  assert.equal((await collectChanges(atBudget.d, { sinceMs: SINCE * 1000, limit: 60 })).checkedCourses, 2, "exactly at the time budget still starts the next course");
+});
+
+test("a course with no end date is checked; a broken type is listed once per course", async () => {
+  const courseList = [{ id: 10, shortname: "N", fullname: "N" }, { id: 12, shortname: "M", fullname: "M", endDate: undefined }];
+  const dup: ChangeModule[] = [...modules, { id: 6, name: "Forum 2", type: "forum" }];
+  const { d } = deps({ courseList, modules: async () => dup, answers: { 10: (ids) => { if (ids.includes(3)) throw new Error("x"); return []; }, 12: [] } });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.equal(result.totalCourses, 2);
+  assert.deepEqual(result.incomplete?.typesNotChecked?.[0]?.courses, ["N", "M"]);
+});
