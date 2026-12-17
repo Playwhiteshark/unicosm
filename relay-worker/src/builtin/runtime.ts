@@ -11,7 +11,7 @@ type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: str
 const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
 const UNION_TOOLS = new Set(["union_status", "union_account_overview", "union_account_section"]);
 /** Tools the Worker cannot serve yet; they go to the computer helper when it is connected. */
-export const HELPER_ONLY_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript", "document_search", "document_cache_status", "library_suggest", "library_cite"]);
+export const HELPER_ONLY_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript", "document_search", "document_cache_status"]);
 
 const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: false; error: string }): DeviceToolResult =>
   outcome.ok ? { type: "tool_result", requestId: call.requestId, ok: true, content: outcome.text } : { type: "tool_result", requestId: call.requestId, ok: false, error: outcome.error };
