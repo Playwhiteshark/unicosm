@@ -3,6 +3,7 @@ import { setupLink } from "./links.js";
 import { checkMoodle, runMoodleTool } from "./moodle.js";
 import { moduleOn, resolveProfile } from "./profiles.js";
 import { PUBLIC_TOOLS, runPublicTool } from "./public.js";
+import { runTimetableTool, TIMETABLE_TOOLS, timetableService } from "./timetable.js";
 import { keepUnionAlive, runUnionTool } from "./union.js";
 import { readVault, vaultFor } from "./vault.js";
 
@@ -11,7 +12,8 @@ type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: str
 const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
 const UNION_TOOLS = new Set(["union_status", "union_account_overview", "union_account_section"]);
 /** Tools the Worker cannot serve yet; they go to the computer helper when it is connected. */
-export const HELPER_ONLY_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript", "document_search", "document_cache_status"]);
+export const HELPER_ONLY_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript"]);
+const DOCUMENT_TOOLS = new Set(["document_search", "document_cache_status"]);
 
 const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: false; error: string }): DeviceToolResult =>
   outcome.ok ? { type: "tool_result", requestId: call.requestId, ok: true, content: outcome.text } : { type: "tool_result", requestId: call.requestId, ok: false, error: outcome.error };
@@ -41,6 +43,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
       moodle: !state.moodle ? "not signed in" : state.moodle.siteUrl !== profile?.moodleUrl ? `signed in to a different site (${state.moodle.siteUrl}); sign in again` : state.moodle.invalidSince ? "sign-in expired" : `signed in since ${state.moodle.obtainedAt}`,
       union: profile && moduleOn(profile, "union") ? (state.union ? (state.union.invalidSince ? "sign-in ended" : `signed in since ${state.union.obtainedAt}`) : "not signed in") : "not on",
       publicModules: profile ? ["readinglists", "library", "discovery"].filter((m) => moduleOn(profile, m)) : [],
+      timetable: profile && moduleOn(profile, "timetable") ? await timetableService(profile, state, vault, hint).status() : "not on",
       recordings: "need the computer helper",
       setup: profile?.moodleUrl ? "Ask for a setup link by calling a Moodle tool, or open /setup with the pairing code." : await hint(),
     }, null, 2) });
@@ -71,6 +74,29 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
       return done(call, { ok: false, error: `${outcome.error} ${await hint()}` });
     }
     return done(call, outcome.ok ? { ok: true, text: outcome.text } : { ok: false, error: outcome.error });
+  }
+
+  if (TIMETABLE_TOOLS.has(call.tool)) {
+    if (!moduleOn(profile, "timetable")) return done(call, { ok: false, error: `The timetable isn't switched on for ${profile.name}.` });
+    // Nothing set up in the Worker but a computer is connected: it may hold the calendar link.
+    if (!state.timetable?.length && !moodleReady && await helperOnline()) return null;
+    return done(call, await runTimetableTool(timetableService(profile, state, vault, hint), call.tool, call.arguments));
+  }
+
+  if (DOCUMENT_TOOLS.has(call.tool)) {
+    // Files read on the computer are in the computer's own cache: ask it when the Worker has read nothing itself.
+    const status = await vault.documentCacheStatus();
+    if (!status.cachedDocuments && await helperOnline()) return null;
+    if (call.tool === "document_cache_status") return done(call, { ok: true, text: JSON.stringify(status, null, 2) });
+    const args = call.arguments;
+    const query = String(args.query ?? "").trim();
+    if (!query) return done(call, { ok: false, error: "Give a search query." });
+    const result = await vault.searchDocuments(query, {
+      ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
+      ...(typeof args.courseId === "number" ? { courseId: args.courseId } : {}),
+      ...(typeof args.provider === "string" ? { provider: args.provider } : {}),
+    });
+    return done(call, { ok: true, text: JSON.stringify({ ...result, note: result.cachedDocuments ? undefined : "Nothing has been read in this Worker yet: document_search only finds files opened earlier with moodle_read_resource." }, null, 2) });
   }
 
   if (PUBLIC_TOOLS.has(call.tool)) {

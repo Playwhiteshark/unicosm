@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { FileRef } from "../../../src/moodle/token-client.js";
+import type { TimetableCache, TimetableFeed } from "../../../src/timetable/service.js";
+import { documentStatus, searchDocuments, storeDocument, type CachedDocumentInput } from "./documents.js";
 
 /** The university the student picked on the setup page (overrides nothing set in wrangler vars). */
 export interface SiteChoice {
@@ -52,10 +54,12 @@ export interface VaultState {
   pendingMoodle?: PendingMoodle;
   pendingUnion?: PendingUnion;
   files?: Array<[string, FileRef]>;
+  /** Private calendar links for the timetable module (see src/timetable). */
+  timetable?: TimetableFeed[];
 }
 
 type VaultKey = keyof VaultState;
-const KEYS: VaultKey[] = ["site", "moodle", "union", "pendingMoodle", "pendingUnion", "files"];
+const KEYS: VaultKey[] = ["site", "moodle", "union", "pendingMoodle", "pendingUnion", "files", "timetable"];
 
 /**
  * One student's sign-ins, kept in their own Cloudflare account: the Moodle app
@@ -86,6 +90,29 @@ export class StudentVault extends DurableObject<Env> {
     const merged = new Map(current.filter(([, ref]) => ref.expiresAt > now));
     for (const [id, ref] of entries) if (ref.expiresAt > now) merged.set(id, ref);
     await this.ctx.storage.put("files", [...merged.entries()].slice(-500));
+  }
+
+  /** The parsed timetable (kept apart from getState so ordinary calls don't load it). */
+  async timetableCache(): Promise<TimetableCache | undefined> {
+    return await this.ctx.storage.get<TimetableCache>("timetableCache");
+  }
+
+  async setTimetableCache(cache: TimetableCache | null): Promise<void> {
+    if (cache) await this.ctx.storage.put("timetableCache", cache);
+    else await this.ctx.storage.delete("timetableCache");
+  }
+
+  /** Keep the text of a file the student read, for document_search (see documents.ts). */
+  async cacheDocument(doc: CachedDocumentInput): Promise<void> {
+    storeDocument(this.ctx.storage.sql, doc);
+  }
+
+  async documentCacheStatus() {
+    return documentStatus(this.ctx.storage.sql);
+  }
+
+  async searchDocuments(query: string, options: { limit?: number; courseId?: number; provider?: string }) {
+    return searchDocuments(this.ctx.storage.sql, query, options);
   }
 
   async forgetAll(): Promise<void> {

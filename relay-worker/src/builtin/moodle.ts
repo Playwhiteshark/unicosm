@@ -181,6 +181,15 @@ async function readResource(ctx: MoodleContext, client: TokenMoodleClient, fileI
   }
   const truncated = text.length > MAX_DOCUMENT_CHARS;
   const body = truncated ? `${text.slice(0, MAX_DOCUMENT_CHARS)}\n[truncated]` : text;
+  const ref = (ctx.state.files ?? []).find(([id]) => id === fileId)?.[1];
+  if (ref) {
+    // Remember what the student read so document_search can find it again; a failure here never blocks the answer.
+    await ctx.vault.cacheDocument({
+      sourceKey: `moodle:course:${ref.courseId}:module:${ref.moduleId}:file:${filename}`,
+      title: filename, mimeType, courseId: ref.courseId, moduleId: ref.moduleId, moduleName: ref.moduleName,
+      truncated, text: text.slice(0, MAX_DOCUMENT_CHARS),
+    }).catch(() => undefined);
+  }
   const metadata = [`# ${filename}`, `- MIME: ${mimeType}`, `- Extraction format: ${extraction}`, `- Truncated: ${truncated ? "yes" : "no"}`].join("\n");
   return { ok: true, text: `${metadata}\n\n${body}` };
 }
