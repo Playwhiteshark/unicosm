@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
-import { dailyCheck, helperOfflineMessage, HELPER_ONLY_TOOLS, runBuiltin } from "./builtin/runtime.js";
+import { dailyCheck, runBuiltin } from "./builtin/runtime.js";
 import { StudentVault } from "./builtin/vault.js";
 import { forwardToCloudRuntime } from "./cloud-runtime.js";
 import { AuthLedger } from "./auth-ledger.js";
@@ -53,8 +53,8 @@ function createServer(env: RelayEnv, origin: string): McpServer {
     const builtin = await runBuiltin(env, env.DEV_ACCOUNT_ID, origin, call, () => stub.online());
     if (builtin) return builtin;
     const result = await stub.forward(call);
-    if (!result.ok && /device is offline/i.test(result.error) && (HELPER_ONLY_TOOLS.has(call.tool) || call.tool.startsWith("moodle_") || call.tool.startsWith("union_"))) {
-      return { ...result, error: HELPER_ONLY_TOOLS.has(call.tool) ? helperOfflineMessage(call.tool) : `${result.error} Open /setup on this connector's address to sign in from any device without a computer.` };
+    if (!result.ok && /device is offline/i.test(result.error) && (call.tool.startsWith("moodle_") || call.tool.startsWith("union_") || call.tool.startsWith("timetable_"))) {
+      return { ...result, error: `${result.error} Open /setup on this connector's address to sign in from any device without a computer.` };
     }
     return result;
   };

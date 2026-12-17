@@ -13,6 +13,7 @@
   },
   "discoveryUrl": "https://discovery.ucl.ac.uk",
   "unionUrl": "https://studentsunionucl.org",
+  "panoptoUrl": "https://ucl.cloud.panopto.eu",
   "timetable": {
     "help": "In UCL's online timetable, open your personal timetable, choose Sync Calendar, then Copy URL. It is the same link you may already have added to Google Calendar or Outlook.",
     "url": "https://timetable.ucl.ac.uk"

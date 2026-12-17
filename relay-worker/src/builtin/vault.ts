@@ -47,6 +47,28 @@ export interface PendingUnion {
   callbackUrl?: string;
 }
 
+/** The student's own Panopto API client and its OAuth tokens (recordings in the Worker). */
+export interface PanoptoSignin {
+  siteUrl: string;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  accessToken?: string;
+  accessExpiresAt?: number;
+  obtainedAt: string;
+  lastRefreshedAt?: string;
+  invalidSince?: string;
+}
+
+export interface PendingPanopto {
+  siteUrl: string;
+  clientId: string;
+  clientSecret: string;
+  state: string;
+  verifier: string;
+  expiresAt: number;
+}
+
 export interface VaultState {
   site?: SiteChoice;
   moodle?: MoodleSignin;
@@ -56,10 +78,14 @@ export interface VaultState {
   files?: Array<[string, FileRef]>;
   /** Private calendar links for the timetable module (see src/timetable). */
   timetable?: TimetableFeed[];
+  panopto?: PanoptoSignin;
+  pendingPanopto?: PendingPanopto;
+  /** Moodle course ID to its Panopto folder, found by name. */
+  panoptoFolders?: Record<string, { folderId: string; name: string; at: number }>;
 }
 
 type VaultKey = keyof VaultState;
-const KEYS: VaultKey[] = ["site", "moodle", "union", "pendingMoodle", "pendingUnion", "files", "timetable"];
+const KEYS: VaultKey[] = ["site", "moodle", "union", "pendingMoodle", "pendingUnion", "files", "timetable", "panopto", "pendingPanopto", "panoptoFolders"];
 
 /**
  * One student's sign-ins, kept in their own Cloudflare account: the Moodle app
@@ -90,6 +116,12 @@ export class StudentVault extends DurableObject<Env> {
     const merged = new Map(current.filter(([, ref]) => ref.expiresAt > now));
     for (const [id, ref] of entries) if (ref.expiresAt > now) merged.set(id, ref);
     await this.ctx.storage.put("files", [...merged.entries()].slice(-500));
+  }
+
+  async rememberPanoptoFolder(courseId: number, folder: { folderId: string; name: string }): Promise<void> {
+    const folders = (await this.ctx.storage.get<Record<string, { folderId: string; name: string; at: number }>>("panoptoFolders")) ?? {};
+    folders[String(courseId)] = { ...folder, at: Date.now() };
+    await this.ctx.storage.put("panoptoFolders", folders);
   }
 
   /** The parsed timetable (kept apart from getState so ordinary calls don't load it). */

@@ -17,6 +17,8 @@ export interface WorkerProfile {
   library?: { type?: string; baseUrl: string; vid?: string; institutionName?: string; tab?: string; scope?: string };
   discoveryUrl?: string;
   unionUrl?: string;
+  /** The Panopto site for lecture recordings, e.g. https://example.cloud.panopto.eu. */
+  panoptoUrl?: string;
   /** Where the student copies their timetable's calendar link. */
   timetable?: { help?: string; url?: string };
   /** Path that starts the union site's university sign-in; found on the login page when not set. */

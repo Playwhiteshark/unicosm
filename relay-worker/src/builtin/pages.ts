@@ -3,6 +3,7 @@ import { escapeHtml as h } from "./html.js";
 import { launchUrl, moodlePublicConfig, normaliseMoodleAddress, tokenFromLink, tokenFromPassword, verifyMoodleToken } from "./moodle.js";
 import { BUNDLED_PROFILES, moduleOn, resolveProfile, type WorkerProfile } from "./profiles.js";
 import { fetchFeed, MAX_FEEDS, normalizeFeedUrl, redactFeedUrl } from "../../../src/timetable/service.js";
+import { finishPanoptoSignin, panoptoCallbackPath, startPanoptoSignin } from "./panopto.js";
 import { finishUnionSignin, startUnionSignin } from "./union.js";
 import { readVault, vaultFor, type VaultState } from "./vault.js";
 
@@ -169,9 +170,30 @@ export async function handleSetup(request: Request, env: SetupEnv, origin: strin
         const count = (body.match(/BEGIN:VEVENT/g) ?? []).length;
         return page("Timetable added", `<h1>Timetable added</h1><p class="ok">"${h(name)}" saved, with ${count} events in the calendar.</p><p>Your assistant can now answer "what's on tomorrow" or "where's my next lab". Moodle deadlines are included automatically.</p><p>You can close this page and go back to your assistant.</p><a class="button quiet" href="/setup">Back to setup</a>`);
       }
+      case "/setup/recordings": {
+        if (!profile?.panoptoUrl || !moduleOn(profile, "recordings")) return redirect("/setup");
+        if (!form) return recordingsPage(profile, origin, state);
+        const clientId = field("clientId");
+        const clientSecret = field("clientSecret");
+        if (!/^[0-9a-f-]{36}$/i.test(clientId) || clientSecret.length < 16) return recordingsPage(profile, origin, state, "Paste the Client ID (a long code with dashes) and the Client Secret from the API client you made in Panopto.");
+        const { pending, authorizeUrl } = await startPanoptoSignin(profile.panoptoUrl, origin, clientId, clientSecret);
+        await vault.setValue("pendingPanopto", pending);
+        return redirect(authorizeUrl);
+      }
+      case panoptoCallbackPath: {
+        const pending = state.pendingPanopto;
+        if (url.searchParams.get("error")) throw new Error(`Panopto didn't finish the sign-in: ${url.searchParams.get("error_description") ?? url.searchParams.get("error")}`);
+        if (!pending || pending.expiresAt < Date.now() || pending.state !== url.searchParams.get("state")) {
+          return page("Start again", `<h1>Start again</h1><p>That Panopto sign-in timed out or came from an older attempt.</p><a class="button" href="/setup/recordings">Connect recordings</a>`);
+        }
+        const signin = await finishPanoptoSignin(pending, origin, url.searchParams.get("code") ?? "");
+        await vault.setValue("panopto", signin);
+        await vault.setValue("pendingPanopto", null);
+        return page("Recordings connected", `<h1>Lecture recordings connected</h1><p class="ok">Panopto is connected.</p><p>Ask your assistant about a course's recordings, or what was said in a lecture. Unicosm refreshes the connection daily.</p><a class="button quiet" href="/setup">Back to setup</a>`);
+      }
       case "/setup/forget": {
         const what = field("what");
-        if (what === "moodle" || what === "union" || what === "site") await vault.setValue(what, null);
+        if (what === "moodle" || what === "union" || what === "site" || what === "panopto") await vault.setValue(what, null);
         if (what === "all") await vault.forgetAll();
         return redirect("/setup");
       }
@@ -217,6 +239,15 @@ function dashboard(state: VaultState, profile: WorkerProfile | null, origin: str
       ? `<p class="ok">Signed in</p><p class="note">Since ${h(date(u.obtainedAt))}${u.cookieExpiresAt ? `; the site ends this sign-in around ${h(date(u.cookieExpiresAt))}` : ""}. Visited daily to keep it in use.</p><a class="button quiet" href="/setup/union">Sign in again</a>`
       : `<p>${u?.invalidSince ? `<span class="bad">The union sign-in ended on ${h(date(u.invalidSince))}.</span>` : "Not signed in."}</p><a class="button" href="/setup/union">Sign in to the Students' Union</a>`}</section>`;
 
+  const p = state.panopto;
+  const recordings = !profile || !moduleOn(profile, "recordings")
+    ? ""
+    : !profile.panoptoUrl
+      ? `<h2>Lecture recordings</h2><section><p class="note">For this university, recordings need Unicosm running on a computer (the helper).</p></section>`
+      : `<h2>Lecture recordings</h2><section>${p && !p.invalidSince
+        ? `<p class="ok">Connected</p><p class="note">Since ${h(date(p.obtainedAt))}. Refreshed daily${p.lastRefreshedAt ? `, last ${h(date(p.lastRefreshedAt))}` : ""}.</p><a class="button quiet" href="/setup/recordings">Connect again</a>`
+        : `<p>${p?.invalidSince ? `<span class="bad">Panopto ended the connection on ${h(date(p.invalidSince))}.</span>` : "Not connected. Optional: a one-time step of about two minutes."}</p><a class="button${p?.invalidSince ? "" : " quiet"}" href="/setup/recordings">Connect lecture recordings</a>`}</section>`;
+
   const tt = state.timetable ?? [];
   const timetable = !profile || !moduleOn(profile, "timetable")
     ? ""
@@ -241,7 +272,7 @@ ${everything}
 ${union}
 ${timetable}
 ${extras ? `<h2>Also on, no sign-in needed</h2><section><p>${h(extras)}</p></section>` : ""}
-<h2>Lecture recordings</h2><section><p class="note">Not in this Cloudflare-only setup yet: recordings still need Unicosm running on a computer (the helper).</p></section>
+${recordings}
 <h2>Connect your assistant</h2><section><p>Add a custom connector with this address:</p><p><code>${h(origin)}/mcp</code></p><p class="note">In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps → Create. When it asks, approve with your pairing code.</p></section>
 <form method="post" action="/setup/forget"><input type="hidden" name="what" value="all"><button class="quiet" onclick="return confirm('Delete every sign-in stored in this Worker?')">Forget all sign-ins</button></form>`);
 }
@@ -296,4 +327,24 @@ ${feeds.length ? `<label for="name">Name (optional)</label><input id="name" name
 ${pasteButtons("link")}</form>${skip}</section>
 <p class="note">Already have your timetable in Google Calendar or Outlook? Use the same link you subscribed with (your timetable site shows it again), or in Google Calendar open that calendar's settings and copy its <b>Secret address in iCal format</b>. Only add a calendar you're happy for your assistant to read. The link is a private key: it stays in your Cloudflare account, and resetting it on the timetable site cuts off access.</p>
 ${saved}${PASTE_SCRIPT}`);
+}
+
+function recordingsPage(profile: WorkerProfile, origin: string, state: VaultState, error?: string): Response {
+  const panopto = profile.panoptoUrl!;
+  const redirectUrl = `${origin}${panoptoCallbackPath}`;
+  const copy = (id: string, value: string) => `<p><code id="${id}">${h(value)}</code></p><button type="button" class="quiet" onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(()=>{this.textContent='Copied'})">Copy</button>`;
+  return page("Connect lecture recordings", `<h1>Connect lecture recordings</h1>
+${error ? `<p class="bad">${h(error)}</p>` : ""}
+<p class="note">Panopto, where the recordings live, lets each user make a key for apps they use. You make one for your own Worker once; after that, Panopto sends you straight back here.</p>
+<section><ol>
+<li>Open Panopto and sign in the way you normally reach your recordings.<a class="button" href="${h(panopto)}/Panopto/Pages/Home.aspx" target="_blank" rel="noopener">Open Panopto</a></li>
+<li>Tap your name (top right) → <b>User Settings</b> → <b>API Clients</b> → <b>Create new API Client</b>.</li>
+<li>Client name: <b>Unicosm</b>. Client type: <b>Server-side Web Application</b>.</li>
+<li>CORS Origin URL:${copy("cors", origin)}</li>
+<li>Redirect URL:${copy("redir", redirectUrl)}</li>
+<li>Tap <b>Create API Client</b>, then copy its <b>Client ID</b> and <b>Client Secret</b> into the boxes below.</li></ol>
+<form method="post" action="/setup/recordings"><label for="clientId">Client ID</label><input id="clientId" name="clientId" autocapitalize="none" spellcheck="false" value="${h(state.pendingPanopto?.clientId ?? state.panopto?.clientId ?? "")}">
+<label for="clientSecret">Client Secret</label><input id="clientSecret" name="clientSecret" type="password" autocapitalize="none" spellcheck="false">
+<button>Continue to Panopto</button></form></section>
+<p class="note">Panopto then asks you to sign in and allow Unicosm to read your recordings, and brings you back here. The key and the sign-in stay in your Cloudflare account. To cut access, delete the API client in Panopto, or use Forget on this page. If you don't see <b>API Clients</b> in Panopto, your university has turned it off; recordings then need Unicosm running on a computer.</p>`);
 }

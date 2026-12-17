@@ -50,6 +50,8 @@ export interface UniversityProfile {
   library?: LibraryProfile;
   discoveryUrl?: string;
   unionUrl?: string;
+  /** The Panopto site, for recordings in the Cloudflare-only Worker (a computer finds it through Moodle). */
+  panoptoUrl?: string;
   /** Where students find their private timetable calendar link (shown by setup and the timetable tools). */
   timetable?: TimetableProfile;
   /** University domains for the always-on home connection (deploy/home-egress). */
@@ -92,7 +94,7 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
   const profile = value as Record<string, unknown>;
   if (typeof profile.name !== "string" || !profile.name.trim()) throw fail('needs a "name".');
   if (typeof profile.moodleUrl !== "string") throw fail('needs a "moodleUrl".');
-  for (const key of ["moodleUrl", "readingListsUrl", "discoveryUrl", "unionUrl"] as const) {
+  for (const key of ["moodleUrl", "readingListsUrl", "discoveryUrl", "unionUrl", "panoptoUrl"] as const) {
     const url = profile[key];
     if (url === undefined) continue;
     if (typeof url !== "string" || !/^https:\/\//.test(url)) throw fail(`"${key}" must be an https:// address.`);
