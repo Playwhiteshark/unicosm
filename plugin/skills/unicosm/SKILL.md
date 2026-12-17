@@ -36,6 +36,6 @@ Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicos
 
 ## Commands
 
-`unicosm setup` (guided; `--yes`, `--no-signin`, `--no-assistants`), `unicosm setup relay`, `unicosm status`, `unicosm serve` (MCP over stdio; assistants start it), `unicosm helper`, `unicosm server`, `unicosm start`, `unicosm signin moodle|recordings|union` (`--status`, `--forget`, `--paste` for moodle), `unicosm signin timetable` (`--name`, `--list`, `--remove <name>`, `--forget`), `unicosm server-push`, `unicosm server-link <moodle|union>`, `unicosm server-status`. Without a global install, prefix with `npx -y unicosm-mcp` in place of `unicosm`.
+`unicosm setup` (guided; `--yes`, `--no-signin`, `--no-assistants`), `unicosm setup relay`, `unicosm status`, `unicosm serve` (MCP over stdio; assistants start it), `unicosm helper`, `unicosm start`, `unicosm signin moodle|recordings|union` (`--status`, `--forget`, `--paste` for moodle), `unicosm signin timetable` (`--name`, `--list`, `--remove <name>`, `--forget`). Without a global install, prefix with `npx -y unicosm-mcp` in place of `unicosm`.
 
 Settings and sign-ins live in the settings folder: `%APPDATA%\unicosm` (Windows), `~/Library/Application Support/unicosm` (macOS), `~/.local/share/unicosm` (Linux). On Cloudflare only, they live in the Worker (the `StudentVault` Durable Object) and its secrets.

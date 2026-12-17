@@ -1,6 +1,6 @@
 # Cloudflare relay
 
-The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint. With a computer helper or an always-on runtime, provider authentication and state stay with the connector. In the Cloudflare-only way to run it, the Worker also answers the tools itself (see [Built-in runtime](#built-in-runtime-cloudflare-only)).
+The relay ([`relay-worker/`](../relay-worker)) is a Cloudflare Worker that gives web and phone assistants a fixed public HTTPS MCP endpoint. With a computer helper, provider authentication and state stay with the connector on that computer. In the Cloudflare-only way to run it, the Worker also answers the tools itself (see [Built-in runtime](#built-in-runtime-cloudflare-only)).
 
 ## Topology
 
@@ -12,13 +12,13 @@ assistant (ChatGPT, claude.ai, ...)
   -> local Unicosm stdio MCP
 ```
 
-An always-on `unicosm server` can sit behind the relay instead of a WebSocket helper (see [`RUN-MODES.md`](./RUN-MODES.md)).
+For the owner account ([`routing.ts`](../relay-worker/src/routing.ts)):
 
-For the owner account, a call goes to the first of these that applies:
+1. a connected helper answers first (within 45 seconds when the Worker has a university set up, otherwise within the whole 90). Its answer stands unless the error means it can't answer now (offline, too slow, a sign-in or module it lacks; the list is in `routing.ts`);
+2. then the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings); `connector_status`, `document_cache_status` and `document_search` ask both sides and combine the answers;
+3. with neither, the call fails with the helper's "device is offline" error, which for Moodle, Union and timetable tools points to `/setup`.
 
-1. `RUNTIME_URL` is set: the always-on runtime answers every call;
-2. the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings). A call goes on to the helper instead when the Worker has nothing of its own for it (no working Moodle or Union sign-in, recordings not connected, no documents read in the Worker, neither a calendar link nor Moodle for the timetable) and a helper is connected;
-3. the helper's WebSocket; if no helper is connected, the call fails with the helper's "device is offline" error, which for Moodle, Union and timetable tools points to `/setup`.
+Before 0.5.0 the relay could also forward every call to an always-on HTTPS runtime (`unicosm server`); that is gone (see [Upgrading from server mode](./RUN-MODES.md#upgrading-from-server-mode)).
 
 A relay serves one student. The only other grant it accepts is the reviewer demo (`REVIEWER_PAIRING_SECRET`), which gets synthetic fixtures. A grant for any other account is refused ("Authenticated relay account is not recognized.") and cannot be refreshed.
 
@@ -33,9 +33,9 @@ Reasons for this shape:
 
 `/mcp` is protected by OAuth 2.1 using Cloudflare's Workers OAuth Provider library: protected-resource discovery, authorization-server discovery, dynamic client registration, S256 PKCE, an explicit pairing page, authorization-code exchange, access tokens and refresh tokens. The only MCP scope is `mcp:read`.
 
-`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page and the `/setup` pages. OAuth grants and client records use the `OAUTH_KV` namespace. The `AuthLedger` Durable Object limits failed pairing attempts per IP address (10 in 15 minutes) and makes each `/signin` link usable once. Only `PAIRING_SECRET` is required: an unset `DEVICE_TOKEN` or `REVIEWER_PAIRING_SECRET` (or one shorter than 8 characters) never matches, so such a Worker accepts no computer helper or no reviewer sign-in.
+`/device` is authenticated separately with `DEVICE_TOKEN`; assistant OAuth credentials never grant access to that device secret. `PAIRING_SECRET` authorizes the single-user pairing page and the `/setup` pages. OAuth grants and client records use the `OAUTH_KV` namespace. The `AuthLedger` Durable Object limits failed pairing attempts per IP address (10 in 15 minutes). A signed `/setup` link is not single-use: it opens the setup pages until it expires (2 hours), so treat it like the pairing code. Only `PAIRING_SECRET` is required: an unset `DEVICE_TOKEN` or `REVIEWER_PAIRING_SECRET` (or one shorter than 8 characters) never matches, so such a Worker accepts no computer helper or no reviewer sign-in.
 
-With a helper or runtime, provider credentials, Moodle cookies, browser state and cached teaching documents stay with the connector, not in the Worker, KV namespace or Durable Objects. In the Cloudflare-only way, the student's Moodle token, Students' Union cookies, Panopto API client and tokens, timetable links, and the text of files and transcripts read in the Worker are kept in the `StudentVault` Durable Object (see below and [`SECURITY.md`](../SECURITY.md#design-and-security-reviews)); browser state is never kept in the Worker.
+With a helper, provider credentials, Moodle cookies, browser state and cached teaching documents stay with the connector, not in the Worker, KV namespace or Durable Objects. In the Cloudflare-only way, the student's Moodle token, Students' Union cookies, Panopto API client and tokens, timetable links, and the text of files and transcripts read in the Worker are kept in the `StudentVault` Durable Object (see below and [`SECURITY.md`](../SECURITY.md#design-and-security-reviews)); browser state is never kept in the Worker.
 
 ## Tool surface
 
@@ -63,7 +63,7 @@ All exposed tools are read-only with respect to authoritative provider data. Mos
 
 Every relay tool can be served there. Selected Moodle files are converted with Workers AI `toMarkdown` (the `AI` binding). A cron trigger (`23 5 * * *`) checks the Moodle token, keeps the union session in use and refreshes the Panopto token. The sign-ins themselves are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker).
 
-Two Wrangler configurations deploy the same Worker with the same bindings (`OAUTH_KV`; `DeviceSession`, `EgressTunnel`, `AuthLedger` and `StudentVault` Durable Objects; `AI`; the cron trigger):
+Two Wrangler configurations deploy the same Worker with the same bindings (`OAUTH_KV`; `DeviceSession`, `AuthLedger` and `StudentVault` Durable Objects; `AI`; the cron trigger). Both also mark the retired `EgressTunnel` Durable Object as deleted, so redeploying a relay made before 0.5.0 removes it:
 
 - [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), the template `unicosm setup relay` copies;
 - the root [`wrangler.jsonc`](../wrangler.jsonc), used by the "Deploy to Cloudflare" button. Its KV namespace has no id, so Cloudflare creates one, and only `PAIRING_SECRET` is required ([`.dev.vars.example`](../.dev.vars.example)). `npm run deploy` installs the Worker's dependencies and deploys it.

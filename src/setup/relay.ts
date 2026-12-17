@@ -164,7 +164,7 @@ export async function setupRelay(prompt: Prompter): Promise<void> {
   const origin = new URL(url).origin;
 
   updateSettingsFile(settingsFile(), {
-    UNICOSM_MODE: saved.get("UNICOSM_MODE") === "server" ? "server" : "helper",
+    UNICOSM_MODE: "helper",
     UCL_PUBLIC_RELAY_ORIGIN: origin,
     UCL_RELAY_MCP_URL: `${origin}/mcp`,
     UCL_RELAY_WS_URL: `${origin.replace(/^https:/, "wss:")}/device`,

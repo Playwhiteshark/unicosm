@@ -12,7 +12,7 @@ Unicosm is a **thin local MCP composition and policy layer**. Provider systems r
 
 The implementation is intentionally mixed-language where useful: Primo is a Python child through `uvx`; Syracuse library search, Moodle/browser/document/cache handling is local Node/TypeScript.
 
-The hosted runtime may also start a local SOCKS5 listener backed by the relay's `EgressTunnel` Durable Object and an outbound-connected egress agent running on an always-on device (for example a Raspberry Pi). Only reviewed HTTPS host suffixes and port 443 use that path; all other traffic remains direct. The tunnel forwards opaque TCP bytes, so browser-to-provider TLS and the existing provider/session boundaries are unchanged. See `docs/HOME-EGRESS.md`.
+The same connector runs behind the relay when a computer runs `unicosm helper` (see [`RUN-MODES.md`](./RUN-MODES.md)); the helper starts it as a child process and passes the relay's calls to it over MCP.
 
 ## Process topology
 
@@ -104,7 +104,7 @@ On a computer, `moodle_recordings` and `moodle_recording_transcript` always use 
 
 ## Browser-session transport
 
-Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed only by the explicit headed `src/auth/moodle-browser.ts` command. Routine local calls default to a headless browser; the hosted Linux server uses headed Chromium under Xvfb.
+Runtime restores Moodle-scoped local state lazily. Interactive SSO is performed only by the explicit headed `src/auth/moodle-browser.ts` command. Routine local calls default to a headless browser; an always-on Linux machine may use headed Chromium under Xvfb (`UCL_MOODLE_BROWSER_HEADLESS=0`).
 
 Against UCL Moodle (4.x) the browser transport uses:
 
@@ -126,7 +126,7 @@ Both the AJAX and page paths retain every visible course module referenced by a 
 
 UCL's own page may call `core_course_get_contents`, but direct connector use failed on the tested surface; it is not the connector's structure dependency.
 
-A saved state may work in headed but not headless Edge. The unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible. The always-on server runtime uses headed Linux Chromium under Xvfb.
+A saved state may work in headed but not headless Edge. The unattended default nevertheless remains headless so a routine call can never open visible authentication UI; it must fail clearly when the state is expired or incompatible.
 
 Both browser providers share a lazy idle lifecycle. Active operations hold a lease; after 120 seconds idle, only the browser/context/page are closed. A new operation waits for an in-progress close before reopening from saved provider state. Moodle file capabilities and document-cache records remain in the connector process.
 
@@ -287,11 +287,11 @@ The adapter uses public Talis module-to-list linking and selected-list export ag
 
 ### Panopto recordings
 
-`moodle_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Cloud Run throttles CPU between requests, so the retry is what carries a slow job forward. Stage timings are logged to stderr as `[panopto] ...`.
+`moodle_recordings` finds the course's Panopto embed from the activity list (without the rendered-page label scrape), opens its section so Moodle's LTI launch signs the browser in to Panopto, and lists sessions from the embed frame. The listing is cached for 10 minutes, and transcripts are fetched directly from the Panopto origin with the browser context's cookies instead of reloading the embed. MCP clients abandon a call after about 60 s, so one call waits at most 45 s; a slower listing returns a "still loading, call again" message and continues as one shared job (capped at 2 minutes) that the retry joins. Stage timings are logged to stderr as `[panopto] ...`.
 
 ### Moodle grades
 
-`moodle_course_grades(courseId)` first checks the ID against the enrolled-course list (the same call as `moodle_courses`) and refuses anything else, so it cannot be pointed at an arbitrary course, user or URL. It then makes one paced load of `/grade/report/user/index.php?id=<courseId>` in the dedicated session, waits out a Cloudflare check like other page reads, and treats a redirect to `/login/` or a page without a Moodle session as an authentication failure (the hosted runtime turns that into its usual sign-in link). A redirect away from the report, or a page without `table.user-grade`, returns `status: "unavailable"` with Moodle's own notice text rather than an empty report.
+`moodle_course_grades(courseId)` first checks the ID against the enrolled-course list (the same call as `moodle_courses`) and refuses anything else, so it cannot be pointed at an arbitrary course, user or URL. It then makes one paced load of `/grade/report/user/index.php?id=<courseId>` in the dedicated session, waits out a Cloudflare check like other page reads, and treats a redirect to `/login/` or a page without a Moodle session as an authentication failure (the student is asked to sign in again). A redirect away from the report, or a page without `table.user-grade`, returns `status: "unavailable"` with Moodle's own notice text rather than an empty report.
 
 `src/moodle/grades.ts` splits the work in two. A self-contained in-page extractor copies the report table into a plain snapshot: per row, each cell's `column-*` name, classes, `id`/`headers` attributes and visible text lines, plus the item name, type label, icon title and activity link. A pure parser then builds the result from that snapshot, so the interpretation is covered by fixtures without a browser. It relies on Moodle core's user-report markup (4.1–4.5). Each cell carries a `column-<name>` class, and the item-name cell carries `levelN` plus `category`, `item`, or `baggt`/`baggb` (totals). Row IDs have the form `row_<gradeItemId>_<userId>` / `cat_<categoryId>_<userId>`, and value cells have `headers="cat_<categoryId>_…"`.
 
@@ -321,7 +321,7 @@ Each quiz gets one status:
 - `no-attempts`;
 - `unavailable`: a redirect or restriction, reported with Moodle's notice.
 
-`quizGrade` is the quiz page's own grade under its grading method. The result does not override the gradebook, and it notes that mock and practice quizzes may not count towards the module. A page that fails for a non-session reason marks only that quiz `unavailable`. Authentication and Cloudflare failures abort the call, so the hosted runtime can return its sign-in link. Review links, attempt IDs and question content are never returned.
+`quizGrade` is the quiz page's own grade under its grading method. The result does not override the gradebook, and it notes that mock and practice quizzes may not count towards the module. A page that fails for a non-session reason marks only that quiz `unavailable`. Authentication and Cloudflare failures abort the call, so the student is asked to sign in again (or to wait out the check). Review links, attempt IDs and question content are never returned.
 
 ### Moodle activity search and completion
 
@@ -363,9 +363,8 @@ A relay serves one student, the owner account. The reviewer demo grant gets synt
 
 ```text
 tool call
-  -> RUNTIME_URL set?                 -> always-on runtime
+  -> DeviceSession WebSocket          -> computer helper first, if connected
   -> runBuiltin (builtin/runtime.ts)  -> answered in the Worker when a university is chosen
-  -> DeviceSession WebSocket          -> computer helper, if connected
   -> otherwise                        -> the helper's "device is offline" error; for Moodle,
                                          Union and timetable tools with a pointer to /setup
 ```
@@ -419,10 +418,10 @@ src/
 ├── cli.ts            the `unicosm` command
 ├── index.ts, config.ts, load-settings.ts, paths.ts, profiles.ts, status.ts
 ├── updates.ts        "is there a newer release?" for connector_status and /setup
-├── modes/            the three ways to run it (local, helper, server)
+├── modes/            the ways to run it (local, helper)
 ├── setup/            guided setup (`unicosm setup`)
 ├── auth/             sign-in commands and verification scripts
-├── browser/          shared browser lifecycle and proxy selection
+├── browser/          shared browser lifecycle and browser selection
 ├── moodle/           token (web service) and browser transports, grades, quizzes, announcements
 ├── library/          runtime-agnostic clients: Syracuse, LibCal study spaces, Primo citation formatting
 ├── timetable/        calendar parsing (ical.js) and the timetable service
@@ -430,10 +429,9 @@ src/
 ├── union/            Students' Union account reader
 ├── documents/        extraction
 ├── cache/            disposable document cache and search
-├── hosted/           always-on server runtime, sign-in links, egress tunnel
 ├── chatgpt/          relay protocol, companion and verification scripts
 └── mcp/              child-MCP helper
-relay-worker/src/     Cloudflare relay (OAuth, device/runtime routing)
+relay-worker/src/     Cloudflare relay (OAuth, helper/Worker routing)
 └── builtin/          tools the Worker answers itself (Cloudflare only)
 wrangler.jsonc        root Worker config for the "Deploy to Cloudflare" button
 scripts/              build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)

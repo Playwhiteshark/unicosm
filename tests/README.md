@@ -9,12 +9,11 @@ Deterministic tests run with Node's test runner through `tsx`: `npm test` runs e
 | `libcal.test.ts`, `study-spaces.test.ts` | the LibCal client and the `study_spaces` tool, including the computer's `location: "all"` and the Worker's per-call cap |
 | `syracuse.test.ts`, `primo-record.test.ts`, `citations.test.ts`, `urls.test.ts` | library, reading-list (Talis) and UCL Discovery adapters |
 | `extract.test.ts`, `document-cache.test.ts` | text extraction and the local document cache |
-| `panopto-captions.test.ts` | recording captions on a computer |
+| `panopto-captions.test.ts`, `moodle-browser.test.ts` | recording captions on a computer; the Moodle browser transport's file, folder, course and bot-check parsing, Panopto transcripts and shared slow-listing jobs |
 | `updates.test.ts` | update notices: the release check, its memory and `UNICOSM_UPDATE_CHECK=off` |
 | `update-from-release.test.ts` | `scripts/update-from-release.mjs`, which updates a copy made by the Deploy button, on git repositories made in a temporary folder |
 | `relay-builtin.test.ts`, `relay-routing.test.ts`, `relay-documents.test.ts`, `relay-public.test.ts`, `relay-grant-route.test.ts`, `relay-panopto.test.ts`, `relay-simulator.test.ts`, `production-tool-policy.test.ts`, `oauth-page.test.ts`, `device-companion.test.ts` | the relay Worker, its built-in runtime and routing, the tool allowlist and the helper |
-| `hosted-runtime.test.ts`, `egress-tunnel.test.ts`, `server-ssh-channel.test.ts` | the always-on server runtime and the home-egress tunnel |
-| `packaging.test.ts` | setup and packaging helpers: browser detection, the settings folder and file, assistant configs, relay setup, login items, run-mode defaults |
+| `packaging.test.ts` | setup and packaging helpers: browser detection, the settings folder and file, assistant configs, relay setup, login items, run-mode defaults (including the retired `server` mode), both Wrangler configs |
 | `webmcp-probe.test.ts` | the WebMCP probe page |
 
 `fixtures/` holds small synthetic or scrubbed inputs (Moodle pages and their extracted snapshots, LibCal pages, Primo and Syracuse answers). `grade-report-browser.ts` and `activity-browser.ts` are helpers that regenerate those snapshots in a real browser (see `docs/TESTING.md`).

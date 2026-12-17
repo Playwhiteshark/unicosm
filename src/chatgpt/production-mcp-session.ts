@@ -23,7 +23,7 @@ export type ProductionMcpLaunch = {
 
 const SETTING_PREFIXES = ["UCL_", "UNICOSM_", "MOODLE_", "PRIMO_", "PLAYWRIGHT_", "XDG_"];
 const EXTRA_SYSTEM_KEYS = ["DISPLAY", "XAUTHORITY", "PROGRAMFILES(X86)", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"];
-/** Secrets the helper or server needs but the connector itself never does. */
+/** Secrets the helper needs (or a 0.4.x server's leftover settings) that the connector itself never does. */
 const WITHHELD = /^(UCL_RELAY_|UCL_RUNTIME_TOKEN$|UCL_EGRESS_|UCL_ADMIN_)/;
 
 /**

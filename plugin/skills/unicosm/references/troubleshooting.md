@@ -6,7 +6,7 @@ Start with facts, not guesses:
 npx -y unicosm-mcp status
 ```
 
-(or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local, helper, server), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, the timetable's calendar links (by name only) and how many study-space places the profile lists, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server, plus its `version` and, when a newer release is out, an `update` field.
+(or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local or helper), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, the timetable's calendar links (by name only) and how many study-space places the profile lists, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server, plus its `version` and, when a newer release is out, an `update` field.
 
 Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see.
 
@@ -39,9 +39,9 @@ The university may use its own branded copy of the Moodle app, which changes the
 
 `npx -y unicosm-mcp signin union`, choose "Log in with UCL", finish the normal UCL sign-in, then retry. The module is built for Students' Union UCL; for another union see [how-it-works.md](how-it-works.md#students-union-account).
 
-## A tool error contains a sign-in link
+## A tool error contains a setup link
 
-In always-on (server) setups, an error can include a private, short-lived sign-in link. Show it to the student exactly as given. They open it on any device and sign in; then retry. Links are short-lived, and the sign-in window they open closes after 10 minutes; if it has expired, retry the tool to get a new one, or run `npx -y unicosm-mcp server-link moodle` (or `union`).
+On a Cloudflare-only Worker, an error can include a private setup link (it works for 2 hours). Show it to the student exactly as given. They open it on any device, sign in again on the Worker's `/setup` page, then retry. If it has expired, retry the tool to get a new one, or open `/setup` and type the pairing code.
 
 ## Timetable: "No timetable calendar link is set up yet" or a link "answered HTTP 4xx" / "didn't return a calendar"
 

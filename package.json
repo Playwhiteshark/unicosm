@@ -1,6 +1,6 @@
 {
   "name": "unicosm-mcp",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "license": "MIT",
   "type": "module",
@@ -47,7 +47,7 @@
     "study"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
@@ -80,13 +80,6 @@
     "diagnose:moodle-resource-navigation": "tsx src/auth/moodle-resource-navigation-diagnose.ts",
     "diagnose:moodle-grades": "tsx src/auth/moodle-grades-diagnose.ts",
     "verify:moodle-grades": "tsx src/auth/moodle-grades-verify.ts",
-    "hosted:runtime": "tsx src/hosted/runtime-server.ts",
-    "hosted:push-state": "tsx src/hosted/push-state.ts push",
-    "hosted:signin-link": "tsx src/hosted/push-state.ts link",
-    "hosted:status": "tsx src/hosted/push-state.ts status",
-    "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
-    "hosted:call": "tsx src/hosted/push-state.ts call",
-    "ssh-proxy": "node tools/server-ssh-proxy.mjs",
     "prepublishOnly": "npm run check && npm run build",
     "build:mcpb": "node scripts/build-mcpb.mjs",
     "deploy": "npm ci --prefix relay-worker && node relay-worker/node_modules/wrangler/bin/wrangler.js deploy"

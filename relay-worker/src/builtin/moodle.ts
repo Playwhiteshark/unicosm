@@ -209,7 +209,7 @@ async function readResource(ctx: MoodleContext, client: TokenMoodleClient, fileI
   return { ok: true, text: `${metadata}\n\n${body}` };
 }
 
-/** Daily check: does Moodle still accept the token? Marks it invalid so the next call shows a sign-in link. */
+/** Daily check: does Moodle still accept the token? Marks it invalid so the next call shows a setup link. */
 export async function checkMoodle(vault: DurableObjectStub<StudentVault>, signin: MoodleSignin): Promise<void> {
   try {
     await new MoodleWsClient({ siteUrl: signin.siteUrl, token: signin.token, timeoutMs: 20_000 }).call("core_webservice_get_site_info");

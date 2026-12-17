@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { bundledChromiumPath, describeBrowser, installedBrowsers, resolveBrowser } from "../browser/select.js";
 import { OPTIONAL_PROVIDERS, type OptionalProvider } from "../config.js";
-import { RUN_MODE_SUMMARY, type RunMode } from "../modes/index.js";
+import { configuredMode, RUN_MODE_SUMMARY, type RunMode } from "../modes/index.js";
 import { dataDir, packageRoot, settingsFile } from "../paths.js";
 import { DEFAULT_PROFILE, libraryType, listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
@@ -182,8 +182,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
   const mode = await prompt.choose<RunMode>("Which assistants should reach it?", [
     { value: "local", label: RUN_MODE_SUMMARY.local },
     { value: "helper", label: RUN_MODE_SUMMARY.helper },
-    { value: "server", label: `${RUN_MODE_SUMMARY.server} (needs a machine you run; see the README)` },
-  ], (saved.get("UNICOSM_MODE") as RunMode | undefined) ?? "local");
+  ], savedMode(saved.get("UNICOSM_MODE")));
 
   updateSettingsFile(file, {
     UNICOSM_PROFILE: profileId,
@@ -222,10 +221,10 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.say(snippets(launch));
   }
 
-  if (mode === "helper" || mode === "server") {
+  if (mode === "helper") {
     prompt.step(7, "Web and phone assistants: the relay");
     await setupRelay(prompt);
-    if (mode === "helper" && process.env.UCL_RELAY_DEVICE_TOKEN) {
+    if (process.env.UCL_RELAY_DEVICE_TOKEN) {
       const helper = helperCommand(launch);
       if (await prompt.yes("Start the helper automatically when you log in?", false)) {
         prompt.say(installAutostart(helper, dataDir()));
@@ -233,12 +232,19 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
         prompt.say("Start it yourself when you want web and phone access: unicosm helper");
       }
     }
-    if (mode === "server") {
-      prompt.say("For always-on use, run the connector on your always-on machine and point the relay at it. The README's \"Always on\" section explains what it needs; deploy/ has worked examples (a container on any computer, Google Cloud Run, a Raspberry Pi).");
-    }
+    prompt.say("For always-on use, run the helper on a machine that stays on instead of this computer (README, \"Ways to run it\"), or use the Cloudflare-only Worker, which needs no computer.");
   }
 
   prompt.step(8, "Check");
   runSelf(["status"]);
   prompt.say("\nDone. Run `unicosm setup` again any time to change something.");
+}
+
+/** The saved way to run, as a choice; an unknown value starts at "local". */
+function savedMode(value: string | undefined): RunMode {
+  try {
+    return configuredMode({ UNICOSM_MODE: value });
+  } catch {
+    return "local";
+  }
 }

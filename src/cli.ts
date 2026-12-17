@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * unicosm: one command for every way of running the connector.
- * See src/modes/index.ts for the three ways to run it.
+ * See src/modes/index.ts for the ways to run it.
  */
 import "./load-settings.js";
 
@@ -20,8 +20,7 @@ Getting started
 Running (see "Ways to run it" in the README)
   unicosm serve              For assistants on this computer (they start this themselves)
   unicosm helper             Connect this computer to your relay (web and phone assistants)
-  unicosm server             Run as the always-on HTTPS server (container images)
-  unicosm start              Run whatever your setup chose (helper or server)
+  unicosm start              Run whatever your setup chose (the helper, or nothing)
 
 Sign-ins (each opens one visible browser window; sign in normally)
   unicosm signin moodle      Moodle (gives the Moodle app token)
@@ -29,11 +28,6 @@ Sign-ins (each opens one visible browser window; sign in normally)
   unicosm signin recordings  Lecture recordings (Panopto)
   unicosm signin union       Students' Union account (UCL only)
   Add --status to check a Moodle sign-in, --forget to delete it.
-
-Always-on server helpers
-  unicosm server-push        Copy this computer's recordings/Union sign-ins to your server
-  unicosm server-link <moodle|union>   Get a sign-in link from your server
-  unicosm server-status      Ask your server what sign-ins it holds
 `;
 
 /** Run a one-shot script module as if it had been started directly. */
@@ -51,12 +45,9 @@ async function main(argv: string[]): Promise<void> {
       return (await import("./modes/local.js")).runLocal();
     case "helper":
       return (await import("./modes/helper.js")).runHelper();
-    case "server":
-      return (await import("./modes/server.js")).runServer();
     case "start": {
       const mode = configuredMode();
       if (mode === "helper") return (await import("./modes/helper.js")).runHelper();
-      if (mode === "server") return (await import("./modes/server.js")).runServer();
       console.error("Your setup is \"just this computer\": your assistants start the connector themselves, so there is nothing to start. Run `unicosm setup relay` to add web and phone assistants.");
       return;
     }
@@ -75,12 +66,6 @@ async function main(argv: string[]): Promise<void> {
       if (what === "timetable") return (await import("./timetable/local.js")).addTimetableLink(flags);
       throw new Error("Usage: unicosm signin <moodle|recordings|union|timetable>");
     }
-    case "server-push":
-      return runScript("hosted/push-state.js", ["push", ...rest]);
-    case "server-link":
-      return runScript("hosted/push-state.js", ["link", ...rest]);
-    case "server-status":
-      return runScript("hosted/push-state.js", ["status", ...rest]);
     case "help":
     case "--help":
     case "-h":

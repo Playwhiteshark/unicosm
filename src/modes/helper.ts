@@ -1,5 +1,5 @@
 /**
- * Mode 2 (and the simplest form of mode 3): the helper. It opens one
+ * Mode 2: the helper, on this computer or an always-on machine. It opens one
  * outbound WebSocket to the relay (UCL_RELAY_WS_URL) with this device's
  * token, and runs each tool call the relay forwards on the local connector.
  * Settings come from `unicosm setup relay`.

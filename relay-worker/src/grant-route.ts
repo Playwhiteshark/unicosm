@@ -1,13 +1,11 @@
-import { cloudRuntimeConfigured, type CloudRuntimeTarget } from "./cloud-runtime.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
 
 export type GrantRoute =
   | { kind: "reviewer" }
   | { kind: "owner-device" }
-  | { kind: "owner-runtime"; runtime: CloudRuntimeTarget }
   | { kind: "denied" };
 
-type RouteEnv = { DEV_ACCOUNT_ID: string; RUNTIME_URL?: string; RUNTIME_TOKEN?: string };
+type RouteEnv = { DEV_ACCOUNT_ID: string };
 
 /**
  * Resolve where an authenticated grant's calls go. The account ID comes only
@@ -15,14 +13,12 @@ type RouteEnv = { DEV_ACCOUNT_ID: string; RUNTIME_URL?: string; RUNTIME_TOKEN?: 
  * arguments or client headers. A relay serves one student: the owner
  * (DEV_ACCOUNT_ID) and the reviewer demo are the only accounts. Any other ID,
  * for example a grant issued before a relay was reconfigured, is denied.
+ * The owner's calls go to the paired helper and the Worker (routing.ts).
  */
 export function routeForGrant(env: RouteEnv, accountId: string | null): GrantRoute {
   if (!accountId) return { kind: "denied" };
   if (accountId === REVIEWER_ACCOUNT_ID) return { kind: "reviewer" };
   if (accountId !== env.DEV_ACCOUNT_ID) return { kind: "denied" };
-  if (cloudRuntimeConfigured(env)) {
-    return { kind: "owner-runtime", runtime: { RUNTIME_URL: env.RUNTIME_URL, RUNTIME_TOKEN: env.RUNTIME_TOKEN } };
-  }
   return { kind: "owner-device" };
 }
 

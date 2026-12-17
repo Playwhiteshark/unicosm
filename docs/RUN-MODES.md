@@ -1,25 +1,23 @@
 # Ways to run it
 
-There are three ways to run the connector program, and each one adds to the one before. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts any of them. A fourth way needs no computer at all: the relay Worker answers the tools itself (see [Cloudflare only](#cloudflare-only-no-computer)).
+There are two ways to run the connector program, and the second adds to the first. The code for each is in [`src/modes/`](../src/modes/index.ts), and `unicosm` starts either of them. A third way needs no computer at all: the relay Worker answers the tools itself (see [Cloudflare only](#cloudflare-only-no-computer)).
 
 ```text
 1. Just this computer
    Claude Desktop / Claude Code / Codex / Cursor ──stdio──▶ unicosm serve ──▶ Moodle, Panopto, ...
 
-2. Web and phone, while this computer is on
+2. Web and phone (the helper)
    claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay (your Cloudflare Worker)
                                                   ▲
-                         unicosm helper ──┘ (outbound WebSocket from this computer)
+                         unicosm helper ──┘ (outbound WebSocket from this computer,
+                                  │          or from another machine of yours that stays on)
                                   └──▶ the same connector as mode 1
-
-3. Always on
-   claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay
-        either: unicosm helper on an always-on machine (outbound, like mode 2)
-        or:     relay ──HTTPS──▶ unicosm server on an HTTPS host
 
 Cloudflare only (no computer)
    claude.ai / ChatGPT / phone apps ──HTTPS──▶ relay ──▶ Moodle, Panopto, Students' Union, timetable, reading lists, library, repository
 ```
+
+With a helper connected to a Worker that is also set up on its own, the computer answers first and the Worker takes over when it can't ([details](#cloudflare-only-no-computer)).
 
 ## 1. Just this computer (`local`)
 
@@ -27,7 +25,7 @@ Cloudflare only (no computer)
 - **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets. By hand, the command is `node <clone>/dist/cli.js serve`.
 - **Needs:** Node.js 22. A Chromium-family browser only for recordings and the Union.
 
-## 2. Web and phone, while this computer is on (`helper`)
+## 2. Web and phone (`helper`)
 
 Web assistants can't start a program on your computer, so they need an address on the internet. That address is **the relay**, part of this project in [`relay-worker/`](../relay-worker). It runs on Cloudflare Workers (the free plan is enough) and:
 
@@ -47,38 +45,27 @@ Web assistants can't start a program on your computer, so they need an address o
 
 **Connect an assistant:** add a custom connector with the address `https://<your-relay>/mcp` (on claude.ai under Settings > Connectors, in ChatGPT under Settings > Apps). Enter the pairing code when the relay's approval page asks for it.
 
-## 3. Always on (`server`)
+## Always on
 
-This mode uses the same relay, but the connector runs on a machine that is always on, so assistants still work while your computer is off. The program does not care what that machine is. There are two ways to set it up:
+Assistants keep working while your everyday computer is off in either of two ways:
 
-**a. Helper on an always-on machine.** This is the simplest and needs no public address.
+- **The Cloudflare-only Worker** ([below](#cloudflare-only-no-computer)): no machine at all. This is the recommended route for most students.
+- **The helper on a machine that stays on**: run `unicosm helper` on another computer or a Linux box instead of on your laptop ([which machines](#your-own-always-on-machine)). It connects out to your relay exactly as in mode 2, so it needs no public address or open port.
+  - Give it the same `UCL_RELAY_*` settings as your computer, and copy your settings folder (sign-ins included) to it, or sign in on it directly.
+  - Run the helper on one machine at a time. The relay forwards calls only while exactly one helper is connected; with two, calls fail with "Paired device is offline or has an invalid session count". Turn off the helper's login item on your everyday computer when the always-on machine takes over.
+  - On a Linux machine without a screen, lecture recordings and the Students' Union need Xvfb (`xvfb-run -a unicosm helper`); set `UCL_MOODLE_BROWSER_HEADLESS=0` there if Moodle's browser fallback needs a headed browser.
 
-- Run `unicosm helper` on a home server, a Raspberry Pi, a rented Linux box or a computer you leave on ([which machines](#your-own-always-on-machine)).
-- You can use `Dockerfile.hosted`, which includes Chromium and Xvfb.
-- Give it the same `UCL_RELAY_*` settings as your computer, and copy your settings folder (sign-ins included) to it, for example as the `/data` volume.
-- Run the helper on one machine at a time. The relay forwards calls only while exactly one helper is connected; with two, calls fail with "Paired device is offline or has an invalid session count". Turn off the helper's login item on your everyday computer when the always-on machine takes over.
+Both can be used together: the always-on helper answers first and the Worker takes over when it is offline.
 
-**b. HTTPS server.** Run `unicosm server` (`Dockerfile.cloudrun`) on any host that serves HTTPS. It needs:
+### Upgrading from server mode
 
-| Setting | What it is |
-|---|---|
-| `PORT` | Port to listen on |
-| `UCL_RUNTIME_TOKEN` | Shared secret. Set the same value as the relay's `RUNTIME_TOKEN` secret, and the server's URL as `RUNTIME_URL` |
-| `UCL_PUBLIC_RELAY_ORIGIN` | Your relay's address, used in sign-in links |
-| `UCL_HOSTED_STATE_FILE` *or* `UCL_HOSTED_STATE_BUCKET` | Where sign-in state is kept: a file on a persistent disk, or a Google Cloud Storage bucket |
-| `UCL_MOODLE_TOKEN` | The Moodle app token, from your host's secret store |
+Unicosm 0.4.x and earlier had a third way, `unicosm server`: an always-on HTTPS runtime (the Google Cloud Run example), with sign-in links, `server-push` and a tunnel through a home connection. Unicosm 0.5.0 removes it, together with the container images (`Dockerfile.cloudrun`, `Dockerfile.hosted`) and the `deploy/` examples.
 
-This setup adds **sign-in links**. When the university asks you to sign in again, a tool error includes a private, short-lived link you can open on your phone.
-
-`unicosm server-push` copies the recordings and Union sign-ins from this computer to the server.
-
-### Worked examples (not requirements)
-
-- [`deploy/cloud-run`](../deploy/cloud-run) and [`docs/CLOUD-RUN.md`](CLOUD-RUN.md): Google Cloud Run (scale-to-zero, within the free tier) with Secret Manager and a Cloud Storage bucket.
-- [`deploy/oci`](../deploy/oci) and [`docs/history/OCI-HOSTED-SPIKE.md`](history/OCI-HOSTED-SPIKE.md): an Oracle Cloud VM running the helper container.
-- [`deploy/home-egress`](../deploy/home-egress) and [`docs/HOME-EGRESS.md`](HOME-EGRESS.md): any always-on Linux machine at home (a Raspberry Pi works) that lends its internet connection when the university's sign-in blocks cloud addresses. It allows only the university's domains (`UNICOSM_EGRESS_HOSTS`, UCL by default).
-
-Server setup itself (accounts, billing, CLIs and DNS) belongs to whichever host you pick. These examples show one way to do it.
+- If you run server mode, keep it on 0.4.x (both the server and the relay) until you move to one of the two ways above: the helper on an always-on machine, or the Cloudflare-only Worker. On 0.5.0 the relay no longer forwards calls to a server (its `RUNTIME_URL` and `RUNTIME_TOKEN` secrets are ignored; you can delete them).
+- Redeploying the relay from 0.5.0 (`unicosm setup relay`, or the Update Unicosm workflow for a Worker made by the Deploy button) deletes the egress tunnel's Durable Object (`EgressTunnel`). It held only open tunnel connections, no sign-ins or documents. Grants, the helper's pairing and the Worker's own sign-ins are not affected.
+- `UCL_BROWSER_SOCKS` (the browser proxy server mode set for the home tunnel) is no longer read: the browser connects directly.
+- A helper that ran in the old `Dockerfile.hosted` container keeps working on 0.4.x; on 0.5.0, run `unicosm helper` on that machine directly (under `xvfb-run` for recordings and the Union).
+- A `settings.env` that still says `UNICOSM_MODE=server` is read as `helper`.
 
 ### Your own always-on machine
 
@@ -92,13 +79,13 @@ The helper needs Node.js 22 and an outbound internet connection. Moodle, the tim
 
 | Machine | Status |
 |---|---|
-| Another computer or laptop left on (Windows, macOS, Linux) | Supported: this is the normal helper (mode 2), set up with `unicosm setup relay` and started at login. CI builds and tests Unicosm on all three systems. |
-| A Linux server or home box | Supported: run `unicosm helper` directly, or the `Dockerfile.hosted` container, which runs the helper under Xvfb with Chromium (see [`deploy/oci`](../deploy/oci) for a worked example). CI builds that image and starts its browser on x86-64 Linux; the image on ARM hasn't been tested. |
+| Another computer or laptop left on (Windows, macOS, Linux) | Supported: this is the normal helper (mode 2), set up with `unicosm setup` (choose web and phone) and started at login. CI builds and tests Unicosm on all three systems. |
+| A Linux server, home box or rented VM | Supported: run `unicosm helper` directly (under `xvfb-run` for recordings and the Union without a screen), for example as a systemd user service (the full `unicosm setup` offers to write one when you choose web and phone; `unicosm setup relay` alone doesn't). CI builds and tests Unicosm on x86-64 Linux; ARM Linux hasn't been tested. A free cloud VM (such as Oracle Cloud's Always Free tier) works the same way, but free providers may reclaim idle VMs, and university sign-in pages may challenge cloud addresses. |
 | Raspberry Pi 4 or 5, or Pi Zero 2 W, with a 64-bit OS | Not tested. Official Node.js builds exist for 64-bit ARM. The Zero 2 W's 512 MB is tight for a browser, so the browser-based parts (the Students' Union and recordings on a computer) may not fit there. The other parts need no browser. |
 | Original Pi Zero or Zero W (32-bit ARMv6) | Not a supported target: there is no official Node.js build for ARMv6, only the experimental unofficial-builds project. |
 | An Android phone with Termux | Not tested. Node.js runs there, but there is no browser for Unicosm to drive, so only the parts that need none (Moodle through its app token, the timetable, reading lists, library, repository, study spaces) could work. |
 
-Whatever the machine, it needs the relay settings and the sign-ins from the settings folder, as in way **a** under [3. Always on](#3-always-on-server), and must be the only helper connected to the relay.
+Whatever the machine, it needs the relay settings and the sign-ins from the settings folder, as under [Always on](#always-on), and must be the only helper connected to the relay.
 
 ## Cloudflare only (no computer)
 

@@ -4,7 +4,6 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 import { unionStorageStatePath } from "./browser-state.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
-import { browserProxyOptions } from "../browser/proxy.js";
 import { launchTarget } from "../browser/select.js";
 
 export interface UnionBrowserConfig {
@@ -260,11 +259,9 @@ export class UnionBrowserClient {
       const browser = await chromium.launch({
         ...launchTarget(this.config.channel),
         headless: this.config.headless,
-        ...browserProxyOptions(),
       });
       const context = await browser.newContext({
         storageState: unionStorageStatePath(this.config.profileDirectory),
-        ...browserProxyOptions(),
       });
       const page = await context.newPage();
       this.browser = browser;

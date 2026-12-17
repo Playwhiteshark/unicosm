@@ -47,38 +47,3 @@ jobs:
           node dist/cli.js status
           test -f "$UNICOSM_HOME/settings.env"
 
-  hosted-image:
-    # Not in a copy made by the Deploy button (forks still run it).
-    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build hosted Playwright image
-        run: docker build -f Dockerfile.hosted -t ucl-study-connector:hosted-ci .
-      - name: Launch configured headed Chromium under Xvfb
-        timeout-minutes: 2
-        env:
-          DEBUG: pw:browser
-        run: >-
-          timeout --kill-after=5s 60s docker run --rm --init --ipc=host
-          -e DEBUG=pw:browser
-          ucl-study-connector:hosted-ci
-          xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
-
-  cloud-run-image:
-    # Not in a copy made by the Deploy button (forks still run it).
-    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build Cloud Run runtime image
-        run: docker build -f Dockerfile.cloudrun -t ucl-study-connector:cloudrun-ci .
-      - name: Report compressed image size (Artifact Registry free tier is 0.5 GB)
-        run: echo "compressed bytes $(docker save ucl-study-connector:cloudrun-ci | gzip -1 | wc -c)"
-      - name: Runtime smoke under Xvfb without host IPC, as on Cloud Run
-        timeout-minutes: 5
-        run: >-
-          timeout --kill-after=5s 240s docker run --rm --shm-size=64m
-          -e UCL_SMOKE_LIBRARY=1
-          ucl-study-connector:cloudrun-ci
-          xvfb-run -a -s "-screen 0 1280x900x24" node dist/hosted/runtime-smoke.js

@@ -36,6 +36,5 @@
       { "lid": 1873, "name": "Joint Library of Ophthalmology", "groups": [{ "gid": 6132, "name": "Study Pods" }] },
       { "lid": 3438, "name": "UCL East Library (Marshgate)", "groups": [{ "gid": 7723, "name": "Single Study Pod" }, { "gid": 7724, "name": "Group Study Room" }] }
     ]
-  },
-  "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
+  }
 }

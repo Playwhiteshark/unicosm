@@ -4,7 +4,7 @@ Rules for coding agents (and people) working on Unicosm: an independent, read-on
 
 ## Read first
 
-1. `README.md`: purpose, setup and the three ways to run it.
+1. `README.md`: purpose, setup and the ways to run it.
 2. `docs/SPEC.md`: scope, tool contract and non-goals.
 3. `docs/ARCHITECTURE.md`: provider/MCP boundaries as implemented.
 4. `docs/AUTH.md` and `SECURITY.md`: authentication, secrets, privacy, untrusted content.
@@ -48,17 +48,15 @@ Authentication rules:
 
 | Path | Contents |
 | --- | --- |
-| `src/cli.ts` | the `unicosm` command (`setup`, `status`, `serve`, `helper`, `server`, `start`, `signin`, `server-push/link/status`) |
-| `src/modes/` | the three run modes: `local.ts` (stdio, for assistants on this computer), `helper.ts` (outbound WebSocket to the relay), `server.ts` (always-on HTTPS runtime). `index.ts` explains them. |
+| `src/cli.ts` | the `unicosm` command (`setup`, `status`, `serve`, `helper`, `start`, `signin`) |
+| `src/modes/` | the run modes: `local.ts` (stdio, for assistants on this computer) and `helper.ts` (outbound WebSocket to the relay, on this computer or an always-on machine). `index.ts` explains them, and the Cloudflare-only way. |
 | `src/setup/` | guided setup and relay setup |
 | `src/moodle/` | token (web service) and browser transports, grades, quizzes, announcements, activity search, Panopto |
 | `src/providers/`, `src/union/` | provider tool registration and adapters |
 | `src/documents/`, `src/cache/` | extraction and the disposable document cache |
-| `src/hosted/` | always-on runtime, sign-in links, egress SOCKS |
 | `src/chatgpt/` | relay protocol, device companion and verification scripts |
-| `relay-worker/` | Cloudflare relay Worker (OAuth, device/runtime routing); `src/builtin/` serves Moodle, the Union and the public modules on Cloudflare alone |
+| `relay-worker/` | Cloudflare relay Worker (OAuth, helper/Worker routing); `src/builtin/` serves Moodle, the Union and the public modules on Cloudflare alone |
 | `wrangler.jsonc`, `.dev.vars.example` (root) | the Cloudflare-only Worker for the Deploy button; `relay-worker/wrangler.jsonc` is the template `unicosm setup relay` uses |
-| `deploy/` | parameterised worked examples (Cloud Run, OCI, egress agent) |
 | `docs/` | current-truth documentation |
 
 Per-user data lives in the settings folder (`%APPDATA%\unicosm`, `~/Library/Application Support/unicosm`, `~/.local/share/unicosm`; `UNICOSM_HOME` moves it), or on Cloudflare only in the student's own Worker (`StudentVault` Durable Object and Worker secrets), never in the repository. Settings use the `UNICOSM_*` prefix (`STUDY_CONNECTOR_*` still works); existing `UCL_*` names are unchanged.
@@ -76,5 +74,5 @@ Before a change is done: `npm run check` (typecheck + deterministic tests) and `
 - Update the matching document in the same change when you alter an authentication mechanism, tool interface, provider boundary, reused dependency/pin, cache behavior, or setup/test procedure. Docs describe what is true now; future work belongs in GitHub Issues.
 - Search the docs and issues before adding a duplicate design, spike or TODO.
 - `main` is the only long-lived branch. Use a short-lived `feature/<name>` or `fix/<name>` branch and merge back. Keep commits small and scoped, and inspect the diff for credential-bearing files before committing.
-- Do not commit absolute local paths, usernames, or one deployment's facts (hostnames, project IDs, device names, account names). Docs use placeholders such as `https://<your-relay>` and `<your-project>`; scripts take parameters (`-ProjectId`, `-RelayOrigin`) or read environment variables.
+- Do not commit absolute local paths, usernames, or one deployment's facts (hostnames, project IDs, device names, account names). Docs use placeholders such as `https://<your-relay>` and `<your-project>`; scripts take parameters or read environment variables.
 - Anything that expands provider permissions, adds writes, bulk ingestion, persisted session state or cloud full-text handling needs a design/security review recorded in the docs first.

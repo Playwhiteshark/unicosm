@@ -57,8 +57,6 @@ export interface UniversityProfile {
   studySpaces?: StudySpacesProfile;
   /** Where students find their private timetable calendar link (shown by setup and the timetable tools). */
   timetable?: TimetableProfile;
-  /** University domains for the always-on home connection (deploy/home-egress). */
-  egressHosts?: string[];
 }
 
 export interface TimetableProfile {
@@ -132,9 +130,6 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
     if (!timetable || typeof timetable !== "object" || Array.isArray(timetable)) throw fail('"timetable" must be an object.');
     if (timetable.help !== undefined && typeof timetable.help !== "string") throw fail('"timetable.help" must be text.');
     if (timetable.url !== undefined && (typeof timetable.url !== "string" || !/^https:\/\//.test(timetable.url))) throw fail('"timetable.url" must be an https:// address.');
-  }
-  if (profile.egressHosts !== undefined && !(Array.isArray(profile.egressHosts) && profile.egressHosts.every((h) => typeof h === "string"))) {
-    throw fail('"egressHosts" must be a list of domains.');
   }
   return profile as unknown as UniversityProfile;
 }

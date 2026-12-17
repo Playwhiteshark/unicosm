@@ -23,9 +23,9 @@ Clone the repository anywhere. Do not commit a machine's absolute checkout path 
 
 The repository holds the plain product only. A machine adds its own setup without changing tracked files:
 
-- the settings file (`settings.env` in the settings folder, or a `.env` in the current folder during development): per-machine settings such as `UCL_MOODLE_URL`, `UNICOSM_PROVIDERS`, `UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`, `UCL_RUNTIME_URL`/`UCL_RUNTIME_TOKEN`;
+- the settings file (`settings.env` in the settings folder, or a `.env` in the current folder during development): per-machine settings such as `UCL_MOODLE_URL`, `UNICOSM_PROVIDERS`, `UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`;
 - the settings folder: `moodle-app-token.json`, `timetable.json`, browser profiles, caches. It is `%APPDATA%\unicosm` on Windows, `~/Library/Application Support/unicosm` on macOS and `~/.local/share/unicosm` on Linux; `UNICOSM_HOME` moves it. A `.local` folder next to `package.json` is used if it already exists;
-- Secret Manager and Cloudflare secrets: everything the hosted runtime and relay need;
+- Cloudflare secrets: everything the relay needs;
 - the operator's own records of a deployment's non-secret facts (project ID, relay hostname, device names, accounts), kept outside this repository.
 
 Several checkouts can exist at once, for example `git worktree add ../unicosm-<topic> -b feature/<topic> origin/main` for a parallel session. Use a separate `UNICOSM_HOME` for each if their sign-ins should differ. Never commit settings or sign-in state.
@@ -120,12 +120,10 @@ src/
 ├── timetable/             ical.ts (ical.js parsing), service.ts (shared timetable tools), local.ts (settings-file links, `signin timetable`)
 ├── providers/             MCP tool registration per provider (moodle, talis, primo, syracuse, discovery); union/ holds the Union reader
 ├── documents/, cache/     extraction and the disposable local document cache
-├── modes/, setup/         the three run modes and guided setup
-├── hosted/                server runtime, sign-in links, egress SOCKS
+├── modes/, setup/         the run modes (local, helper) and guided setup
 └── chatgpt/               relay/ChatGPT app verifiers and companion
-relay-worker/              Cloudflare relay (OAuth, device/runtime routing); builtin/ answers tools on Cloudflare alone
+relay-worker/              Cloudflare relay (OAuth, helper/Worker routing); builtin/ answers tools on Cloudflare alone
 scripts/                   build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
-deploy/                    Cloud Run, OCI and home-egress examples (parameterised)
 ```
 
 [`src/README.md`](../src/README.md) and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#repository-shape) describe the folders in more detail.

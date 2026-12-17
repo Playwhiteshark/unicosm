@@ -382,14 +382,6 @@ test("the token comes from the environment first, then the gitignored token file
   }
 });
 
-test("the hosted runtime turns the laptop instruction into a renewal hint", async () => {
-  const { hostedErrorText } = await import("../src/hosted/runtime-server.js");
-  const { MOODLE_APP_TOKEN_EXPIRED } = await import("../src/moodle/ws-client.js");
-  const text = hostedErrorText(MOODLE_APP_TOKEN_EXPIRED);
-  assert.doesNotMatch(text, /npm run/);
-  assert.match(text, /owner renews it/);
-});
-
 test("find_activity stops at maxCoursesPerSearch (the Worker's request budget) and names the rest", async () => {
   const courses = [7, 9, 10].map((id) => ({ id, shortname: `C${id}`, fullname: `Course ${id}`, startdate: now - 86400, enddate: now + 86400 * 90 }));
   const seen: Seen[] = [];
