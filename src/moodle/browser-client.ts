@@ -6,11 +6,15 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 import { browserStorageStatePath } from "./browser-state.js";
 import {
+  classifyCaptionFetch,
+  deliveryInfoAccess,
+  isPanoptoHost,
   isPanoptoId,
   joinWithSoftDeadline,
   panoptoListFrameInfo,
   srtToTranscript,
   summarizeSessions,
+  type CaptionFetch,
   type PanoptoSessionRow,
   type RecordingSummary,
 } from "./panopto.js";
@@ -227,6 +231,13 @@ export class BrowserMoodleClient {
   private readonly panoptoListings = new Map<number, PanoptoListing>();
   /** One shared Panopto listing job per course, joined by concurrent and retried calls. */
   private readonly panoptoInflight = new Map<number, Promise<PanoptoListing>>();
+  /**
+   * Panopto session cookies from the last LTI launch, kept in memory only. The
+   * saved sign-in state holds no Panopto cookies, so without these every idle
+   * browser close would leave the cached listing pointing at a signed-out
+   * browser.
+   */
+  private panoptoCookies: Awaited<ReturnType<BrowserContext["cookies"]>> = [];
   private readonly lifecycle: BrowserIdleLifecycle;
 
   constructor(private readonly config: BrowserMoodleConfig) {
@@ -515,16 +526,40 @@ export class BrowserMoodleClient {
       if (!recording) throw new Error("That recording is not in this course's Panopto folder. Call moodle_recordings again.");
       // Panopto's HasCaptions flag is false for recordings that do have
       // automatic transcripts, so always ask for the captions.
-      const srt = await this.panoptoTranscript(listing, recording.recordingId);
-
-      const { text, cueCount } = srtToTranscript(srt);
-      if (!text) {
-        return { courseId, recording, transcript: "", truncated: false, note: "Panopto returned no caption text for this recording." };
+      let fetched = await this.panoptoTranscript(listing, recording.recordingId);
+      if (fetched.kind === "signed-out") {
+        // The browser lost its Panopto session (reopened after idling, or the
+        // cookie expired). A fresh listing repeats the LTI launch that signs
+        // the browser in to Panopto again; then try once more.
+        console.error(`[panopto] transcript signed out course=${courseId}; relaunching`);
+        this.panoptoCookies = [];
+        listing = await this.panoptoListingWithin(courseId, startedAt, true);
+        fetched = await this.panoptoTranscript(listing, recording.recordingId);
       }
+      if (fetched.kind === "signed-out" || fetched.kind === "unconfirmed") {
+        throw new Error(
+          fetched.kind === "signed-out"
+            ? "Panopto did not accept the connector's session, so this recording's captions could not be read. This is not evidence that the recording has no captions. Call the same tool again in a minute."
+            : "Panopto did not confirm access to this recording, so its captions could not be read. This is not evidence that the recording has no captions. Call the same tool again shortly.",
+        );
+      }
+      if (fetched.kind === "no-captions") {
+        return {
+          courseId,
+          recording,
+          captionsAvailable: false,
+          transcript: "",
+          truncated: false,
+          note: "Panopto has no caption text for this recording (access was confirmed). This says nothing about what was said in the lecture; do not conclude the lecturer said nothing.",
+        };
+      }
+
+      const { text, cueCount } = srtToTranscript(fetched.srt);
       const truncated = text.length > maxChars;
       return {
         courseId,
         recording,
+        captionsAvailable: true,
         cueCount,
         truncated,
         transcript: truncated ? `${text.slice(0, maxChars)}\n[truncated]` : text,
@@ -1524,6 +1559,7 @@ export class BrowserMoodleClient {
             viewport: null,
             ...browserProxyOptions(),
           });
+          await this.restorePanoptoCookies(context);
           const page = await context.newPage();
           this.browser = browser;
           this.context = context;
@@ -1541,6 +1577,7 @@ export class BrowserMoodleClient {
         viewport: null,
         ...browserProxyOptions(),
       });
+      await this.restorePanoptoCookies(context);
       const page = context.pages()[0] ?? (await context.newPage());
       this.context = context;
       this.page = page;
@@ -1552,6 +1589,12 @@ export class BrowserMoodleClient {
     } finally {
       this.opening = undefined;
     }
+  }
+
+  private async restorePanoptoCookies(context: BrowserContext): Promise<void> {
+    if (this.panoptoCookies.length === 0) return;
+    // Expired or rejected cookies only cost a fresh LTI launch later.
+    await context.addCookies(this.panoptoCookies).catch(() => undefined);
   }
 
   private async findCurrentResource(ref: FileRef): Promise<CourseStateModule> {
@@ -1685,6 +1728,9 @@ export class BrowserMoodleClient {
       return collected;
     }, { folderId: info.folderId, timeoutMs: fetchTimeoutMs });
 
+    const cookies = await page.context().cookies().catch(() => []);
+    this.panoptoCookies = cookies.filter((cookie) => isPanoptoHost(cookie.domain.replace(/^\./, "")));
+
     const listing: PanoptoListing = {
       recordings: summarizeSessions(rows as PanoptoSessionRow[]),
       folderId: info.folderId,
@@ -1695,10 +1741,10 @@ export class BrowserMoodleClient {
     return listing;
   }
 
-  private async panoptoTranscript(listing: PanoptoListing, recordingId: string): Promise<string> {
+  private async panoptoTranscript(listing: PanoptoListing, recordingId: string): Promise<CaptionFetch> {
     const { context } = await this.ensureOpen();
-    const languages: Array<number | null> = [null];
     const referer = `${listing.origin}/Panopto/Pages/Sessions/List.aspx#folderID=${listing.folderId}`;
+    let info = deliveryInfoAccess(0, undefined);
     try {
       const infoResponse = await context.request.post(
         `${listing.origin}/Panopto/Pages/Viewer/DeliveryInfo.aspx`,
@@ -1709,31 +1755,31 @@ export class BrowserMoodleClient {
           timeout: 20_000,
         },
       );
-      if (infoResponse.ok()) {
-        const body = await infoResponse.json() as { Delivery?: { AvailableCaptions?: Array<{ Language?: number | null }> } };
-        for (const caption of body.Delivery?.AvailableCaptions ?? []) {
-          const language = typeof caption.Language === "number" ? caption.Language : null;
-          if (!languages.includes(language)) languages.push(language);
-        }
-      }
+      info = deliveryInfoAccess(infoResponse.status(), await infoResponse.json().catch(() => undefined));
     } catch {
-      // Fall back to the default track only.
+      // Access stays "unknown": an empty caption answer then proves nothing.
     }
+    if (info.access === "signed-out") return { kind: "signed-out" };
 
-    for (const language of languages) {
+    const bodies: Array<string | undefined> = [];
+    for (const language of info.languages) {
       const url = new URL("/Panopto/Pages/Transcription/GenerateSRT.ashx", listing.origin);
       url.searchParams.set("id", recordingId);
       if (language !== null) url.searchParams.set("language", String(language));
-      const response = await context.request.get(url.toString(), {
-        headers: { Referer: referer },
-        failOnStatusCode: false,
-        timeout: 20_000,
-      });
-      if (!response.ok()) continue;
-      const text = await response.text();
-      if (text.trim()) return text;
+      try {
+        const response = await context.request.get(url.toString(), {
+          headers: { Referer: referer },
+          failOnStatusCode: false,
+          timeout: 20_000,
+        });
+        bodies.push(response.ok() ? await response.text() : undefined);
+      } catch {
+        bodies.push(undefined);
+      }
+      const result = classifyCaptionFetch(info.access, bodies);
+      if (result.kind === "captions") return result;
     }
-    return "";
+    return classifyCaptionFetch(info.access, bodies);
   }
 
   private async pacedGoto(page: Page, url: string, options: Parameters<Page["goto"]>[1]) {

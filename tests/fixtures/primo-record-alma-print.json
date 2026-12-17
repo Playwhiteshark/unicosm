@@ -1,0 +1,190 @@
+{"beaconO22":"241",
+  "context" : "L",
+  "@id" : "https://eu02.alma.exlibrisgroup.com/primaws/rest/pub/pnxs/L/990027694130204761",
+  "adaptor" : "Local Search Engine",
+  "pnx" : {
+    "display" : {
+      "source" : [ "Alma" ],
+      "type" : [ "book" ],
+      "language" : [ "eng" ],
+      "title" : [ "An introduction to mechanics / Daniel Kleppner, Robert Kolenkow." ],
+      "format" : [ "xx, 542 pages : illustrations ; 26 cm" ],
+      "identifier" : [ "$$CISBN$$V9780521198110" ],
+      "creationdate" : [ "2014" ],
+      "creator" : [ "Kleppner, Daniel, author.$$QKleppner, Daniel" ],
+      "publisher" : [ "Cambridge : Cambridge University Press" ],
+      "mms" : [ "990027694130204761" ],
+      "dedupmemberids" : [ "9931059478204761" ],
+      "contributor" : [ "Kolenkow, Robert J., author.$$QKolenkow, Robert J." ],
+      "edition" : [ "Second edition." ],
+      "place" : [ "Cambridge :" ],
+      "version" : [ "1" ],
+      "lds05" : [ "• Includes bibliographical references and index." ],
+      "subject" : [ "Analytic mechanics" ]
+    },
+    "control" : {
+      "sourcerecordid" : [ "990027694130204761" ],
+      "recordid" : [ "alma990027694130204761" ],
+      "sourceid" : "alma",
+      "originalsourceid" : [ "002769413-UCL01" ],
+      "sourcesystem" : [ "ILS" ],
+      "sourceformat" : [ "MARC21" ],
+      "score" : [ "1.0" ],
+      "isDedup" : true
+    },
+    "addata" : {
+      "originatingSystemIDAuthor" : [ "n85011369" ],
+      "originatingSystemIDContributor" : [ "no2001099428" ],
+      "aulast" : [ "Kleppner" ],
+      "aufirst" : [ "Daniel" ],
+      "auinit" : [ "D" ],
+      "au" : [ "Kleppner, Daniel" ],
+      "addau" : [ "Kolenkow, Robert J." ],
+      "creatorfull" : [ "$$NKleppner, Daniel$$LKleppner$$FDaniel$$Rauthor" ],
+      "contributorfull" : [ "$$NKolenkow, Robert J.$$LKolenkow$$FRobert J.$$Rcontributor" ],
+      "date" : [ "2014" ],
+      "isbn" : [ "9780521198110" ],
+      "notes" : [ "Includes bibliographical references and index." ],
+      "cop" : [ "Cambridge" ],
+      "pub" : [ "Cambridge University Press" ],
+      "oclcid" : [ "ucl1000000000000002769413", "(uklorluk)ucl1000000000000002769413", "(ukluc)2769413ucl01", "(uk)16456826", "(ducl)2769413" ],
+      "lccn" : [ "2014397159" ],
+      "edition" : [ "Second edition." ],
+      "format" : [ "book" ],
+      "genre" : [ "book" ],
+      "ristype" : [ "BOOK" ],
+      "btitle" : [ "An introduction to mechanics" ]
+    },
+    "sort" : {
+      "title" : [ "introduction to mechanics /" ],
+      "author" : [ "Kleppner, Daniel, author." ],
+      "creationdate" : [ "2014" ]
+    },
+    "facets" : {
+      "frbrtype" : [ "6" ],
+      "frbrgroupid" : [ "9064057770034958828" ]
+    }
+  },
+  "delivery" : {
+    "bestlocation" : {
+      "isValidUser" : true,
+      "organization" : "44UCL_INST",
+      "libraryCode" : "SCIEN",
+      "availabilityStatus" : "available",
+      "subLocation" : "Science Library collection",
+      "subLocationCode" : "SCIEN",
+      "mainLocation" : "Science Library",
+      "callNumber" : "PHYSICS J 5 KLE",
+      "callNumberType" : "8",
+      "holdingURL" : "OVP",
+      "adaptorid" : "ALMA_01",
+      "ilsApiId" : "990027694130204761",
+      "holdId" : "22127690480004761",
+      "holKey" : "HoldingResultKey [mid=22127690480004761, libraryId=164958840004761, locationCode=SCIEN, callNumber=PHYSICS J 5 KLE]",
+      "matchForHoldings" : [ {
+        "matchOn" : "MainLocation",
+        "holdingRecord" : "852##b"
+      } ],
+      "stackMapUrl" : "",
+      "relatedTitle" : null,
+      "translateRelatedTitle" : null,
+      "yearFilter" : null,
+      "volumeFilter" : null,
+      "singleUnavailableItemProcessType" : null,
+      "boundWith" : false,
+      "@id" : "_:0"
+    },
+    "holding" : [ {
+      "isValidUser" : true,
+      "organization" : "44UCL_INST",
+      "libraryCode" : "SCIEN",
+      "availabilityStatus" : "available",
+      "subLocation" : "Science Library collection",
+      "subLocationCode" : "SCIEN",
+      "mainLocation" : "Science Library",
+      "callNumber" : "PHYSICS J 5 KLE",
+      "callNumberType" : "8",
+      "holdingURL" : "OVP",
+      "adaptorid" : "ALMA_01",
+      "ilsApiId" : "990027694130204761",
+      "holdId" : "22127690480004761",
+      "holKey" : "HoldingResultKey [mid=22127690480004761, libraryId=164958840004761, locationCode=SCIEN, callNumber=PHYSICS J 5 KLE]",
+      "matchForHoldings" : [ {
+        "matchOn" : "MainLocation",
+        "holdingRecord" : "852##b"
+      } ],
+      "stackMapUrl" : "",
+      "relatedTitle" : null,
+      "translateRelatedTitle" : null,
+      "yearFilter" : null,
+      "volumeFilter" : null,
+      "singleUnavailableItemProcessType" : null,
+      "boundWith" : false,
+      "@id" : "_:0"
+    } ],
+    "electronicServices" : null,
+    "additionalElectronicServices" : null,
+    "filteredByGroupServices" : null,
+    "quickAccessService" : null,
+    "deliveryCategory" : [ "Alma-P", "Alma-E" ],
+    "serviceMode" : [ "ovp", "Viewit" ],
+    "availability" : [ "available_in_library", "not_restricted" ],
+    "availabilityLinks" : [ "detailsgetit1" ],
+    "availabilityLinksUrl" : [ ],
+    "displayedAvailability" : null,
+    "displayLocation" : true,
+    "additionalLocations" : false,
+    "titleRequestableAtItemLevel" : false,
+    "physicalItemTextCodes" : null,
+    "feDisplayOtherLocations" : false,
+    "almaInstitutionsList" : [ ],
+    "recordInstitutionCode" : null,
+    "recordOwner" : "44UCL_INST",
+    "hasFilteredServices" : null,
+    "digitalAuxiliaryMode" : false,
+    "digitalAuxiliaryThumbnail" : false,
+    "hideResourceSharing" : false,
+    "sharedDigitalCandidates" : null,
+    "consolidatedCoverage" : null,
+    "electronicContextObjectId" : null,
+    "almaOpenurl" : null,
+    "GetIt1" : [ {
+      "category" : "Alma-P",
+      "links" : [ {
+        "isLinktoOnline" : false,
+        "getItTabText" : "service_getit",
+        "adaptorid" : "ALMA_01",
+        "ilsApiId" : "990027694130204761",
+        "link" : "OVP",
+        "inst4opac" : "44UCL_INST",
+        "displayText" : null,
+        "@id" : "_:0"
+      } ]
+    } ],
+    "physicalServiceId" : null,
+    "link" : [ {
+      "@id" : ":_0",
+      "linkType" : "thumbnail",
+      "linkURL" : "https://proxy-eu.hosted.exlibrisgroup.com/exl_rewrite/books.google.com/books?bibkeys=ISBN:9780521198110,OCLC:,LCCN:2014397159&jscmd=viewapi&callback=updateGBSCover",
+      "displayLabel" : "thumbnail"
+    }, {
+      "@id" : ":_1",
+      "linkType" : "thumbnail",
+      "linkURL" : "http://www.amazon.co.uk/gp/product/9780521198110",
+      "displayLabel" : "thumbnail"
+    }, {
+      "@id" : ":_1",
+      "linkType" : "thumbnail",
+      "linkURL" : "https://proxy-eu.hosted.exlibrisgroup.com/exl_rewrite/books.google.com/books?bibkeys=ISBN:9780521198110,OCLC:9780521198110,LCCN:9780521198110&jscmd=viewapi&callback=updateGBSCover",
+      "displayLabel" : "thumbnail"
+    } ],
+    "hasD" : null
+  },
+  "enrichment" : {
+    "virtualBrowseObject" : {
+      "isVirtualBrowseEnabled" : true,
+      "callNumber" : "PHYSICS J 5 KLE",
+      "callNumberBrowseField" : "8"
+    }
+  }
+}
