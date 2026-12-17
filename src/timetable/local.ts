@@ -22,7 +22,7 @@ import {
 } from "./service.js";
 
 /**
- * The timetable module on a computer or always-on server. Calendar links are
+ * The timetable module on a computer (or an always-on helper). Calendar links are
  * kept in `<settings folder>/timetable.json` (readable only by the user), or
  * given in UNICOSM_TIMETABLE_URL (one or more links, space-separated). The
  * parsed calendar is cached in memory only.

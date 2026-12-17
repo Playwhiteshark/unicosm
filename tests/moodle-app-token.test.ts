@@ -381,11 +381,3 @@ test("the token comes from the environment first, then the gitignored token file
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test("the hosted runtime turns the laptop instruction into a renewal hint", async () => {
-  const { hostedErrorText } = await import("../src/hosted/runtime-server.js");
-  const { MOODLE_APP_TOKEN_EXPIRED } = await import("../src/moodle/ws-client.js");
-  const text = hostedErrorText(MOODLE_APP_TOKEN_EXPIRED);
-  assert.doesNotMatch(text, /npm run/);
-  assert.match(text, /owner renews it/);
-});

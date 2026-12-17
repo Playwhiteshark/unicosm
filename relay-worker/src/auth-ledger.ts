@@ -1,25 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 
 /**
- * Strongly consistent single-use and rate-limit ledger: the per-IP limit on
- * failed pairing attempts and single use of sign-in link nonces.
+ * Strongly consistent rate-limit ledger: the per-IP limit on failed pairing
+ * attempts.
  *
  * KV is eventually consistent, so two concurrent requests could both see a
- * nonce as unused. One Durable Object instance serializes these checks:
+ * count below the limit. One Durable Object instance serializes these checks:
  * each method runs to completion against transactional storage before the
  * next request is handled.
  */
 export class AuthLedger extends DurableObject {
-  /** Atomically mark `key` used until `expiresAt`; false if already used. */
-  async consumeOnce(key: string, expiresAt: number): Promise<boolean> {
-    const now = Date.now();
-    const existing = await this.ctx.storage.get<number>(key);
-    if (existing !== undefined && existing > now) return false;
-    await this.ctx.storage.put(key, expiresAt);
-    await this.scheduleCleanup(expiresAt);
-    return true;
-  }
-
   /** Current failure count for `key` within its window. */
   async failures(key: string): Promise<number> {
     const entry = await this.ctx.storage.get<{ count: number; until: number }>(`fail:${key}`);

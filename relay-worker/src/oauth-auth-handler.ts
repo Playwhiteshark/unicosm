@@ -5,7 +5,6 @@ import {
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 
-import { cloudRuntimeConfigured, proxySigninSocket, signinPage, type CloudRuntimeEnv } from "./cloud-runtime.js";
 import { constantTimeEqual, pairingPage } from "./oauth-page.js";
 import { canonicalRelayOrigin } from "./oauth-provider.js";
 import { publicPageResponse } from "./public-pages.js";
@@ -15,7 +14,7 @@ export type RelayAuthProps = {
   accountId: string;
 };
 
-type OAuthEnv = Env & CloudRuntimeEnv & {
+type OAuthEnv = Env & {
   OAUTH_PROVIDER: OAuthHelpers;
   OAUTH_KV: KVNamespace;
   OPENAI_APPS_CHALLENGE?: string;
@@ -39,26 +38,6 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
 
     if (url.pathname === "/device") {
       return handleDevice(request, env);
-    }
-
-    if (
-      url.pathname === "/egress/agent"
-      || url.pathname === "/egress/client"
-      || url.pathname === "/admin/agent"
-      || url.pathname === "/admin/client"
-    ) {
-      const channel = url.pathname.startsWith("/admin/") ? "admin" : "egress";
-      const role = url.pathname.endsWith("/agent") ? "agent" : "client";
-      return handleTunnel(request, env, channel, role);
-    }
-
-    if (url.pathname === "/signin" && request.method === "GET") {
-      return signinPage();
-    }
-
-    if (url.pathname === "/signin/ws") {
-      const owner = cloudRuntimeConfigured(env) ? { RUNTIME_URL: env.RUNTIME_URL, RUNTIME_TOKEN: env.RUNTIME_TOKEN } : null;
-      return proxySigninSocket(request, owner, signinConsumer(env));
     }
 
     if (url.pathname !== "/authorize") {
@@ -111,11 +90,6 @@ function authLedger(env: OAuthEnv) {
   return env.AUTH_LEDGER.get(env.AUTH_LEDGER.idFromName("ledger"));
 }
 
-/** Durable single-use consumption of a sign-in capability nonce. */
-function signinConsumer(env: OAuthEnv) {
-  return (nonce: string, expiresAt: number) => authLedger(env).consumeOnce(`signin:owner:${nonce}`, expiresAt);
-}
-
 /** A secret counts only when it is set to something non-trivial; an unset one never matches. */
 function isSet(secret: string | undefined): secret is string {
   return typeof secret === "string" && secret.length >= 8;
@@ -149,30 +123,6 @@ async function handleDevice(request: Request, env: OAuthEnv): Promise<Response> 
     return new Response("Unknown account", { status: 403 });
   }
   const stub = env.DEVICE_SESSIONS.get(env.DEVICE_SESSIONS.idFromName(env.DEV_ACCOUNT_ID));
-  return await stub.fetch(request);
-}
-
-async function handleTunnel(
-  request: Request,
-  env: OAuthEnv,
-  channel: "egress" | "admin",
-  role: "agent" | "client",
-): Promise<Response> {
-  const expected = (
-    channel === "admin"
-      ? role === "agent" ? env.ADMIN_AGENT_TOKEN : env.ADMIN_CLIENT_TOKEN
-      : role === "agent" ? env.EGRESS_AGENT_TOKEN : env.RUNTIME_TOKEN
-  )?.trim();
-  if (!expected) {
-    const name = channel === "admin" ? "Admin" : "Egress";
-    return new Response(`${name} tunnel is not configured.`, { status: 503 });
-  }
-  // One token per channel and role; the egress client is the owner's runtime (RUNTIME_TOKEN).
-  const authorization = request.headers.get("Authorization");
-  const given = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : "";
-  if (!constantTimeEqual(given, expected)) return new Response("Unauthorized", { status: 401 });
-
-  const stub = env.EGRESS_TUNNEL.get(env.EGRESS_TUNNEL.idFromName(channel === "admin" ? "admin" : "default"));
   return await stub.fetch(request);
 }
 

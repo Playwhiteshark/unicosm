@@ -6,7 +6,6 @@ import { test } from "node:test";
 
 import { describeBrowser, installedBrowsers, launchTarget, preferenceOrder, resolveBrowser } from "../src/browser/select.js";
 import { connectorChildEnv } from "../src/chatgpt/production-mcp-session.js";
-import { egressHostAllowed, egressRouteViaHome, institutionHosts } from "../src/hosted/egress-protocol.js";
 import { configuredMode } from "../src/modes/index.js";
 import { applyLegacySettingNames, userDataDir } from "../src/paths.js";
 import { mergeCodexToml, mergeJsonConfig, snippets } from "../src/setup/assistants.js";
@@ -121,6 +120,8 @@ test("login items run the helper", () => {
 test("run mode and module defaults", () => {
   assert.equal(configuredMode({}), "local");
   assert.equal(configuredMode({ UNICOSM_MODE: "Helper" }), "helper");
+  // A 0.4.x setup that chose the retired server mode now means the helper.
+  assert.equal(configuredMode({ UNICOSM_MODE: "server" }), "helper");
   assert.throws(() => configuredMode({ UNICOSM_MODE: "cloud" }), /must be one of/);
   assert.deepEqual(supportedModules(loadProfile("ucl")), ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"]);
   assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings", "timetable"]);
@@ -138,26 +139,6 @@ test("setup offers study spaces only for a LibCal profile and the library only f
   assert.deepEqual(supportedModules({ ...base, unionUrl: "https://union.example.org" }), ["recordings", "union", "timetable"]);
   assert.deepEqual(supportedModules({ ...base, readingListsUrl: "https://example.rl.talis.com" }), ["recordings", "readinglists", "timetable"]);
   assert.deepEqual(supportedModules({ ...base, discoveryUrl: "https://discovery.example.ac.uk" }), ["recordings", "discovery", "timetable"]);
-});
-
-test("egress list defaults to UCL and can be set to another university", () => {
-  const saved = process.env.UNICOSM_EGRESS_HOSTS;
-  try {
-    delete process.env.UNICOSM_EGRESS_HOSTS;
-    assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), true);
-    assert.equal(egressRouteViaHome("x.panopto.eu", 443), false);
-    assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), true);
-    process.env.UNICOSM_EGRESS_HOSTS = "example.ac.uk, .example-panopto.com";
-    assert.deepEqual(institutionHosts(), ["example.ac.uk", "example-panopto.com"]);
-    assert.equal(egressHostAllowed("moodle.ucl.ac.uk", 443), false);
-    assert.equal(egressHostAllowed("moodle.example.ac.uk", 443), true);
-    assert.equal(egressRouteViaHome("moodle.example.ac.uk", 443), true);
-    assert.equal(egressHostAllowed("login.microsoftonline.com", 443), true);
-    assert.equal(egressHostAllowed("ucl-eu-west-2-moodle-sitedata.s3.eu-west-2.amazonaws.com", 443), false);
-  } finally {
-    if (saved === undefined) delete process.env.UNICOSM_EGRESS_HOSTS;
-    else process.env.UNICOSM_EGRESS_HOSTS = saved;
-  }
 });
 
 test("the helper passes connector settings to the connector but not the relay's secrets", () => {

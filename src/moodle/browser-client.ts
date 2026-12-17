@@ -62,7 +62,6 @@ import {
   type ForumListSnapshot,
 } from "./announcements.js";
 import { BrowserIdleLifecycle, DEFAULT_BROWSER_IDLE_TIMEOUT_MS } from "../browser/idle-lifecycle.js";
-import { browserProxyOptions } from "../browser/proxy.js";
 import { launchTarget } from "../browser/select.js";
 
 export interface BrowserMoodleConfig {
@@ -1518,7 +1517,7 @@ export class BrowserMoodleClient {
       const title = await opened.page.title().catch(() => "");
       if (isBrowserCheckTitle(title)) {
         // Not a sign-out: UCL's Cloudflare check is still showing. Say so, so
-        // the hosted runtime does not ask the user to sign in again.
+        // the assistant does not ask the user to sign in again.
         throw new Error("UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.");
       }
       throw new Error(
@@ -1551,13 +1550,11 @@ export class BrowserMoodleClient {
         const browser = await chromium.launch({
           ...launchTarget(this.config.channel),
           headless: this.config.headless,
-          ...browserProxyOptions(),
         });
         try {
           const context = await browser.newContext({
             storageState,
             viewport: null,
-            ...browserProxyOptions(),
           });
           await this.restorePanoptoCookies(context);
           const page = await context.newPage();
@@ -1575,7 +1572,6 @@ export class BrowserMoodleClient {
         ...launchTarget(this.config.channel),
         headless: this.config.headless,
         viewport: null,
-        ...browserProxyOptions(),
       });
       await this.restorePanoptoCookies(context);
       const page = context.pages()[0] ?? (await context.newPage());
