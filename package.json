@@ -1,6 +1,6 @@
 {
   "name": "unicosm-mcp",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "license": "MIT",
   "type": "module",
@@ -47,7 +47,7 @@
     "study"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
