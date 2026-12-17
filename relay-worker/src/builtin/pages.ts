@@ -245,7 +245,7 @@ function dashboard(state: VaultState, profile: WorkerProfile | null, origin: str
     : !profile.panoptoUrl
       ? `<h2>Lecture recordings</h2><section><p class="note">For this university, recordings need Unicosm running on a computer (the helper).</p></section>`
       : `<h2>Lecture recordings</h2><section>${p && !p.invalidSince
-        ? `<p class="ok">Connected</p><p class="note">Since ${h(date(p.obtainedAt))}. Refreshed daily${p.lastRefreshedAt ? `, last ${h(date(p.lastRefreshedAt))}` : ""}.</p><a class="button quiet" href="/setup/recordings">Connect again</a>`
+        ? `<p class="ok">Connected</p><p class="note">Since ${h(date(p.obtainedAt))}. Refreshed daily${p.lastRefreshedAt ? `, last ${h(date(p.lastRefreshedAt))}` : ""}.</p><a class="button quiet" href="/setup/recordings">Connect again</a><form method="post" action="/setup/forget"><input type="hidden" name="what" value="panopto"><button class="quiet">Disconnect</button></form>`
         : `<p>${p?.invalidSince ? `<span class="bad">Panopto ended the connection on ${h(date(p.invalidSince))}.</span>` : "Not connected. Optional: a one-time step of about two minutes."}</p><a class="button${p?.invalidSince ? "" : " quiet"}" href="/setup/recordings">Connect lecture recordings</a>`}</section>`;
 
   const tt = state.timetable ?? [];
@@ -332,7 +332,7 @@ ${saved}${PASTE_SCRIPT}`);
 function recordingsPage(profile: WorkerProfile, origin: string, state: VaultState, error?: string): Response {
   const panopto = profile.panoptoUrl!;
   const redirectUrl = `${origin}${panoptoCallbackPath}`;
-  const copy = (id: string, value: string) => `<p><code id="${id}">${h(value)}</code></p><button type="button" class="quiet" onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(()=>{this.textContent='Copied'})">Copy</button>`;
+  const copy = (id: string, value: string) => `<p><code id="${id}">${h(value)}</code></p><button type="button" class="quiet" onclick="var b=this;navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(function(){b.textContent='Copied'})">Copy</button>`;
   return page("Connect lecture recordings", `<h1>Connect lecture recordings</h1>
 ${error ? `<p class="bad">${h(error)}</p>` : ""}
 <p class="note">Panopto, where the recordings live, lets each user make a key for apps they use. You make one for your own Worker once; after that, Panopto sends you straight back here.</p>
@@ -346,5 +346,5 @@ ${error ? `<p class="bad">${h(error)}</p>` : ""}
 <form method="post" action="/setup/recordings"><label for="clientId">Client ID</label><input id="clientId" name="clientId" autocapitalize="none" spellcheck="false" value="${h(state.pendingPanopto?.clientId ?? state.panopto?.clientId ?? "")}">
 <label for="clientSecret">Client Secret</label><input id="clientSecret" name="clientSecret" type="password" autocapitalize="none" spellcheck="false">
 <button>Continue to Panopto</button></form></section>
-<p class="note">Panopto then asks you to sign in and allow Unicosm to read your recordings, and brings you back here. The key and the sign-in stay in your Cloudflare account. To cut access, delete the API client in Panopto, or use Forget on this page. If you don't see <b>API Clients</b> in Panopto, your university has turned it off; recordings then need Unicosm running on a computer.</p>`);
+<p class="note">Panopto then asks you to sign in and allow Unicosm to read your recordings, and brings you back here. The key and the sign-in stay in your Cloudflare account. To cut access, delete the API client in Panopto, or tap Disconnect under Lecture recordings on the setup page. If you don't see <b>API Clients</b> in Panopto, your university has turned it off; recordings then need Unicosm running on a computer.</p>`);
 }
