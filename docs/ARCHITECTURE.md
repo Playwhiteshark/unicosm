@@ -370,7 +370,11 @@ tool call
                                          Union and timetable tools with a pointer to /setup
 ```
 
-There is no list of tools only the helper can answer. `runBuiltin` hands a call to a connected helper when the Worker has nothing of its own for it: no working Moodle or Union sign-in, no Panopto connection for recordings, no documents read in the Worker for the document tools, or neither a calendar link nor Moodle for the timetable. Without a connected helper the Worker answers itself, with a setup link where something is missing. With no university chosen, every call goes to the helper.
+Which side answers is decided in [`relay-worker/src/routing.ts`](../relay-worker/src/routing.ts). There is no list of tools only one side can answer.
+
+- **Helper connected:** the call goes to the computer first, with a deadline of at most 45 seconds. Its answer stands, errors included (a course that doesn't exist is still an error), unless the error means the computer can't answer now: it went offline or timed out, its Moodle or Union sign-in lapsed, or the tool isn't on its allowlist. Then `runBuiltin` answers; if it can't either, the student sees both reasons.
+- **Combined tools:** `connector_status` and `document_cache_status` ask both sides at once and return `{ computer, worker }`; `document_search` searches both caches and merges the matches best first, once per file, each marked with its `cache`.
+- **No helper:** `runBuiltin` answers, with a setup link where something is missing. With no university chosen it returns nothing and the call gets the helper's offline error.
 
 Inside the Worker:
 

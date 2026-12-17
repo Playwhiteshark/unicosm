@@ -23,7 +23,7 @@ assistant (ChatGPT, claude.ai, ...)
        -> private Cloud Storage object: browser sign-in state
 ```
 
-When `RUNTIME_URL` and `RUNTIME_TOKEN` are set as relay secrets, the relay sends every tool call to Cloud Run. Without them the Worker answers what it can itself once a university is chosen on its `/setup` page, and sends the rest to the paired device WebSocket (the helper); see [`CLOUDFLARE-RELAY.md`](./CLOUDFLARE-RELAY.md).
+When `RUNTIME_URL` and `RUNTIME_TOKEN` are set as relay secrets, the relay sends every tool call to Cloud Run. Without them a connected helper answers first and the Worker answers when it can't (once a university is chosen on its `/setup` page); see [`CLOUDFLARE-RELAY.md`](./CLOUDFLARE-RELAY.md).
 
 With a runtime configured, the relay stores **no** provider state. Browser sign-in state lives only in the runtime's Cloud Storage object. Only the runtime's dedicated service account can read or write that object, and it reaches Google APIs through the metadata server, so no key files exist.
 
