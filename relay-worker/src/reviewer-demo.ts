@@ -156,6 +156,15 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       const results = activities.filter((activity) => query.split(/\s+/).every((word) => activity.name.toLowerCase().includes(word)));
       return ok(call, { query, searchedCourses: 1, totalCourses: 1, resultCount: results.length, results, notes: ["Synthetic reviewer fixture; no UCL account is used."] });
     }
+    case "moodle_changes": {
+      const courseIds = Array.isArray(args.courseIds) ? args.courseIds : undefined;
+      if (courseIds && courseIds.some((id) => id !== DEMO_COURSE_ID)) return fail(call, "Not enrolled Moodle courses in the synthetic demo; use the demo course ID.");
+      const changes = [
+        { moduleId: 900102, name: "Peer assessment survey (synthetic)", type: "lti", section: "Week 1 — Feedback control", url: "https://demo.invalid/mod/lti/view.php?id=900102", changed: ["added, or its settings or description changed"], updatedAt: "2026-11-24T09:00:00.000Z" },
+        { moduleId: 900103, name: "Lecture notes (synthetic)", type: "resource", section: "Week 1 — Feedback control", url: "https://demo.invalid/mod/resource/view.php?id=900103", changed: ["files added or changed"], files: ["week1-notes.pdf"] },
+      ];
+      return ok(call, { since: "2026-11-20T00:00:00.000Z", checkedCourses: 1, totalCourses: 1, changeCount: changes.length, courses: [{ courseId: DEMO_COURSE_ID, shortname: "DEMO1001", fullname: "Demo Control Engineering (synthetic)", changes }], notes: ["Synthetic reviewer fixture; no UCL account is used."] });
+    }
     case "moodle_announcements": {
       const courseId = number(args, "courseId");
       if (courseId !== DEMO_COURSE_ID) return fail(call, `Synthetic demo course ${courseId} was not found.`);

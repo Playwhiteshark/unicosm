@@ -110,6 +110,8 @@ async function verifyReviewerTools(
     assertArrayHasItems(quizResults.quizzes, "moodle_quiz_results");
     const found = await callJson(client, "moodle_find_activity", { query: "peer assessment" });
     assertArrayHasItems(found.results, "moodle_find_activity");
+    const changed = await callJson(client, "moodle_changes", { sinceDays: 30 });
+    assertArrayHasItems(changed.courses, "moodle_changes");
     const announcements = await callJson(client, "moodle_announcements", { courseId: DEMO_COURSE_ID });
     assertArrayHasItems(announcements.announcements, "moodle_announcements");
     const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });
