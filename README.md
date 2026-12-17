@@ -58,6 +58,8 @@ The button deploys your own relay to your Cloudflare account, and the relay then
 
 Your sign-ins are kept only in your own Worker. When one stops working, the assistant shows you a private link to sign in again.
 
+**Updates are not automatic.** The button copies this repository into a new repository of your own, not a fork, so new Unicosm versions (and security fixes) don't reach your Worker by themselves, and tapping the button again makes a second, empty Worker rather than updating yours. Watch this repository's releases on GitHub (Watch, then Custom, then Releases) to hear about new versions, and see [Updating a Worker deployed with the button](docs/RUN-MODES.md#updating-a-worker-deployed-with-the-button) for how to bring one in.
+
 Without a computer the Worker answers every tool: Moodle (courses, outlines, activity search, announcements, grades, quiz results, files read as text), the Students' Union account, your timetable and Moodle deadlines, reading lists, library search, suggestions and citations, repository records and free study spaces. Two of them work a little differently:
 
 - **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients (UCL does; tested December 2026). If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.

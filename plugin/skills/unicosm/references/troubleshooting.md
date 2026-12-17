@@ -97,6 +97,7 @@ The relay forwards calls to the computer running `unicosm helper`.
 ## Cloudflare only (no computer)
 
 - **The setup page says "Not ready".** The Worker has no `PAIRING_SECRET` (or it's under 8 characters). Set it in the Cloudflare dashboard: Workers & Pages > the Worker > Settings > Variables and Secrets, as a secret. Then reload.
+- **A button-deployed Worker lacks a newer feature or fix.** The Deploy button makes a copy, not a fork, so it never updates by itself. Bring the new release in as in docs/RUN-MODES.md, "Updating a Worker deployed with the button"; deploying the button again makes a second, empty Worker instead.
 - **The Deploy button's build failed.** Open the build log in the Cloudflare dashboard (the Worker > Deployments, or Builds). A missing `PAIRING_SECRET` stops the deploy with "required secrets have not been set"; add it as above and retry the build.
 - **"That code doesn't match."** The pairing code is the `PAIRING_SECRET` value chosen when deploying. It can't be read back from Cloudflare; set a new one as above if it's lost (that also ends every setup link and cookie).
 - **A tool returns a setup link.** A sign-in is missing, for another Moodle site, or no longer accepted. Show the link as given; it works for 2 hours on any device. After signing in, retry the tool.

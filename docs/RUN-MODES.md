@@ -126,4 +126,32 @@ A course's recordings are found by searching Panopto folders for the Moodle cour
 
 **Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
 
+### Updating a Worker deployed with the button
+
+The Deploy button clones this repository into a **new repository** in the student's GitHub account (a copy, not a fork) and connects it to Workers Builds, which rebuilds and redeploys the Worker on every push to that repository's production branch. It may also write the Worker's own name and resource names into that copy's `wrangler.jsonc`.
+
+What follows from that:
+
+- Nothing brings new Unicosm versions into the copy. The Worker stays on the version it was deployed with, including any security fix released later, until its owner updates the copy.
+- GitHub's "Sync fork" isn't offered, because the copy isn't a fork.
+- Tapping the Deploy button again creates a second Worker with its own empty storage; it doesn't update the first one.
+- Updating the copy doesn't touch the student's sign-ins: they live in the Worker's `StudentVault` Durable Object, which keeps its data across deployments of the same Worker.
+
+To hear about new versions, watch this repository's releases on GitHub (Watch, then Custom, then Releases).
+
+Updating today needs git on a computer. Bring a release's files into the copy while keeping the copy's own `wrangler.jsonc`, then push; Workers Builds deploys the result:
+
+```sh
+git clone https://github.com/<you>/<your-copy>
+cd <your-copy>
+git fetch https://github.com/Playwhiteshark/unicosm tag v<version>
+git checkout v<version> -- .
+git checkout HEAD -- wrangler.jsonc
+git diff --stat HEAD v<version> -- wrangler.jsonc   # copy any new bindings or migrations by hand
+git commit -m "Update Unicosm to v<version>"
+git push
+```
+
+Files that a release deletes stay in the copy until removed by hand. These steps have not yet been tried on a copy made by the button.
+
 A relay deployed by `unicosm setup relay` uses [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), which has the same bindings, so it has the same `/setup` pages.
