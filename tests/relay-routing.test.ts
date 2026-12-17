@@ -207,3 +207,91 @@ test("mergeSearches keeps one side's errors and tolerates odd shapes", () => {
   assert.equal(mergeSearches(null, { matches: "nope" }, 8).matches.length, 0);
   assert.equal(mergeSearches({ matches: [{ title: "x" }, { title: "y" }] }, {}, 8).matches.length, 2, "matches without a key are all kept");
 });
+
+test("timetable deferral: both timetable tools, only to a Worker that has a calendar, never when the Worker isn't set up", async () => {
+  const empty = { calendarLinks: 0, events: [] };
+  const full = { calendarLinks: 2, events: [{ title: "Lab" }] };
+  const events = sides({ online: true, computer: ok(empty), worker: ok(full) });
+  assert.deepEqual(body(await route(call("timetable_events"), events.s)), full);
+
+  for (const worker of [ok({ events: [] }), ok({ calendarLinks: "1" }), fail("Moodle isn't signed in."), ok("not json"), null]) {
+    const a = sides({ online: true, computer: ok(empty), worker });
+    assert.deepEqual(body(await route(call("timetable_events"), a.s)), empty, JSON.stringify(worker));
+  }
+  const notReady = sides({ online: true, ready: false, computer: ok(empty), worker: ok(full) });
+  assert.deepEqual(body(await route(call("timetable_next"), notReady.s)), empty);
+  assert.deepEqual(notReady.log, ["computer:timetable_next"]);
+
+  const other = sides({ online: true, computer: ok({ calendarLinks: 0 }), worker: ok(full) });
+  await route(call("moodle_courses"), other.s);
+  assert.deepEqual(other.log, ["computer:moodle_courses"], "only timetable tools defer");
+
+  const odd = sides({ online: true, computer: ok("plain text"), worker: ok(full) });
+  assert.deepEqual(await route(call("timetable_next"), odd.s), ok("plain text"), "a computer answer without calendarLinks stands");
+});
+
+test("odd failures: what a side throws, an online check or readiness check that fails", async () => {
+  const cases: Array<[unknown, string]> = [
+    ["plain string thrown", "plain string thrown"],
+    [{ not: "an error" }, "Paired device connection failed."],
+    [new Error(""), "Paired device connection failed."],
+    [new Error("line one\n\tline two  "), "line one line two"],
+    [new Error("x".repeat(600)), "x".repeat(500)],
+  ];
+  for (const [thrown, expected] of cases) {
+    const s: Sides = {
+      computerOnline: async () => true,
+      workerReady: async () => false,
+      computer: async () => { throw thrown; },
+      worker: async () => null,
+    };
+    assert.deepEqual(await route(call("moodle_courses"), s), fail(expected), String(expected).slice(0, 40));
+  }
+  const workerThrowsOdd: Sides = {
+    computerOnline: async () => false,
+    workerReady: async () => true,
+    computer: async () => fail("never"),
+    worker: async () => { throw 42; },
+  };
+  assert.deepEqual(await route(call("moodle_courses"), workerThrowsOdd), fail("The Worker hit an error: unknown error"));
+
+  const offlineCheckFails = sides({ online: new Error("stub gone"), worker: null });
+  await route(call("moodle_courses"), offlineCheckFails.s);
+  assert.deepEqual(offlineCheckFails.log, ["worker:moodle_courses", "computer:moodle_courses"], "a failed online check is offline: Worker first");
+
+  const deadlines: number[] = [];
+  const readinessFails: Sides = {
+    computerOnline: async () => true,
+    workerReady: async () => { throw new Error("vault gone"); },
+    computer: async (c) => { deadlines.push(c.deadlineMs); return fail("Device response deadline exceeded."); },
+    worker: async () => ok("never asked"),
+  };
+  assert.deepEqual(await route(call("moodle_courses"), readinessFails), fail("Device response deadline exceeded."));
+  assert.deepEqual(deadlines, [90_000], "unknown readiness counts as not ready: full deadline, no fallback");
+});
+
+test("combined calls give the computer the shorter deadline, search 20 deep by default, and rank within each cache by score", async () => {
+  const status = sides({ online: true, computer: ok({}), worker: ok({}) });
+  await route(call("connector_status"), status.s);
+  assert.deepEqual(status.deadlines, [COMPUTER_FIRST_DEADLINE_MS]);
+
+  const unsorted = { cachedDocuments: "many", matches: [
+    { score: 1, sourceKey: "low", title: "low" },
+    { score: 5, sourceKey: "high", title: "high" },
+    ...Array.from({ length: 10 }, (_, i) => ({ score: 0.5, sourceKey: `k${i}` })),
+  ] };
+  const a = sides({ online: true, computer: ok(unsorted), worker: ok({ matches: [] }) });
+  const merged = body(await route(call("document_search", { query: "x" }), a.s));
+  assert.deepEqual(a.args.map((x) => x.limit), [20, 20], "no limit given: 8, searched three times as deep, at most 20");
+  assert.equal(merged.matches.length, 8);
+  assert.deepEqual(merged.matches.slice(0, 2).map((m: { title: string }) => m.title), ["high", "low"]);
+  assert.equal(merged.cachedDocuments, 0, "a count that isn't a number is ignored");
+
+  // The same file, ranked better in the Worker: the Worker's copy is kept.
+  const better = mergeSearches(
+    { matches: [{ score: 9, sourceKey: "moodle:course:1:module:2" }, { score: 3, sourceKey: "moodle:course:1:module:5" }] },
+    { matches: [{ score: 0, sourceKey: "moodle:course:1:module:5:file:a.pdf" }] },
+    8,
+  );
+  assert.deepEqual(better.matches.map((m) => `${m.sourceKey}@${m.cache}`), ["moodle:course:1:module:2@computer", "moodle:course:1:module:5:file:a.pdf@worker"]);
+});
