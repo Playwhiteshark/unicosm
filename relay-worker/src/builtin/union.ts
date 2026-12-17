@@ -1,4 +1,4 @@
-import { anchors, htmlToText, mainRegion, pageTitle } from "./html.js";
+import { anchors, htmlToText, mainRegion } from "./html.js";
 import type { WorkerProfile } from "./profiles.js";
 import type { PendingUnion, StudentVault, UnionSignin } from "./vault.js";
 
@@ -183,9 +183,6 @@ export async function runUnionTool(signin: UnionSignin, tool: string, args: Reco
   const next = refreshed(signin, opened.jar, opened.expires);
   if (tool === "union_status") {
     return { ok: true, signin: next, text: JSON.stringify({ transport: "worker-session", site: signin.siteUrl, authenticated: true, accountPath: accountPath(opened.page.url), signedInSince: signin.obtainedAt, ...(next.cookieExpiresAt ? { siteSessionEnds: next.cookieExpiresAt } : {}) }, null, 2) };
-  }
-  if (tool === "union_account_overview") {
-    return { ok: true, signin: next, text: JSON.stringify({ site: signin.siteUrl, authenticated: true, accountPath: accountPath(opened.page.url), title: pageTitle(opened.page.html), ...bounded(opened.page.html) }, null, 2) };
   }
   if (tool === "union_account_section") {
     const section = String(args.section ?? "");

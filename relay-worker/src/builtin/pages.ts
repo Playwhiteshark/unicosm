@@ -1,4 +1,6 @@
 import { ACCESS_COOKIE, COOKIE_TTL_MS, LINK_TTL_MS, mintAccess, sameSecret, verifyAccess } from "./links.js";
+import { versionStatus } from "../../../src/updates.js";
+import { UNICOSM_VERSION } from "./version.js";
 import { escapeHtml as h } from "./html.js";
 import { launchUrl, moodlePublicConfig, normaliseMoodleAddress, tokenFromLink, tokenFromPassword, verifyMoodleToken } from "./moodle.js";
 import { BUNDLED_PROFILES, moduleOn, resolveProfile, type WorkerProfile } from "./profiles.js";
@@ -7,7 +9,7 @@ import { finishPanoptoSignin, panoptoCallbackPath, startPanoptoSignin } from "./
 import { finishUnionSignin, startUnionSignin } from "./union.js";
 import { readVault, vaultFor, type VaultState } from "./vault.js";
 
-type SetupEnv = Env & { PAIRING_SECRET: string; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
+type SetupEnv = Env & { PAIRING_SECRET: string; UNICOSM_UPDATE_CHECK?: string; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
 
 const STYLE = `body{font:16px/1.5 system-ui,-apple-system,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
 h1{font-size:22px;margin:8px 0 16px}h2{font-size:17px;margin:24px 0 8px}section{background:#fff;border:1px solid #e2e2de;border-radius:10px;padding:14px 16px;margin:12px 0}
@@ -215,7 +217,7 @@ ${error ? `<p class="bad">${h(error)}</p>` : ""}
 <p class="note">If your assistant gave you a private link, open that instead; it skips this step.</p>`);
 }
 
-function dashboard(state: VaultState, profile: WorkerProfile | null, origin: string, env: SetupEnv, error?: string): Response {
+async function dashboard(state: VaultState, profile: WorkerProfile | null, origin: string, env: SetupEnv, error?: string): Promise<Response> {
   const fixed = Boolean(env.UNICOSM_PROFILE_JSON?.trim() || env.UNICOSM_PROFILE?.trim());
   const options = Object.entries(BUNDLED_PROFILES).map(([id, p]) => `<option value="${h(id)}"${state.site?.profileId === id ? " selected" : ""}>${h(p.name)}</option>`).join("");
   const university = fixed
@@ -265,8 +267,13 @@ function dashboard(state: VaultState, profile: WorkerProfile | null, origin: str
     ? `<a class="button" href="/setup/all">Sign in to everything</a><p class="note">Signs in to ${h(steps.map((step) => STEP_NAMES[step]).join(", then "))}, one after the other.</p>`
     : "";
 
+  const release = await versionStatus(UNICOSM_VERSION, "worker", { check: env.UNICOSM_UPDATE_CHECK });
+  const updates = `<h2>Updates</h2><section>${release.update
+    ? `<p class="bad">A newer Unicosm is out. This Worker runs ${h(release.version)}.</p><p>Releases can include security fixes. On GitHub (the app or the website), open your copy of Unicosm, then <b>Actions</b> → <b>Update Unicosm</b> → <b>Run workflow</b>. Cloudflare redeploys it in a minute or two, and your sign-ins stay.</p>`
+    : `<p class="note">Unicosm ${h(release.version)}. Unicosm doesn't update itself; this page and your assistant tell you when a new version is out.</p>`}</section>`;
+
   return page("Unicosm setup", `<h1>Unicosm setup</h1>
-${error ? `<p class="bad">${error}</p>` : ""}
+${error ? `<p class="bad">${error}</p>` : ""}${release.update ? `<p class="bad">Update available: see Updates below.</p>` : ""}
 ${everything}
 <h2>University</h2><section>${university}</section>
 <h2>Moodle</h2><section>${moodle}</section>
@@ -275,6 +282,7 @@ ${timetable}
 ${extras ? `<h2>Also on, no sign-in needed</h2><section><p>${h(extras)}</p></section>` : ""}
 ${recordings}
 <h2>Connect your assistant</h2><section><p>Add a custom connector with this address:</p><p><code>${h(origin)}/mcp</code></p><p class="note">In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Apps → Create. When it asks, approve with your pairing code.</p></section>
+${updates}
 <form method="post" action="/setup/forget"><input type="hidden" name="what" value="all"><button class="quiet" onclick="return confirm('Delete every sign-in stored in this Worker?')">Forget all sign-ins</button></form>`);
 }
 

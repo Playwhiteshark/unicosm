@@ -10,6 +10,8 @@ import { bundledChromiumPath, describeBrowser, installedBrowsers } from "./brows
 import { loadConfig, OPTIONAL_PROVIDERS } from "./config.js";
 import { configuredMode, RUN_MODE_SUMMARY } from "./modes/index.js";
 import { dataDir, settingsFile } from "./paths.js";
+import { loadProfile } from "./profiles.js";
+import { readFeeds } from "./timetable/local.js";
 
 export function hasCommand(command: string): boolean {
   try {
@@ -42,6 +44,14 @@ export function statusLines(): string[] {
   }
   if (config.providers.has("union")) {
     lines.push(`Union sign-in:       ${yesNo(fs.existsSync(config.union.profileDirectory))} (unicosm signin union)`);
+  }
+  if (config.providers.has("timetable")) {
+    const feeds = readFeeds();
+    lines.push(`Timetable:           ${feeds.length ? `${feeds.length} calendar link${feeds.length === 1 ? "" : "s"} (${feeds.map((feed) => feed.name).join(", ")})` : "no calendar link yet (unicosm signin timetable); Moodle deadlines work without one"}`);
+  }
+  if (config.providers.has("studyspaces")) {
+    const spaces = loadProfile().studySpaces;
+    lines.push(`Study spaces:        ${spaces ? `${spaces.locations.length} places from the library's booking site` : "this university's profile lists none"}`);
   }
   if (config.providers.has("library") && config.libraryType === "syracuse") {
     lines.push(`Library catalogue:   Syracuse at ${config.syracuse.baseUrl} (no extra tools needed)`);

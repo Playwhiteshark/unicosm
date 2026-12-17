@@ -1,4 +1,6 @@
 import type { DeviceToolCall, DeviceToolResult } from "../device-session.js";
+import { versionStatus } from "../../../src/updates.js";
+import { UNICOSM_VERSION } from "./version.js";
 import { setupLink } from "./links.js";
 import { checkMoodle, runMoodleTool } from "./moodle.js";
 import { moduleOn, resolveProfile } from "./profiles.js";
@@ -13,7 +15,8 @@ import { readVault, vaultFor } from "./vault.js";
 type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
 
 const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
-const UNION_TOOLS = new Set(["union_status", "union_account_overview", "union_account_section"]);
+// union_account_overview stays local-only (see docs/STUDENT-UNION-INTEGRATION.md).
+const UNION_TOOLS = new Set(["union_status", "union_account_section"]);
 const RECORDING_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript"]);
 const DOCUMENT_TOOLS = new Set(["document_search", "document_cache_status"]);
 
@@ -40,6 +43,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
     if (!moodleReady && !unionReady && await helperOnline()) return null;
     return done(call, { ok: true, text: JSON.stringify({
       runtime: "cloudflare-worker",
+      ...(await versionStatus(UNICOSM_VERSION, "worker", { check: (env as { UNICOSM_UPDATE_CHECK?: string }).UNICOSM_UPDATE_CHECK })),
       university: profile?.name ?? null,
       moodleSite: profile?.moodleUrl ?? null,
       moodle: !state.moodle ? "not signed in" : state.moodle.siteUrl !== profile?.moodleUrl ? `signed in to a different site (${state.moodle.siteUrl}); sign in again` : state.moodle.invalidSince ? "sign-in expired" : `signed in since ${state.moodle.obtainedAt}`,
