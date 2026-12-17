@@ -119,7 +119,7 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
     maxQuizzesPerCall: 10,
     // Two requests for the course list, then one per course: stay under Workers Free's 50.
     maxCoursesPerSearch: 40,
-    // Two for the course list, then two per course (outline, update check), more when a type has to be asked on its own.
+    // Every Moodle request in the call, retries and the course list included (Workers Free allows 50 outside requests).
     maxRequestsForChanges: 40,
   });
   try {
@@ -136,7 +136,7 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
         return json(await client.announcements(args.courseId as number, { sinceDays: (args.sinceDays as number) ?? 14, limit: (args.limit as number) ?? 5 }));
       case "moodle_changes":
         return json(await client.changes({
-          sinceMs: changesSince({ since: args.since as string | undefined, sinceDays: args.sinceDays as number | undefined }),
+          sinceMs: changesSince({ since: args.since as string | undefined, sinceDays: args.sinceDays as number | undefined }, Date.now(), ctx.profile.timeZone ?? "UTC"),
           courseIds: args.courseIds as number[] | undefined,
           limit: (args.limit as number) ?? 60,
         }));

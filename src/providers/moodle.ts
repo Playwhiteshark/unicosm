@@ -8,7 +8,7 @@ import type { MoodleConfig } from "../config.js";
 import { extractDownloadedToolResult } from "../documents/extract.js";
 import { childFailure } from "../mcp/child.js";
 import { BrowserMoodleClient } from "../moodle/browser-client.js";
-import { changesSince, MOODLE_CHANGES_DESCRIPTION, type ChangesInput } from "../moodle/changes.js";
+import { changesSince, MOODLE_CHANGES_DESCRIPTION, MOODLE_CHANGES_INPUT, type ChangesInput } from "../moodle/changes.js";
 import { TokenMoodleClient } from "../moodle/token-client.js";
 import { MoodleWsClient, MoodleWsError } from "../moodle/ws-client.js";
 
@@ -190,16 +190,11 @@ export class MoodleProvider {
       {
         title: "What changed on Moodle since a date",
         description: MOODLE_CHANGES_DESCRIPTION,
-        inputSchema: z.object({
-          since: z.string().trim().min(4).max(40).optional(),
-          sinceDays: z.number().int().min(1).max(120).default(7),
-          courseIds: z.array(z.number().int().positive()).min(1).max(30).optional(),
-          limit: z.number().int().min(1).max(200).default(60),
-        }),
+        inputSchema: z.object(MOODLE_CHANGES_INPUT),
         annotations: READ_ONLY,
       },
       async ({ since, sinceDays, courseIds, limit }) => {
-        return this.run("Moodle changes", (moodle) => moodle.changes({ sinceMs: changesSince({ since, sinceDays }), courseIds, limit }));
+        return this.run("Moodle changes", (moodle) => moodle.changes({ sinceMs: changesSince({ since, sinceDays }, Date.now(), this.config.timeZone), courseIds, limit }));
       },
     );
 

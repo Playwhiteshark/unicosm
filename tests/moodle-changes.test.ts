@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changesSince, collectChanges, describeChanges, type ChangeModule, type ChangesDeps, type CourseInfo, type RawUpdateInstance } from "../src/moodle/changes.js";
+import { changesSince, collectChanges, describeChanges, reasonOf, safeLink, startOfDayIn, updateCheckFrom, type ChangeModule, type ChangesDeps, type CourseInfo, type RawUpdateInstance } from "../src/moodle/changes.js";
 import { TokenMoodleClient } from "../src/moodle/token-client.js";
 import { MoodleWsClient, MoodleWsError } from "../src/moodle/ws-client.js";
 
@@ -51,9 +51,9 @@ test("unknown change kinds keep Moodle's name; other file areas count as files; 
     update(1, { name: "gradeitems" }, { name: "grades" }, { name: "entries" }),
     update(2, { name: "introfiles" }, { name: "packagefiles" }),
   ], modules, SINCE);
-  assert.deepEqual(a?.changed, ["your grade changed", "entries"]);
+  assert.deepEqual(a?.changed, ["grading record updated (a mark may be out: check moodle_course_grades)", "entries"]);
   assert.deepEqual(b?.changed, ["files in the description added or changed", "files added or changed"]);
-  assert.deepEqual(b?.files, ["new.pdf", "edited.pdf"]);
+  assert.deepEqual(b?.files, ["new.pdf", "edited.pdf"], "another file area of the activity names its files");
 });
 
 type Answer = RawUpdateInstance[] | Error | ((ids: number[]) => RawUpdateInstance[]);
@@ -62,18 +62,18 @@ function deps(overrides: Partial<ChangesDeps> & { courseList?: CourseInfo[]; ans
   const calls: string[] = [];
   const courseList = overrides.courseList ?? [
     { id: 10, shortname: "NOW", fullname: "Current", startDate: SINCE - 86_400 * 60, endDate: SINCE + 86_400 * 60 },
-    { id: 11, shortname: "OLD", fullname: "Last year", startDate: SINCE - 86_400 * 400, endDate: SINCE - 86_400 * 30 },
+    { id: 11, shortname: "OLD", fullname: "Last year", startDate: SINCE - 86_400 * 400, endDate: SINCE - 86_400 * 90 },
     { id: 12, shortname: "OPEN", fullname: "No end date", endDate: 0 },
   ];
   const answers = overrides.answers ?? { 10: [update(1, { name: "configuration", timeupdated: SINCE + 5 })], 12: [update(4, { name: "completion" })] };
   const d: ChangesDeps = {
     courses: async () => courseList,
-    modules: async (courseId) => { calls.push(`modules:${courseId}`); return modules; },
+    modules: async (courseId) => { calls.push(`modules:${courseId}`); return { modules }; },
     checkUpdates: async (courseId, ids, since) => {
       calls.push(`check:${courseId}:${ids.join(",")}:${since}`);
       const answer = answers[courseId] ?? [];
       if (answer instanceof Error) throw answer;
-      return typeof answer === "function" ? answer(ids) : answer;
+      return { instances: typeof answer === "function" ? answer(ids) : answer, warnings: [] };
     },
     isFatal: (error) => error instanceof MoodleWsError && error.code === "invalid_token",
     now: () => NOW_MS,
@@ -95,7 +95,7 @@ test("current courses only by default; every activity but labels is checked in o
   assert.equal("incomplete" in result, false);
   assert.equal("truncated" in result, false);
 
-  const labelsOnly = deps({ modules: async () => [{ id: 50, name: "Welcome", type: "label" }] });
+  const labelsOnly = deps({ modules: async () => ({ modules: [{ id: 50, name: "Welcome", type: "label" }] }) });
   const quiet = await collectChanges(labelsOnly.d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 60 });
   assert.equal(quiet.checkedCourses, 1);
   assert.deepEqual(labelsOnly.calls, [], "a course of labels needs no update check");
@@ -159,10 +159,11 @@ test("the request cap and the time budget leave courses for a later call, by nam
 
   const tight = deps({ courseList: many.slice(0, 1), maxRequests: 4, answers: { 20: (ids) => { if (ids.length > 1) throw new Error("list broke"); return []; } } });
   const noRoom = await collectChanges(tight.d, { sinceMs: SINCE * 1000, limit: 60 });
-  assert.deepEqual(noRoom.incomplete?.failed?.map((f) => f.reason), ["list broke"], "no room to ask four types on their own: the course is reported, not half-checked");
+  assert.deepEqual(noRoom.incomplete?.notChecked?.map((c) => c.courseId), [20], "no room to ask four types on their own: left for a later call, not blamed on Moodle");
+  assert.equal(noRoom.incomplete?.failed, undefined);
 
   let clock = NOW_MS;
-  const slow = deps({ courseList: many, budgetMs: 1000, now: () => clock, checkUpdates: async () => { clock += 600; return []; } });
+  const slow = deps({ courseList: many, budgetMs: 1000, now: () => clock, checkUpdates: async () => { clock += 600; return { instances: [], warnings: [] }; } });
   const timed = await collectChanges(slow.d, { sinceMs: SINCE * 1000, limit: 60 });
   assert.equal(timed.checkedCourses, 2, "the third course starts after the budget");
   assert.equal(timed.incomplete?.notChecked?.length, 3);
@@ -174,7 +175,8 @@ test("limit caps the changes listed and says so", async () => {
   const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 4 });
   assert.equal(result.changeCount, 4);
   assert.deepEqual(result.courses.map((c) => c.changes.length), [4]);
-  assert.match(result.truncated ?? "", /first 4 changes/);
+  assert.match(result.truncated ?? "", /first 4 of 8 changes are listed; some or all changes in OPEN are left out/);
+  assert.equal(result.changesFound, 8);
   const exact = await collectChanges(deps({ answers: { 10: lots } }).d, { sinceMs: SINCE * 1000, limit: 4 });
   assert.equal("truncated" in exact, false, "exactly the limit is not cut");
 });
@@ -183,7 +185,7 @@ test("since comes from an ISO date or sinceDays, and odd values are refused with
   assert.equal(changesSince({ sinceDays: 3 }, NOW_MS), NOW_MS - 3 * 86_400_000);
   assert.equal(changesSince({}, NOW_MS), NOW_MS - 7 * 86_400_000);
   assert.equal(changesSince({ since: "2027-01-10", sinceDays: 3 }, Date.parse("2027-01-12")), Date.parse("2027-01-10"), "since wins over sinceDays");
-  assert.throws(() => changesSince({ since: "last tuesday" }, NOW_MS), /ISO date or time, like 2026-12-10/);
+  assert.throws(() => changesSince({ since: "last tuesday" }, NOW_MS), /must be a date like 2026-12-10 \(the start of that day, UTC\)/);
   assert.throws(() => changesSince({ since: "2099-01-01" }, NOW_MS), /future/);
   assert.throws(() => changesSince({ since: "2000-01-01" }, NOW_MS), /at most 366 days/);
 });
@@ -232,9 +234,12 @@ test("the app-token client asks Moodle per course and names changed files from t
 });
 
 test("each kind of the student's own activity is left out; a course-level answer never names a module", () => {
-  for (const own of ["completion", "outcomes", "ratings", "comments", "submissions", "attempts", "responses", "answers"]) {
+  for (const own of ["completion", "outcomes", "ratings", "comments", "submissions", "attempts", "responses", "attemptsfinished", "attemptsunfinished", "tracks", "questionattempts", "pagesviewed", "timers"]) {
     assert.deepEqual(describeChanges([update(1, { name: own })], modules, SINCE), [], own);
   }
+  const typed: ChangeModule[] = [{ id: 7, name: "Pick a slot", type: "choice" }, { id: 8, name: "Lesson 1", type: "lesson" }, { id: 9, name: "Survey", type: "feedback" }];
+  const kept = describeChanges([update(7, { name: "answers" }), update(8, { name: "answers" }), update(9, { name: "answers" })], typed, SINCE);
+  assert.deepEqual(kept.map((c) => [c.moduleId, c.changed]), [[8, ["answers"]]], "a lesson's answers are its content; a choice's or feedback's are the student's own");
   assert.deepEqual(describeChanges([{ contextlevel: "course", id: 1, updates: [{ name: "configuration", timeupdated: SINCE + 1 }] }], modules, SINCE), []);
 });
 
@@ -265,7 +270,7 @@ test("one course over the limit is cut to the limit and says so; incomplete hold
   const result = await collectChanges(d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 3 });
   assert.equal(result.courses[0]?.changes.length, 3);
   assert.equal(result.changeCount, 3);
-  assert.match(result.truncated ?? "", /first 3 changes/);
+  assert.match(result.truncated ?? "", /first 3 of 4 changes.*in NOW/);
 
   const failing = deps({ answers: { 10: new Error("boom") } });
   const failed = await collectChanges(failing.d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 60 });
@@ -288,15 +293,143 @@ test("budget edges: exactly enough requests is enough, and the retry counts its 
   assert.deepEqual(result.incomplete?.notChecked?.map((c) => c.shortname), ["B"]);
 
   let clock = NOW_MS;
-  const atBudget = deps({ courseList: one, budgetMs: 1000, now: () => clock, checkUpdates: async () => { clock += 1000; return []; } });
+  const atBudget = deps({ courseList: one, budgetMs: 1000, now: () => clock, checkUpdates: async () => { clock += 1000; return { instances: [], warnings: [] }; } });
   assert.equal((await collectChanges(atBudget.d, { sinceMs: SINCE * 1000, limit: 60 })).checkedCourses, 2, "exactly at the time budget still starts the next course");
 });
 
 test("a course with no end date is checked; a broken type is listed once per course", async () => {
   const courseList = [{ id: 10, shortname: "N", fullname: "N" }, { id: 12, shortname: "M", fullname: "M", endDate: undefined }];
   const dup: ChangeModule[] = [...modules, { id: 6, name: "Forum 2", type: "forum" }];
-  const { d } = deps({ courseList, modules: async () => dup, answers: { 10: (ids) => { if (ids.includes(3)) throw new Error("x"); return []; }, 12: [] } });
+  const { d } = deps({ courseList, modules: async () => ({ modules: dup }), answers: { 10: (ids) => { if (ids.includes(3)) throw new Error("x"); return []; }, 12: [] } });
   const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
   assert.equal(result.totalCourses, 2);
   assert.deepEqual(result.incomplete?.typesNotChecked?.[0]?.courses, ["N", "M"]);
+});
+
+test("only a content file area names files; Moodle's generated page copy isn't a file; more than 20 are counted", () => {
+  const many: ChangeModule[] = [
+    { id: 30, name: "Notes", type: "page", files: [{ name: "index.html", modified: SINCE + 5 }, { name: "figure.png", created: SINCE + 5 }, { name: "at-cutoff.pdf", created: SINCE, modified: SINCE }, { name: "undated.pdf" }] },
+    { id: 31, name: "Folder", type: "folder", files: Array.from({ length: 23 }, (_, i) => ({ name: `f${i}.pdf`, created: SINCE + i + 1 })) },
+  ];
+  const [intro] = describeChanges([update(30, { name: "introfiles" })], many, SINCE);
+  assert.equal("files" in (intro ?? {}), false, "a description file isn't one of the outline's files");
+  const [page, folder] = describeChanges([update(30, { name: "contentfiles" }), update(31, { name: "contentfiles" })], many, SINCE);
+  assert.deepEqual(page?.files, ["figure.png"], "not index.html, not a file from exactly the cutoff, not an undated one");
+  assert.equal(folder?.files?.length, 20);
+  assert.equal(folder?.moreFiles, 3);
+  assert.equal("moreFiles" in (page ?? {}), false);
+});
+
+test("links carrying a key or token, or that aren't web addresses, are left out; error text loses query strings and key-like runs", async () => {
+  assert.equal(safeLink("https://m.example/mod/page/view.php?id=4#top"), "https://m.example/mod/page/view.php?id=4");
+  for (const bad of ["https://m.example/pluginfile.php/1/a.pdf?token=abc", "https://m.example/x?sesskey=1", "https://u:p@m.example/", "javascript:alert(1)", "not a url", undefined]) {
+    assert.equal(safeLink(bad), undefined, String(bad));
+  }
+  const [change] = describeChanges([update(1, { name: "configuration" })], [{ id: 1, name: "A", type: "url", url: "https://m.example/mod/url/view.php?id=1&wstoken=0123" }], SINCE);
+  assert.equal("url" in (change ?? {}), false);
+
+  assert.equal(reasonOf(new Error("Failed at https://m.example/webservice/rest/server.php?wstoken=0123456789abcdef with key 0123456789abcdef0123456789abcdef")),
+    "Failed at https://m.example/webservice/rest/server.php with key [hidden]");
+  assert.equal(reasonOf(new Error("array_keys(): Argument #1 must be of type array, mysqli_native_moodle_recordset given")),
+    "array_keys(): Argument #1 must be of type array, mysqli_native_moodle_recordset given", "class names stay readable");
+  assert.equal(reasonOf("token 4f1c2a9be07d43aa8c51d2e6"), "token [hidden]");
+  const { d } = deps({ answers: { 10: new Error("denied https://m.example/a?sesskey=SECRETSECRET\n\tagain") } });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, courseIds: [10], limit: 60 });
+  assert.doesNotMatch(JSON.stringify(result), /SECRET|sesskey/);
+});
+
+test("a connection problem is the course's, never an activity type's; a later course of that type is still checked", async () => {
+  let calls = 0;
+  const flaky = (ids: number[]) => {
+    calls += 1;
+    if (calls === 1) throw new MoodleWsError("Moodle did not answer within 25 s.", "timeout");
+    return ids.includes(3) ? [update(3, { name: "discussions" })] : [];
+  };
+  const { d } = deps({ answers: { 10: flaky, 12: flaky }, isTransient: (error) => error instanceof MoodleWsError && error.code === "timeout" });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(result.incomplete?.failed?.map((f) => [f.courseId, f.reason]), [[10, "Moodle did not answer within 25 s."]]);
+  assert.equal(result.incomplete?.typesNotChecked, undefined);
+  assert.deepEqual(result.courses.map((c) => [c.courseId, c.changes.map((x) => x.moduleId)]), [[12, [3]]], "the next course's forum is checked");
+
+  let n = 0;
+  const midRetry = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }], isTransient: (e) => e instanceof MoodleWsError && e.code === "network",
+    answers: { 10: () => { n += 1; if (n === 1) throw new Error("plugin broke"); if (n === 2) throw new MoodleWsError("Could not reach Moodle", "network"); return []; } } });
+  const retry = await collectChanges(midRetry.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(retry.incomplete?.failed?.map((f) => f.reason), ["Could not reach Moodle"]);
+  assert.equal(retry.incomplete?.typesNotChecked, undefined);
+});
+
+test("a course with one activity type isn't asked twice; the same refusal in the first courses ends the call once", async () => {
+  const one = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }], modules: async () => ({ modules: [modules[2]!] }), answers: { 10: new Error("x") } });
+  await collectChanges(one.d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(one.calls.filter((c) => c.startsWith("check")), [`check:10:3:${SINCE}`]);
+
+  const refused = deps({ answers: { 10: new Error("Access control exception (accessexception)"), 12: new Error("Access control exception (accessexception)") } });
+  await assert.rejects(collectChanges(refused.d, { sinceMs: SINCE * 1000, limit: 60 }), /Moodle refused the update check in every course tried \(2\): Access control exception/);
+  const different = deps({ answers: { 10: new Error("one thing"), 12: new Error("another") } });
+  assert.equal((await collectChanges(different.d, { sinceMs: SINCE * 1000, limit: 60 })).incomplete?.failed?.length, 2);
+});
+
+test("Moodle's warnings about skipped activities are reported per course with their names, except hidden ones", async () => {
+  const { d } = deps({
+    courseList: [{ id: 10, shortname: "A", fullname: "A" }],
+    checkUpdates: async () => ({
+      instances: [update(1, { name: "configuration", timeupdated: SINCE + 1 })],
+      warnings: [
+        { item: "module", itemid: 99, warningcode: "missingcallback", message: "x" },
+        { item: "module", itemid: 2, warningcode: "missingcallback", message: "x" },
+        { item: "module", itemid: 3, warningcode: "nonuservisible", message: "x" },
+      ],
+    }),
+  });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.deepEqual(result.incomplete?.skippedByMoodle, [{ courseId: 10, shortname: "A", warning: "missingcallback", activities: [{ moduleId: 99 }, { moduleId: 2, name: "Lecture notes", type: "resource" }] }]);
+  assert.match(result.incomplete?.skippedNote ?? "", /may be missing/);
+  assert.equal(result.changeCount, 1);
+  assert.throws(() => updateCheckFrom({ warnings: [] }), /without a list of activities/);
+  assert.throws(() => updateCheckFrom(null), /without a list/);
+  assert.deepEqual(updateCheckFrom({ instances: [] }), { instances: [], warnings: [] });
+});
+
+test("the request budget counts requests actually sent when the client can say, and the time budget covers the course list", async () => {
+  let sent = 0;
+  const many = Array.from({ length: 4 }, (_, i) => ({ id: 20 + i, shortname: `C${i}`, fullname: `Course ${i}` }));
+  const { d } = deps({ courseList: many, maxRequests: 9, requestsMade: () => sent,
+    courses: async () => { sent += 2; return many; },
+    modules: async () => { sent += 1; return { modules }; },
+    checkUpdates: async () => { sent += 3; return { instances: [], warnings: [] }; }, // each check retried twice
+  });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
+  // 2 for the list, 4 for each course (1 outline + 3 sent for one retried check): after 6, a course needing 2 more still fits 9; after 10, none does.
+  assert.equal(result.checkedCourses, 2);
+  assert.deepEqual(result.incomplete?.notChecked?.map((c) => c.courseId), [22, 23]);
+  const logical = deps({ courseList: many, maxRequests: 9 });
+  assert.equal((await collectChanges(logical.d, { sinceMs: SINCE * 1000, limit: 60 })).checkedCourses, 4, "counted calls alone (2 per course) would let all four through");
+
+  let clock = NOW_MS;
+  const slowList = deps({ courseList: many, budgetMs: 1000, now: () => clock, courses: async () => { clock += 2000; return many; } });
+  assert.equal((await collectChanges(slowList.d, { sinceMs: SINCE * 1000, limit: 60 })).checkedCourses, 0, "a slow course list uses up the time budget too");
+});
+
+test("sections that didn't load are named, and the rest of the course is still checked", async () => {
+  const { d } = deps({ courseList: [{ id: 10, shortname: "A", fullname: "A" }], modules: async () => ({ modules, missingSections: [4, 5] }) });
+  const result = await collectChanges(d, { sinceMs: SINCE * 1000, limit: 60 });
+  assert.equal(result.checkedCourses, 1);
+  assert.deepEqual(result.incomplete?.partialCourses, [{ courseId: 10, shortname: "A", missingSections: [4, 5] }]);
+  assert.match(result.incomplete?.partialNote ?? "", /didn't load/);
+});
+
+test("since: a date is the start of that day in the university's time zone, strict calendar dates, offsets required", () => {
+  const now = Date.parse("2027-07-10T12:00:00Z");
+  assert.equal(changesSince({ since: "2027-07-01" }, now, "Europe/London"), Date.parse("2027-06-30T23:00:00Z"), "London summer time");
+  assert.equal(changesSince({ since: "2027-01-05" }, Date.parse("2027-01-10T00:00:00Z"), "Europe/London"), Date.parse("2027-01-05T00:00:00Z"));
+  assert.equal(changesSince({ since: "2027-03-28" }, now, "Europe/London"), Date.parse("2027-03-28T00:00:00Z"), "the night the clocks change");
+  assert.equal(changesSince({ since: "2027-07-10" }, Date.parse("2027-07-09T23:30:00Z"), "Europe/London"), Date.parse("2027-07-09T23:00:00Z"), "today just after midnight in London is not the future");
+  assert.equal(changesSince({ since: "2027-07-01T09:00:00+02:00" }, now), Date.parse("2027-07-01T07:00:00Z"));
+  for (const bad of ["2027-02-30", "07/01/2027", "2027", "Jul 2027", "2027-07-01T09:00:00", "2027-07-01 09:00Z"]) {
+    assert.throws(() => changesSince({ since: bad }, now, "Europe/London"), /must be a date like/, bad);
+  }
+  assert.throws(() => changesSince({ since: "2027-07-10T12:10:00Z" }, now), /future/);
+  assert.doesNotThrow(() => changesSince({ since: "2027-07-10T12:04:00Z" }, now), "a few minutes of clock difference is allowed");
+  assert.equal(startOfDayIn(2027, 7, 1, "Asia/Tokyo"), Date.parse("2027-06-30T15:00:00Z"));
 });

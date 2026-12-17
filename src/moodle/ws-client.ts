@@ -71,6 +71,8 @@ export class MoodleWsClient {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly timeoutMs: number;
   private readonly maxDownloadBytes: number;
+  /** Requests sent so far, retries included (the Cloudflare Worker counts each one against its per-call limit). */
+  requestsSent = 0;
 
   constructor(options: MoodleWsClientOptions) {
     this.siteUrl = options.siteUrl.replace(/\/+$/, "");
@@ -152,6 +154,7 @@ export class MoodleWsClient {
     headers.set("Accept", "application/json, */*");
     for (let attempt = 0; ; attempt++) {
       let response: Response;
+      this.requestsSent += 1;
       try {
         response = await this.fetchImpl(url, { ...init, headers, signal: AbortSignal.timeout(this.timeoutMs), redirect: "follow" });
       } catch (error) {

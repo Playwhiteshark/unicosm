@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 import { browserStorageStatePath } from "./browser-state.js";
-import { collectChanges, type ChangesInput, type RawUpdateInstance } from "./changes.js";
+import { collectChanges, updateCheckFrom, type ChangesInput } from "./changes.js";
 import {
   classifyCaptionFetch,
   deliveryInfoAccess,
@@ -788,12 +788,6 @@ export class BrowserMoodleClient {
     });
   }
 
-  /**
-   * Read recent posts from one enrolled course's Announcements forum: the
-   * discussion list page, then the opening post of each recent discussion, all
-   * paced like other page reads. Only forums named as announcements/news are
-   * read. Nothing is posted, subscribed, marked or stored.
-   */
   /** What changed in the student's current courses since a time, through Moodle's page API (file names need the app token). */
   async changes(input: ChangesInput) {
     return this.lifecycle.run(() => collectChanges({
@@ -805,23 +799,37 @@ export class BrowserMoodleClient {
         endDate: "endDate" in course ? course.endDate : undefined,
       })),
       checkUpdates: async (courseId, moduleIds, since) =>
-        (await this.ajax<{ instances?: RawUpdateInstance[] }>("core_course_check_updates", {
+        updateCheckFrom(await this.ajax<unknown>("core_course_check_updates", {
           courseid: courseId,
           tocheck: moduleIds.map((id) => ({ contextlevel: "module", id, since })),
-        })).instances ?? [],
-      modules: async (courseId) => (await this.outline(courseId)).sections.flatMap((section) => section.modules.map((module) => ({
-        id: module.id as number,
-        name: module.name,
-        type: module.type,
-        url: module.url,
-        sectionNumber: section.number,
-        sectionName: section.name,
-        dates: module.dates,
-      }))),
-      isFatal: (error) => isDataEndpointBlocked(error),
+        })),
+      modules: async (courseId) => {
+        const outline = await this.outline(courseId);
+        return {
+          modules: outline.sections.flatMap((section) => section.modules.map((module) => ({
+            id: module.id as number,
+            name: module.name,
+            type: module.type,
+            url: module.url,
+            sectionNumber: section.number,
+            sectionName: section.name,
+            dates: module.dates,
+          }))),
+          // Rendered pages that didn't load: their activities can't be asked about.
+          ...(outline.incomplete ? { missingSections: outline.incomplete.missingSections } : {}),
+        };
+      },
+      // A blocked page API or an expired or challenged session affects every course: stop and say so.
+      isFatal: (error) => isDataEndpointBlocked(error) || SESSION_FAILURE.test(error instanceof Error ? error.message : String(error)),
     }, input));
   }
 
+  /**
+   * Read recent posts from one enrolled course's Announcements forum: the
+   * discussion list page, then the opening post of each recent discussion, all
+   * paced like other page reads. Only forums named as announcements/news are
+   * read. Nothing is posted, subscribed, marked or stored.
+   */
   async announcements(courseId: number, options: { sinceDays: number; limit: number }) {
     return this.lifecycle.run(async () => {
       if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");

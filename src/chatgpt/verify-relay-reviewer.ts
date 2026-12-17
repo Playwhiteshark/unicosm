@@ -112,6 +112,10 @@ async function verifyReviewerTools(
     assertArrayHasItems(found.results, "moodle_find_activity");
     const changed = await callJson(client, "moodle_changes", { sinceDays: 30 });
     assertArrayHasItems(changed.courses, "moodle_changes");
+    const cut = await callJson(client, "moodle_changes", { since: "2026-11-22", limit: 1 });
+    if (cut.changeCount !== 1 || typeof cut.truncated === "string") {
+      throw new Error("Reviewer moodle_changes fixture did not apply since and limit.");
+    }
     const announcements = await callJson(client, "moodle_announcements", { courseId: DEMO_COURSE_ID });
     assertArrayHasItems(announcements.announcements, "moodle_announcements");
     const resource = await callJson(client, "moodle_read_resource", { fileId: DEMO_RESOURCE_ID, format: "markdown" });

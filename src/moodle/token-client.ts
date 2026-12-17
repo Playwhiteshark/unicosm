@@ -24,7 +24,7 @@ import {
   type GradeValue,
 } from "./grades.js";
 import { QUIZ_RESULTS_NOTES, quizViewUrl, type QuizAttempt, type QuizAttemptState, type QuizResult, type QuizScore } from "./quiz.js";
-import { collectChanges, type ChangeModule, type ChangesInput, type RawUpdateInstance } from "./changes.js";
+import { collectChanges, updateCheckFrom, type ChangeModule, type ChangesInput } from "./changes.js";
 import { MoodleWsClient, MoodleWsError } from "./ws-client.js";
 import { decodeEntities, htmlToText, truncate } from "./ws-html.js";
 
@@ -227,9 +227,9 @@ export class TokenMoodleClient {
     }
   }
 
-  private async contents(courseId: number): Promise<RawSection[]> {
+  private async contents(courseId: number, options: { fresh?: boolean } = {}): Promise<RawSection[]> {
     const hit = this.contentsCache.get(courseId);
-    if (hit && Date.now() - hit.at < CONTENTS_TTL_MS) return hit.value;
+    if (!options.fresh && hit && Date.now() - hit.at < CONTENTS_TTL_MS) return hit.value;
     const value = (await this.ws.call<RawSection[]>("core_course_get_contents", { courseid: courseId }))
       .filter((section) => section.uservisible !== false)
       .map((section) => ({ ...section, modules: section.modules.filter((module) => module.uservisible !== false) }));
@@ -528,8 +528,9 @@ export class TokenMoodleClient {
     return collectChanges({
       courses: () => this.courses(),
       modules: async (courseId) => {
-        const sections = await this.contents(courseId);
-        return sections.flatMap((section) => section.modules.map((module): ChangeModule => ({
+        // Fresh: an activity added since a cached read would never be asked about.
+        const sections = await this.contents(courseId, { fresh: true });
+        return { modules: sections.flatMap((section) => section.modules.map((module): ChangeModule => ({
           id: module.id,
           name: moduleName(module),
           type: module.modname ?? "unknown",
@@ -542,15 +543,17 @@ export class TokenMoodleClient {
           files: (module.contents ?? [])
             .filter((content) => content.type === "file")
             .map((content) => ({ name: decodeEntities(content.filename), created: content.timecreated, modified: content.timemodified })),
-        })));
+        }))) };
       },
       checkUpdates: async (courseId, moduleIds, since) =>
-        (await this.ws.call<{ instances?: RawUpdateInstance[] }>("core_course_check_updates", {
+        updateCheckFrom(await this.ws.call<unknown>("core_course_check_updates", {
           courseid: courseId,
           tocheck: moduleIds.map((id) => ({ contextlevel: "module", id, since })),
-        })).instances ?? [],
+        })),
       isFatal: (error) => error instanceof MoodleWsError && (error.code === "invalid_token" || error.code === "bot_protection"),
+      isTransient: (error) => error instanceof MoodleWsError && (error.code === "timeout" || error.code === "network" || error.code.startsWith("http_")),
       maxRequests: this.options.maxRequestsForChanges,
+      requestsMade: () => this.ws.requestsSent,
     }, input);
   }
 

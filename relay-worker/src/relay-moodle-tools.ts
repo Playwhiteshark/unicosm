@@ -7,7 +7,7 @@ import {
   registerForwardedTool,
   type DeviceForwarder,
 } from "./relay-tools.js";
-import { MOODLE_CHANGES_DESCRIPTION } from "../../src/moodle/changes.js";
+import { MOODLE_CHANGES_DESCRIPTION, MOODLE_CHANGES_INPUT } from "../../src/moodle/changes.js";
 
 export function registerMoodleRelayTools(server: McpServer, forward: DeviceForwarder): void {
   registerForwardedTool(server, forward, {
@@ -58,12 +58,7 @@ export function registerMoodleRelayTools(server: McpServer, forward: DeviceForwa
     name: "moodle_changes",
     title: "What changed on Moodle since a date",
     description: MOODLE_CHANGES_DESCRIPTION,
-    inputSchema: z.object({
-      since: z.string().trim().min(4).max(40).optional(),
-      sinceDays: z.number().int().min(1).max(120).default(7),
-      courseIds: z.array(z.number().int().positive()).min(1).max(30).optional(),
-      limit: z.number().int().min(1).max(200).default(60),
-    }),
+    inputSchema: z.object(MOODLE_CHANGES_INPUT),
     annotations: PROVIDER_READ_ONLY,
   });
   registerForwardedTool(server, forward, {
