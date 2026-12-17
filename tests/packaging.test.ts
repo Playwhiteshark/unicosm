@@ -226,6 +226,14 @@ test("every place that names the release version agrees with package.json", () =
   assert.deepEqual(read("plugin/.mcp.json").mcpServers.unicosm.args, ["-y", `unicosm-mcp@${version}`, "serve"], "plugin/.mcp.json pins this release");
 });
 
+test("the npm workflow publishes only from this repository, with trusted publishing and no stored token", () => {
+  const workflow = fs.readFileSync(path.join(import.meta.dirname, "..", ".github", "workflows", "publish-npm.yml"), "utf8");
+  assert.match(workflow, /^\s+if: github\.repository == 'Playwhiteshark\/unicosm'$/m, "never runs in a fork or a Deploy-button copy");
+  assert.match(workflow, /^\s+id-token: write$/m, "npm trusted publishing needs the GitHub Actions identity token");
+  assert.doesNotMatch(workflow, /secrets\.|NPM_TOKEN|NODE_AUTH_TOKEN/, "no npm token");
+  assert.match(workflow, /ref: refs\/tags\/\$\{\{ env\.TAG \}\}/, "publishes the release's tagged code");
+});
+
 test("both Wrangler configs delete the retired EgressTunnel and keep the same Durable Objects", () => {
   const read = (file: string) => JSON.parse(stripJsonComments(fs.readFileSync(path.join(import.meta.dirname, "..", file), "utf8"))) as {
     durable_objects: { bindings: Array<{ name: string; class_name: string }> };
