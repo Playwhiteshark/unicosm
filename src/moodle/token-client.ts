@@ -120,8 +120,8 @@ export class TokenMoodleClient {
 
   constructor(
     private readonly ws: MoodleWsClient,
-    /** maxQuizzesPerCall is for the Cloudflare Worker's per-call request limit; a computer reads every quiz. */
-    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number } = {},
+    /** maxQuizzesPerCall and maxCoursesPerSearch are for the Cloudflare Worker's per-call request limit; a computer reads everything. */
+    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number; maxCoursesPerSearch?: number } = {},
   ) {}
 
   get siteUrl(): string {
@@ -455,8 +455,9 @@ export class TokenMoodleClient {
     const skipped: Array<{ courseId: number; shortname: string }> = [];
     const failed: Array<{ courseId: number; shortname: string; reason: string }> = [];
     let searched = 0;
+    const maxCourses = this.options.maxCoursesPerSearch ?? Infinity;
     for (const course of targets) {
-      if (Date.now() - started > FIND_ACTIVITY_BUDGET_MS) {
+      if (Date.now() - started > FIND_ACTIVITY_BUDGET_MS || searched + failed.length >= maxCourses) {
         skipped.push({ courseId: course.id, shortname: course.shortname });
         continue;
       }
@@ -507,7 +508,7 @@ export class TokenMoodleClient {
       ...(incomplete
         ? {
             incomplete: {
-              ...(skipped.length > 0 ? { notSearched: skipped, reason: "Time budget reached; pass courseIds to search these." } : {}),
+              ...(skipped.length > 0 ? { notSearched: skipped, reason: "Time or request budget reached; pass courseIds to search these." } : {}),
               ...(failed.length > 0 ? { failed } : {}),
             },
           }

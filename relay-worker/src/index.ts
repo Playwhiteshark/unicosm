@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
-import { dailyCheck, runBuiltin } from "./builtin/runtime.js";
+import { builtinReady, dailyCheck, runBuiltin } from "./builtin/runtime.js";
 import { StudentVault } from "./builtin/vault.js";
 import { forwardToCloudRuntime } from "./cloud-runtime.js";
 import { AuthLedger } from "./auth-ledger.js";
@@ -55,6 +55,7 @@ function createServer(env: RelayEnv, origin: string): McpServer {
     const result = await routeCall(call, {
       computerOnline: () => stub.online(),
       computer: (c) => stub.forward(c),
+      workerReady: () => builtinReady(env, env.DEV_ACCOUNT_ID),
       worker: (c) => runBuiltin(env, env.DEV_ACCOUNT_ID, origin, c),
     });
     if (!result.ok && /device is offline/i.test(result.error) && (call.tool.startsWith("moodle_") || call.tool.startsWith("union_") || call.tool.startsWith("timetable_"))) {
