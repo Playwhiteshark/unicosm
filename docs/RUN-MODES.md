@@ -118,7 +118,7 @@ Once a university is chosen on `/setup`, the Worker answers the public tools its
 2. Client type **Server-side Web Application**; CORS origin `https://<your-worker>`; redirect URL `https://<your-worker>/setup/recordings/callback` (the page shows both with copy buttons).
 3. Paste the Client ID and Client Secret on the page, then sign in on Panopto's own page and allow access. Panopto sends the browser back to the Worker.
 
-A course's recordings are found by searching Panopto folders for the Moodle course code or name. This needs `panoptoUrl` in the profile (UCL's is set), and it works only if the university lets students create API clients; it has not yet been tried against a live university. If Panopto shows no API Clients page, recordings need the computer helper. To cut access, delete the API client in Panopto, or tap **Disconnect** under Lecture recordings on `/setup` (or **Forget all sign-ins**).
+A course's recordings are found by searching Panopto folders for the Moodle course code or name. This needs `panoptoUrl` in the profile (UCL's is set), and it works only if the university lets students create API clients; at UCL it was tested in December 2026. If Panopto shows no API Clients page, recordings need the computer helper. To cut access, delete the API client in Panopto, or tap **Disconnect** under Lecture recordings on `/setup` (or **Forget all sign-ins**).
 
 **Timetable.** The student pastes their timetable's calendar (iCal) link on `/setup/timetable`; up to 5 calendars, each removable there. Moodle deadlines are included whenever Moodle is signed in. The link is a secret ([`SECURITY.md`](../SECURITY.md#timetable-calendar-links)).
 

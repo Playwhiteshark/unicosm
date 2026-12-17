@@ -60,7 +60,7 @@ Your sign-ins are kept only in your own Worker. When one stops working, the assi
 
 Without a computer the Worker answers every tool: Moodle (courses, outlines, activity search, announcements, grades, quiz results, files read as text), the Students' Union account, your timetable and Moodle deadlines, reading lists, library search, suggestions and citations, repository records and free study spaces. Two of them work a little differently:
 
-- **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients, and it has not yet been tried against a live university. If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.
+- **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients (UCL does; tested December 2026). If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.
 - **`document_search`** finds files you read earlier with `moodle_read_resource`, and recording transcripts, in this Worker. Their text is kept in your own Worker (see [SECURITY.md](SECURITY.md#design-and-security-reviews)).
 
 If a computer helper is connected to the same Worker, it answers whatever the Worker has nothing for: recordings not connected in the Worker, files read on the computer, or a calendar link saved only on the computer.

@@ -62,7 +62,7 @@ Change only the site-specific parts; the conventions in step 3 of [add-a-univers
 3. For a course it searches Panopto folders (`/Panopto/api/v1/folders/search`) for the Moodle course code or name, preferring this year's folder, and lists that folder's sessions.
 4. Captions: `/Panopto/api/v1/auth/legacyLogin` turns the token into a web session for `GenerateSRT.ashx`.
 
-It needs `panoptoUrl` in the profile (the Panopto site, e.g. `https://<uni>.cloud.panopto.eu`). Whether students may create API clients is a per-university Panopto setting: if the student sees no API Clients page under User Settings, it is off and recordings need a computer. A course whose Panopto folder is named differently from its Moodle course may not be found. This route has not yet been tried against a live university.
+It needs `panoptoUrl` in the profile (the Panopto site, e.g. `https://<uni>.cloud.panopto.eu`). Whether students may create API clients is a per-university Panopto setting: if the student sees no API Clients page under User Settings, it is off and recordings need a computer. A course whose Panopto folder is named differently from its Moodle course may not be found. It was tested at UCL in December 2026.
 
 ## Reading lists, library search, repository records
 
