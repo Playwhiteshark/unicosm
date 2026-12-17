@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * unicosm: one command for every way of running the connector.
- * See src/modes/index.ts for the three ways to run it.
+ * See src/modes/index.ts for the ways to run it.
  */
 import "./load-settings.js";
 
