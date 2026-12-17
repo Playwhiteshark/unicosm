@@ -40,3 +40,8 @@ test("formats a book and falls back for missing authors", () => {
   assert.equal(formatCitation(book, "chicago"), "Writer, G.. *A book about tests*. Example Press, 2019.");
   assert.equal(formatCitation({ ...book, creators: [], creationDate: "" }, "ieee"), "Unknown author, *A book about tests*. Example Press, n.d..");
 });
+
+test("catalogue dates in brackets and statements of responsibility are cleaned", () => {
+  const record = { recordId: "x", title: "Deep learning / Ian Goodfellow, Yoshua Bengio and Aaron Courville.", resourceType: "book", creators: ["Goodfellow, Ian"], authorsStructured: [], publisher: "The MIT Press", creationDate: "[2016]", doi: "", journalTitle: "", volume: "", issue: "", startPage: "", endPage: "" };
+  assert.equal(formatCitation(record, "harvard"), "Goodfellow, I. (2016) *Deep learning*, The MIT Press.");
+});

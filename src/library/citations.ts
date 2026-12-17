@@ -130,9 +130,13 @@ function authorsVancouver(creators: string[]): string {
   return `${f.slice(0, 6).join(", ")}, et al`;
 }
 
-const year = (r: CitableRecord) => (r.creationDate ? r.creationDate.slice(0, 4) : "n.d.");
+// Changed from upstream (which takes the first four characters): catalogue
+// dates such as "[2016]" or "c2016" still give the year.
+const year = (r: CitableRecord) => /\d{4}/.exec(r.creationDate ?? "")?.[0] ?? "n.d.";
 const authorsOf = (r: CitableRecord) => (r.authorsStructured.length ? r.authorsStructured : r.creators);
-const bareTitle = (r: CitableRecord) => r.title.replace(/\.+$/, "");
+// Changed from upstream: library catalogue titles carry a statement of
+// responsibility after " / " ("Deep learning / Ian Goodfellow ..."); drop it.
+const bareTitle = (r: CitableRecord) => r.title.replace(/\s+\/\s+.*$/, "").replace(/[\s.:;,]+$/, "");
 
 function pages(r: CitableRecord, prefix: string): string {
   if (!r.startPage) return "";
