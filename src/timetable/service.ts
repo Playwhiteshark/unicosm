@@ -39,8 +39,8 @@ export interface TimetableDeps {
   feeds: () => Promise<TimetableFeed[]>;
   readCache: () => Promise<TimetableCache | undefined>;
   writeCache: (cache: TimetableCache) => Promise<void>;
-  /** The student's Moodle deadlines, when Moodle is signed in; throws or returns undefined otherwise. */
-  deadlines?: (fromMs: number, toMs: number) => Promise<MoodleDeadline[] | undefined>;
+  /** The student's Moodle deadlines, when Moodle is signed in (more: the list was cut short); throws or returns undefined otherwise. */
+  deadlines?: (fromMs: number, toMs: number) => Promise<MoodleDeadline[] | { deadlines: MoodleDeadline[]; more?: boolean } | undefined>;
   fetchImpl?: typeof fetch;
   userAgent?: string;
   timeZone: string;
@@ -82,9 +82,22 @@ export const TIMETABLE_NEXT_DESCRIPTION =
 /** webcal:// becomes https://; anything but an https link is refused. */
 export function normalizeFeedUrl(input: string): string {
   const trimmed = input.trim().replace(/^<|>$/g, "");
-  const url = new URL(trimmed.replace(/^webcals?:\/\//i, "https://"));
+  let url: URL;
+  try {
+    url = new URL(trimmed.replace(/^webcals?:\/\//i, "https://"));
+  } catch {
+    throw new Error("That isn't a link. Copy the calendar's https:// (or webcal://) link.");
+  }
   if (url.protocol !== "https:") throw new Error("Use the calendar's https:// (or webcal://) link.");
+  if (url.username || url.password) throw new Error("Use a calendar link without a username or password in it.");
   return url.toString();
+}
+
+/** A name for a new calendar that no saved one already has. */
+export function defaultFeedName(feeds: Array<{ name: string }>): string {
+  const taken = new Set(feeds.map((feed) => feed.name));
+  if (!taken.has("Timetable")) return "Timetable";
+  for (let n = 2; ; n += 1) if (!taken.has(`Calendar ${n}`)) return `Calendar ${n}`;
 }
 
 /** Safe to show: the host and a hint of the path, never the private part. */
@@ -102,7 +115,9 @@ export async function fetchFeed(url: string, fetchImpl: typeof fetch = fetch, us
   try {
     response = await fetchImpl(url, { headers: { Accept: "text/calendar, */*;q=0.5", "User-Agent": userAgent }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
   } catch (error) {
-    throw new Error(`couldn't reach ${redactFeedUrl(url)} (${error instanceof Error ? error.message : String(error)})`);
+    // Never pass the runtime's message on: some include the full (private) address.
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new Error(`couldn't reach ${redactFeedUrl(url)}${timedOut ? " (it took too long to answer)" : ""}`);
   }
   if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 410) {
     throw new Error(`${redactFeedUrl(url)} answered HTTP ${response.status}: the link may have been reset or turned off; copy a fresh one`);
@@ -198,6 +213,30 @@ function matches(item: Item, query: string | undefined): boolean {
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((term) => haystack.includes(term));
 }
 
+/**
+ * Keep at most MAX_CACHED_OCCURRENCES, dropping past events (oldest first) before
+ * future ones (farthest first), and shrink the window the cache claims to cover
+ * so a later question about a dropped time fetches the feed again.
+ */
+/** The same wall-clock time `days` calendar days later in a zone (a day isn't always 24 hours). */
+export function addLocalDays(date: Date, days: number, timeZone: string): Date {
+  const w = wallClock(date.getTime(), timeZone);
+  const day = new Date(Date.UTC(w.year, w.month - 1, w.day + days));
+  return new Date(zonedToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), w.hour, w.minute, w.second, timeZone));
+}
+
+export function trimOccurrences(sorted: TimetableOccurrence[], nowMs: number, fromMs: number, toMs: number, max = MAX_CACHED_OCCURRENCES): { occurrences: TimetableOccurrence[]; from: number; to: number } {
+  if (sorted.length <= max) return { occurrences: sorted, from: fromMs, to: toMs };
+  const past = sorted.filter((o) => Date.parse(o.end) <= nowMs);
+  const ahead = sorted.filter((o) => Date.parse(o.end) > nowMs);
+  const keptAhead = ahead.slice(0, max);
+  const keptPast = past.slice(past.length - Math.max(0, max - keptAhead.length));
+  const droppedPast = past.slice(0, past.length - keptPast.length);
+  const from = droppedPast.length ? Math.max(fromMs, ...droppedPast.map((o) => Date.parse(o.end))) : fromMs;
+  const to = ahead.length > max ? Math.min(toMs, Date.parse(ahead[max]!.start)) : toMs;
+  return { occurrences: [...keptPast, ...keptAhead].sort((a, b) => a.start.localeCompare(b.start)), from, to };
+}
+
 export class TimetableService {
   constructor(private readonly deps: TimetableDeps) {}
 
@@ -225,12 +264,19 @@ export class TimetableService {
     const windowFrom = new Date(Math.min(from.getTime(), now.getTime() - WINDOW_BACK_MS));
     const windowTo = new Date(Math.max(to.getTime(), now.getTime() + WINDOW_AHEAD_MS));
     const results = await Promise.all(feeds.map(async (feed) => {
+      let body: string;
       try {
-        const body = await fetchFeed(feed.url, this.deps.fetchImpl, this.deps.userAgent);
-        const occurrences = expandCalendar(body, { from: windowFrom, to: windowTo, defaultTimeZone: this.timeZone, source: feed.name, maxOccurrences: MAX_CACHED_OCCURRENCES });
-        return { status: { name: feed.name, ok: true, events: occurrences.length }, occurrences };
+        body = await fetchFeed(feed.url, this.deps.fetchImpl, this.deps.userAgent);
       } catch (error) {
         return { status: { name: feed.name, ok: false, events: 0, error: error instanceof Error ? error.message : String(error) }, occurrences: [] as TimetableOccurrence[] };
+      }
+      try {
+        // A generous safety bound per feed; the cache is trimmed sensibly below.
+        const occurrences = expandCalendar(body, { from: windowFrom, to: windowTo, defaultTimeZone: this.timeZone, source: feed.name, maxOccurrences: 4 * MAX_CACHED_OCCURRENCES });
+        return { status: { name: feed.name, ok: true, events: occurrences.length }, occurrences };
+      } catch {
+        // Parser messages can quote the feed's raw lines; say only what happened.
+        return { status: { name: feed.name, ok: false, events: 0, error: `the calendar at ${redactFeedUrl(feed.url)} couldn't be read (it isn't valid iCalendar)` }, occurrences: [] as TimetableOccurrence[] };
       }
     }));
     // A feed that failed this time keeps its last good events rather than vanishing.
@@ -238,13 +284,14 @@ export class TimetableService {
     const occurrences = results.flatMap((result) =>
       result.status.ok ? result.occurrences : (previous?.occurrences ?? []).filter((o) => o.source === result.status.name));
     occurrences.sort((a, b) => a.start.localeCompare(b.start));
+    const kept = trimOccurrences(occurrences, now.getTime(), windowFrom.getTime(), windowTo.getTime());
     const cache: TimetableCache = {
       fingerprint: fingerprint(feeds),
       fetchedAt: now.toISOString(),
-      windowFrom: windowFrom.toISOString(),
-      windowTo: windowTo.toISOString(),
+      windowFrom: new Date(kept.from).toISOString(),
+      windowTo: new Date(kept.to).toISOString(),
       feeds: results.map((result) => result.status),
-      occurrences: occurrences.slice(0, MAX_CACHED_OCCURRENCES),
+      occurrences: kept.occurrences,
     };
     if (results.some((result) => result.status.ok)) await this.deps.writeCache(cache);
     return { cache, feeds };
@@ -274,9 +321,14 @@ export class TimetableService {
   private async deadlineItems(from: Date, to: Date): Promise<{ items: Item[]; note?: string }> {
     if (!this.deps.deadlines) return { items: [] };
     try {
-      const deadlines = await this.deps.deadlines(from.getTime(), to.getTime());
-      if (!deadlines) return { items: [], note: "Moodle isn't signed in, so Moodle deadlines aren't included." };
+      const found = await this.deps.deadlines(from.getTime(), to.getTime());
+      if (!found) return { items: [], note: "Moodle isn't signed in, so Moodle deadlines aren't included." };
+      const listed = Array.isArray(found) ? { deadlines: found, more: false } : found;
+      // Moodle's range includes its end; this one doesn't.
+      const deadlines = listed.deadlines.filter((d) => { const due = Date.parse(d.due); return due >= from.getTime() && due < to.getTime(); });
+      const more = listed.more;
       return {
+        ...(more ? { note: `Only the first ${listed.deadlines.length} Moodle deadlines in this range are listed; ask about a shorter range for the rest.` } : {}),
         items: deadlines.map((d) => ({
           kind: "deadline",
           title: d.title,
@@ -304,7 +356,7 @@ export class TimetableService {
     const now = this.now();
     const tz = this.timeZone;
     const from = parseWhen(input.from, now, tz) ?? parseWhen("today", now, tz)!;
-    const to = parseWhen(input.to, now, tz) ?? new Date(from.getTime() + input.days * 86_400_000);
+    const to = parseWhen(input.to, now, tz) ?? addLocalDays(from, input.days, tz);
     if (to.getTime() <= from.getTime()) throw new Error("`to` must be after `from`.");
     const { cache, feeds } = await this.occurrences(from, to);
     const deadlines = input.includeDeadlines ? await this.deadlineItems(from, to) : { items: [] };

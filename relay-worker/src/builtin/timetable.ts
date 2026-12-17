@@ -1,6 +1,6 @@
 import { MoodleWsClient } from "../../../src/moodle/ws-client.js";
 import { TokenMoodleClient } from "../../../src/moodle/token-client.js";
-import { TimetableService, timetableEventsInput, timetableNextInput, type MoodleDeadline } from "../../../src/timetable/service.js";
+import { TimetableService, timetableEventsInput, timetableNextInput } from "../../../src/timetable/service.js";
 import type { ToolText } from "./moodle.js";
 import type { WorkerProfile } from "./profiles.js";
 import type { StudentVault, VaultState } from "./vault.js";
@@ -14,10 +14,11 @@ export function timetableService(profile: WorkerProfile, state: VaultState, vaul
     feeds: async () => state.timetable ?? [],
     readCache: async () => (await vault.timetableCache()) ?? undefined,
     writeCache: async (cache) => { await vault.setTimetableCache(cache); },
-    deadlines: async (fromMs, toMs): Promise<MoodleDeadline[] | undefined> => {
+    deadlines: async (fromMs, toMs) => {
       if (!moodle) return undefined;
       const client = new TokenMoodleClient(new MoodleWsClient({ siteUrl: moodle.siteUrl, token: moodle.token, timeoutMs: 20_000 }), { timeZone: profile.timeZone ?? "UTC" });
-      return await client.deadlines(fromMs, toMs);
+      // Workers Free: 50 outside requests per call, shared with the calendar feeds.
+      return await client.deadlines(fromMs, toMs, { maxPages: 4 });
     },
     timeZone: profile.timeZone ?? "UTC",
     userAgent: "Unicosm (personal study assistant)",

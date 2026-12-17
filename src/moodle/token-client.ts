@@ -174,18 +174,34 @@ export class TokenMoodleClient {
    * other activities with a due date) between two times, from the Moodle
    * calendar's action events. Read-only.
    */
-  async deadlines(fromMs: number, toMs: number, limit = 50) {
-    const value = await this.ws.call<{ events?: Array<{
+  async deadlines(fromMs: number, toMs: number, options: { maxPages?: number } = {}) {
+    type ActionEvent = {
       id: number; name: string; activityname?: string; modulename?: string; instance?: number; eventtype?: string;
       timestart: number; timesort?: number; timeduration?: number; url?: string; overdue?: boolean;
       course?: { id: number; fullname?: string; shortname?: string };
       action?: { name?: string; actionable?: boolean; url?: string };
-    }> }>("core_calendar_get_action_events_by_timesort", {
-      timesortfrom: Math.floor(fromMs / 1000),
-      timesortto: Math.floor(toMs / 1000),
-      limitnum: Math.max(1, Math.min(50, limit)),
-    });
-    return (value.events ?? []).map((event) => ({
+    };
+    // Moodle returns at most 50 per call; page on with aftereventid. The Worker caps pages (outside-request limit).
+    const PAGE = 50;
+    const maxPages = options.maxPages ?? 20;
+    const events: ActionEvent[] = [];
+    let after: number | undefined;
+    let more = false;
+    for (let page = 0; ; page += 1) {
+      if (page >= maxPages) { more = true; break; }
+      const value = await this.ws.call<{ events?: ActionEvent[]; lastid?: number }>("core_calendar_get_action_events_by_timesort", {
+        timesortfrom: Math.floor(fromMs / 1000),
+        timesortto: Math.floor(toMs / 1000),
+        limitnum: PAGE,
+        ...(after !== undefined ? { aftereventid: after } : {}),
+      });
+      const batch = value.events ?? [];
+      events.push(...batch);
+      const last = value.lastid ?? batch.at(-1)?.id;
+      if (batch.length < PAGE || last === undefined || last === after) break;
+      after = last;
+    }
+    const deadlines = events.map((event) => ({
       id: event.id,
       title: decodeEntities(event.activityname ?? event.name),
       eventName: decodeEntities(event.name),
@@ -197,6 +213,7 @@ export class TokenMoodleClient {
       ...(event.overdue ? { overdue: true } : {}),
       url: event.url,
     }));
+    return { deadlines, ...(more ? { more: true as const } : {}) };
   }
 
   private async assertEnrolled(courseId: number): Promise<void> {

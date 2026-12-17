@@ -6,6 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { dataPath } from "../paths.js";
 import type { TimetableProfile } from "../profiles.js";
 import {
+  defaultFeedName,
   fetchFeed,
   MAX_FEEDS,
   normalizeFeedUrl,
@@ -15,7 +16,7 @@ import {
   timetableEventsInput,
   timetableNextInput,
   TimetableService,
-  type MoodleDeadline,
+  type TimetableDeps,
   type TimetableCache,
   type TimetableFeed,
 } from "./service.js";
@@ -62,7 +63,7 @@ function writeFeeds(feeds: TimetableFeed[]): void {
 export function registerTimetableTools(server: McpServer, options: {
   timeZone: string;
   profile?: TimetableProfile | undefined;
-  deadlines: (fromMs: number, toMs: number) => Promise<MoodleDeadline[] | undefined>;
+  deadlines: NonNullable<TimetableDeps["deadlines"]>;
 }): TimetableService {
   let cache: TimetableCache | undefined;
   const service = new TimetableService({
@@ -127,7 +128,7 @@ export async function addTimetableLink(flags: string[]): Promise<void> {
   const url = normalizeFeedUrl(pasted);
   const body = await fetchFeed(url);
   const count = (body.match(/BEGIN:VEVENT/g) ?? []).length;
-  const name = flag("--name") ?? (feeds.length ? `Calendar ${feeds.length + 1}` : "Timetable");
+  const name = flag("--name") ?? defaultFeedName(feeds);
   const next = [...feeds.filter((feed) => feed.name !== name && feed.url !== url), { name, url, addedAt: new Date().toISOString() }];
   if (next.length > MAX_FEEDS) throw new Error(`At most ${MAX_FEEDS} calendars; remove one with --remove <name>.`);
   writeFeeds(next);
