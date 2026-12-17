@@ -31,7 +31,9 @@ npx -y unicosm-mcp setup
 ### With an assistant
 
 - **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`. The plugin adds the connector and the Unicosm skill, which can run setup with you, fix sign-in problems and add your university.
-- **Codex and other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
+- **Codex:** `codex plugin marketplace add Playwhiteshark/unicosm`, then `codex plugin add unicosm@unicosm`. It installs the same plugin: the connector and the skill.
+- **ChatGPT:** download `unicosm-chatgpt-plugin.zip` from the [latest release](https://github.com/Playwhiteshark/unicosm/releases/latest), then in ChatGPT open **Plugins**, **Add**, **Upload plugin archive**. It adds the Unicosm skill, which walks you through setting up your own connector (see [Without a computer](#without-a-computer)); the tools come from that connector.
+- **Other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
 - **Claude Desktop:** a one-click extension is built with `npm run build:mcpb` (see [`mcpb/`](mcpb)).
 
 ## Ways to run it
