@@ -19,6 +19,8 @@ on:
 
 jobs:
   build-test:
+    # Not in a copy made by the Deploy button (forks still run it).
+    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
     runs-on: ubuntu-latest
     defaults:
       run:

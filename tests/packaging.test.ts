@@ -122,8 +122,22 @@ test("run mode and module defaults", () => {
   assert.equal(configuredMode({}), "local");
   assert.equal(configuredMode({ UNICOSM_MODE: "Helper" }), "helper");
   assert.throws(() => configuredMode({ UNICOSM_MODE: "cloud" }), /must be one of/);
-  assert.equal(supportedModules(loadProfile("ucl")).length, 5);
-  assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings"]);
+  assert.deepEqual(supportedModules(loadProfile("ucl")), ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"]);
+  assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings", "timetable"]);
+});
+
+test("setup offers study spaces only for a LibCal profile and the library only for a catalogue profile", () => {
+  const base = { name: "X", moodleUrl: "https://moodle.example.ac.uk" };
+  const libcalOnly = {
+    ...base,
+    studySpaces: { type: "libcal" as const, baseUrl: "https://calendars.example.edu", locations: [{ lid: 1, name: "Main Library", groups: [{ gid: 2, name: "Group Study" }] }] },
+  };
+  assert.deepEqual(supportedModules(libcalOnly), ["recordings", "timetable", "studyspaces"]);
+  const catalogueOnly = { ...base, library: { baseUrl: "https://example.primo.exlibrisgroup.com/primaws/rest/pub", vid: "44EX_INST:EX", institutionName: "Example" } };
+  assert.deepEqual(supportedModules(catalogueOnly), ["recordings", "library", "timetable"]);
+  assert.deepEqual(supportedModules({ ...base, unionUrl: "https://union.example.org" }), ["recordings", "union", "timetable"]);
+  assert.deepEqual(supportedModules({ ...base, readingListsUrl: "https://example.rl.talis.com" }), ["recordings", "readinglists", "timetable"]);
+  assert.deepEqual(supportedModules({ ...base, discoveryUrl: "https://discovery.example.ac.uk" }), ["recordings", "discovery", "timetable"]);
 });
 
 test("egress list defaults to UCL and can be set to another university", () => {
@@ -185,8 +199,10 @@ test("university profiles: UCL is built in, others are data", () => {
 });
 
 test("setup points assistants at npx when it runs from the npx cache", () => {
-  const cached = launchCommand(path.join("home", ".npm", "_npx", "abc123", "node_modules", "unicosm-mcp"));
-  assert.ok([cached.command, ...cached.args].join(" ").includes("npx -y unicosm-mcp serve"));
+  const npxRoot = path.join("home", ".npm", "_npx", "abc123", "node_modules", "unicosm-mcp");
+  const cached = launchCommand(npxRoot, "linux", "1.2.3");
+  assert.deepEqual(cached, { command: "npx", args: ["-y", "unicosm-mcp@1.2.3", "serve"] }, "pinned, so npx can't keep starting an older cached copy");
+  assert.deepEqual(launchCommand(npxRoot, "linux").args, ["-y", "unicosm-mcp@latest", "serve"], "no readable package.json: latest");
   const clone = launchCommand(path.join("home", "code", "unicosm"));
   assert.equal(clone.command, process.execPath);
   assert.equal(clone.args.at(-1), "serve");
@@ -197,9 +213,9 @@ test("the login item runs the same launch command with helper in place of serve"
   const line = (launch: { command: string; args: string[] }) => [launch.command, ...launch.args].join(" ");
 
   // npx, Windows and macOS/Linux.
-  assert.equal(line(helperCommand(launchCommand(npxRoot, "win32"))), "cmd /c npx -y unicosm-mcp helper");
-  assert.equal(line(helperCommand(launchCommand(npxRoot, "darwin"))), "npx -y unicosm-mcp helper");
-  assert.equal(line(helperCommand(launchCommand(npxRoot, "linux"))), "npx -y unicosm-mcp helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "win32", "1.2.3"))), "cmd /c npx -y unicosm-mcp@1.2.3 helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "darwin", "1.2.3"))), "npx -y unicosm-mcp@1.2.3 helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "linux", "1.2.3"))), "npx -y unicosm-mcp@1.2.3 helper");
 
   // A clone or a global install: node <root>/dist/cli.js, on every platform.
   for (const platform of ["win32", "darwin", "linux"] as const) {
@@ -217,5 +233,14 @@ test("the login item runs the same launch command with helper in place of serve"
     { command: "C:\\Program Files\\nodejs\\node.exe", args: ["--no-warnings", "C:\\u\\dist\\cli.js", "helper"] },
   );
   assert.throws(() => helperCommand({ command: "npx", args: ["-y", "unicosm-mcp"] }), /ending in "serve"/);
-  assert.match(systemdUnit(helperCommand(launchCommand(npxRoot, "linux"))), /^ExecStart=npx -y unicosm-mcp helper$/m);
+  assert.match(systemdUnit(helperCommand(launchCommand(npxRoot, "linux", "1.2.3"))), /^ExecStart=npx -y unicosm-mcp@1\.2\.3 helper$/m);
+});
+
+test("every place that names the release version agrees with package.json", () => {
+  const read = (file: string) => JSON.parse(fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+  const version = read("package.json").version as string;
+  assert.equal(read("relay-worker/package.json").version, version, "relay-worker/package.json");
+  assert.equal(read("mcpb/manifest.json").version, version, "mcpb/manifest.json");
+  assert.equal(read("plugin/.claude-plugin/plugin.json").version, version, "plugin.json");
+  assert.deepEqual(read("plugin/.mcp.json").mcpServers.unicosm.args, ["-y", `unicosm-mcp@${version}`, "serve"], "plugin/.mcp.json pins this release");
 });

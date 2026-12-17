@@ -1,6 +1,6 @@
 # Unicosm
 
-**All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Codex, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, reading lists, library search and your students' union account.
+**All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Codex, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, your timetable, reading lists, library search, free library study spaces and your students' union account.
 
 It is read-only: it never submits, posts, enrols or changes anything, and it only sees what your own account can see. It comes set up for **UCL**; any other university's Moodle works too, and an assistant can add the rest of your university's systems for you (see [Other universities](#other-universities)).
 
@@ -22,11 +22,11 @@ npx -y unicosm-mcp setup
 2. which parts to include;
 3. which installed browser to use for recordings and the Union (see [Browser](#browser));
 4. which assistants should reach it (see [Ways to run it](#ways-to-run-it));
-5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored;
+5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored. It also asks for your timetable's calendar link, if you want the timetable;
 6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (each only if you say yes, with a backup of its config), and prints a snippet for anything else;
 7. for web and phone use, sets up your own relay.
 
-`unicosm status` shows what is set up at any time, without showing any secrets.
+`unicosm status` shows what is set up at any time, without showing any secrets. Unicosm doesn't update itself; see [Updates](#updates).
 
 ### With an assistant
 
@@ -49,30 +49,42 @@ Ways 1 to 3 each add to the one before. Ways 2 and 3 use **the relay**, which is
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm)
 
-The button deploys your own relay to your Cloudflare account, and the relay then reads Moodle, the Students' Union, reading lists, the library catalogue and the repository itself. You need a GitHub account and a free Cloudflare account; it runs on the Workers Free plan.
+The button deploys your own relay to your Cloudflare account, and the relay then reads Moodle, the Students' Union, your timetable, reading lists, the library catalogue, study spaces and the repository itself, and lecture recordings once you connect them. You need a GitHub account and a free Cloudflare account; it runs on the Workers Free plan.
 
 1. Tap the button. Cloudflare copies this repository to your GitHub, creates the storage the relay needs and asks for `PAIRING_SECRET`: choose a code of at least 8 characters (four random words work). That is your pairing code.
 2. Open `https://<your-worker>/setup` and type the pairing code.
-3. Choose your university (UCL, EU Business School, or any other Moodle by its address), then sign in to Moodle and, at UCL, the Students' Union. "Sign in to everything" takes you through them in turn: you sign in on your university's own pages, copy the link they end on, and tap Paste and finish.
+3. Choose your university (UCL, EU Business School, or any other Moodle by its address), then sign in to Moodle and, at UCL, the Students' Union, and add your timetable's calendar link. "Sign in to everything" takes you through them in turn: you sign in on your university's own pages, copy the link they end on, and tap Paste and finish. Lecture recordings are a separate, optional step on the same page.
 4. Add a custom connector with the address `https://<your-worker>/mcp` to Claude or ChatGPT and approve it with your pairing code.
 
 Your sign-ins are kept only in your own Worker. When one stops working, the assistant shows you a private link to sign in again.
 
-| Works without a computer | Needs Unicosm running on a computer |
-|---|---|
-| Moodle: courses, outlines, activity search, announcements, grades, quiz results, files (read as text) | Lecture recordings and transcripts |
-| Students' Union account | Searching documents read earlier (`document_search`) |
-| Reading lists, library search, repository records | `library_suggest`, `library_cite` |
+**Updating.** Your Worker doesn't update itself: the button copies this repository into a new repository of your own (not a fork), and new versions don't reach that copy on their own. Your `/setup` page and your assistant (through `connector_status`) tell you when a newer release is out. To update, open your copy on GitHub (the app or the website), then **Actions**, then **Update Unicosm**, then **Run workflow**; Cloudflare redeploys it and your sign-ins stay. Tapping the Deploy button again makes a second, empty Worker rather than updating yours. Details, and what to do when a release changes the copy's workflow files: [Updating a Worker deployed with the button](docs/RUN-MODES.md#updating-a-worker-deployed-with-the-button).
+
+Without a computer the Worker answers every tool: Moodle (courses, outlines, activity search, announcements, grades, quiz results, files read as text), the Students' Union account, your timetable and Moodle deadlines, reading lists, library search, suggestions and citations, repository records and free study spaces. Two of them work a little differently:
+
+- **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients (UCL does; tested December 2026). If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.
+- **`document_search`** finds files you read earlier with `moodle_read_resource`, and recording transcripts, in this Worker. Their text is kept in your own Worker (see [SECURITY.md](SECURITY.md#design-and-security-reviews)).
+
+If a computer helper is connected to the same Worker, it answers whatever the Worker has nothing for: recordings not connected in the Worker, files read on the computer, or a calendar link saved only on the computer.
 
 Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
 
 ### Always on
 
-Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection).
+Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection). Which machines can run the helper (another computer, a home server, a Raspberry Pi, an Android phone), and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). For most students the Cloudflare-only Worker above is simpler, because it needs no machine at all.
+
+## Updates
+
+Unicosm never updates itself. Instead, `connector_status` reports the running `version` and, when a newer release exists on GitHub, an `update` field with the steps; assistants are told to pass it on once. A Worker's `/setup` page shows the same under **Updates**.
+
+- **On a computer:** run `npx -y unicosm-mcp@latest setup` again (or `npm install -g unicosm-mcp@latest` if you installed it that way), then restart your assistant. A relay deployed by `unicosm setup relay` is updated by running `unicosm setup relay` again after updating.
+- **A Worker made by the Deploy button:** run the **Update Unicosm** workflow in your copy, as above.
+
+The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, remembered for 12 hours (an hour after a failed check), and sends nothing about you (see [SECURITY.md](SECURITY.md#update-check)). `UNICOSM_UPDATE_CHECK=off`, in `settings.env` or as a Worker variable, turns it off ([where to set it on a Worker](docs/RUN-MODES.md#update-notices)).
 
 ## Browser
 
-Moodle itself needs no browser: it uses Moodle's own app sign-in and API. On a computer, lecture recordings and the Students' Union need one, because those sites have no API for students. (Without a computer, the relay reads the Union's pages over plain HTTPS after you sign in; recordings are not available there.)
+Moodle itself needs no browser: it uses Moodle's own app sign-in and API. On a computer, lecture recordings and the Students' Union need one, because those sites have no API for students. (Without a computer, the relay reads the Union's pages over plain HTTPS after you sign in, and recordings through Panopto's API.)
 
 - Unicosm **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another and never changes your default browser.
 - It always runs **hidden**, with **its own separate profile**: your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
@@ -90,16 +102,18 @@ Settings live in one folder in your user account, written by setup and safe to e
 | macOS | `~/Library/Application Support/unicosm` |
 | Linux | `~/.local/share/unicosm` (or `$XDG_DATA_HOME`) |
 
-It holds `settings.env`, your own university profiles, the saved sign-ins (the Moodle app token and the separate browser profiles) and the document cache. Treat it like a password: never share or commit it. `UNICOSM_HOME` moves the whole folder. A `.env` in the project folder is also read and wins over `settings.env` (handy for development). Folders and `STUDY_CONNECTOR_*` settings from before the rename keep working. Every setting is listed in [`examples/settings.example.env`](examples/settings.example.env).
+It holds `settings.env`, your own university profiles, the saved sign-ins (the Moodle app token and the separate browser profiles), your timetable's calendar links (`timetable.json`) and the document cache. Treat it like a password: never share or commit it. `UNICOSM_HOME` moves the whole folder. A `.env` in the project folder is also read and wins over `settings.env` (handy for development). Folders and `STUDY_CONNECTOR_*` settings from before the rename keep working. Every setting is listed in [`examples/settings.example.env`](examples/settings.example.env).
 
 ## Other universities
 
-Everything specific to one university lives in a **profile**: a small JSON file with the Moodle address, time zone, which parts apply, and the addresses of the reading-list, library and repository systems. [`profiles/ucl.json`](profiles/ucl.json) is built in; your own go in `<settings folder>/profiles/`, and `UNICOSM_PROFILE` picks one.
+Everything specific to one university lives in a **profile**: a small JSON file with the Moodle address, time zone, which parts apply, the addresses of the reading-list, library and repository systems, and where to find the timetable link and the library's bookable study spaces. [`profiles/ucl.json`](profiles/ucl.json) is built in; your own go in `<settings folder>/profiles/`, and `UNICOSM_PROFILE` picks one.
 
 - **Moodle** works at any university: choose "Somewhere else" in setup and give your Moodle address.
-- **Lecture recordings** work wherever Moodle links Panopto.
+- **Lecture recordings** work wherever Moodle links Panopto. Without a computer, the profile also needs the Panopto address (`panoptoUrl`).
+- **Timetable** works with any calendar (iCal) link you can copy: your university timetable's subscribe or sync link, or a calendar you already keep it in. The profile's `timetable` only says where to find the link.
+- **Study spaces** work where the library books rooms with Springshare LibCal; the profile lists the places (`studySpaces`).
 - **Reading lists (Talis) and library search (Primo, or Archimed Syracuse catalogues with `"type": "syracuse"`)** are used by many universities and only need their addresses in your profile.
-- **Anything else** (a different students' union, a timetable, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests.
+- **Anything else** (a different students' union, another recordings platform, another repository) needs a new module. Ask an assistant with the Unicosm skill to "add my university": it reads each site's terms and acceptable-use policy first, looks for an official API, and stops if automated access isn't allowed. The rules it follows are in [`plugin/skills/unicosm/references/add-a-university.md`](plugin/skills/unicosm/references/add-a-university.md). Profiles and modules for new universities are welcome as pull requests.
 
 ## Commands
 
@@ -107,6 +121,7 @@ Everything specific to one university lives in a **profile**: a small JSON file 
 unicosm setup | setup relay | status
 unicosm serve | helper | server | start
 unicosm signin moodle | recordings | union     (--status, --forget for moodle)
+unicosm signin timetable                       (--name, --list, --remove <name>, --forget)
 unicosm server-push | server-link <moodle|union> | server-status
 ```
 
@@ -124,12 +139,14 @@ Components:
 
 - **Moodle app token: the default Moodle transport.** It uses a strict read-only allowlist of web service functions, honest identification, and opaque file IDs, so no token ever reaches the model. The code is in `src/moodle/ws-client.ts` and `src/moodle/token-client.ts`.
 - **UCL Moodle browser session.** It handles Panopto recordings, and Moodle when no token is configured. Sign-in is normal UCL/Microsoft SSO in a dedicated visible auth flow, with no password replay. Routine Windows calls are headless, while hosted Linux uses headed Chromium only inside Xvfb. The RSS token visible in Moodle is not an API token.
-- **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables; a Syracuse library comes from the profile only.
+- **Optional modules.** Your profile lists which modules are on; `UNICOSM_PROVIDERS` overrides it: `recordings,union,readinglists,library,discovery,timetable,studyspaces`, `all` or `none` (Moodle only). Library (Primo) settings can be overridden with `PRIMO_*` variables; a Syracuse library comes from the profile only.
 - **Document extraction.** `officeparser@7.8.0` for explicitly selected PDF/PPTX/DOCX/common office documents; OCR and attachment extraction are off.
 - **Disposable local document retrieval.** Successful explicit browser-session document reads can be cached as extracted text with stable provenance and searched locally with BM25-style lexical/structural ranking.
 - **UCL Explore / Primo.** Pinned `geheharidas/primo-mcp-server` through `uvx` against UCL's public Primo endpoint.
 - **ReadingLists@UCL.** Thin adapter over public Talis list-linking/export interfaces.
 - **UCL Discovery.** Public known-record/open-file adapter.
+- **Timetable.** `ical.js@2.2.1` reads the student's own calendar links; Moodle deadlines come from the Moodle app API. See [Timetable](#timetable).
+- **Study spaces.** Free bookable rooms, pods and seats from the library's public Springshare LibCal pages, read-only. See [Free study spaces](#free-study-spaces).
 
 ## MCP tools
 
@@ -162,7 +179,18 @@ library_cite
 
 ucl_discovery_record
 ucl_discovery_fetch_open_file
+
+union_status
+union_account_overview
+union_account_section
+
+timetable_events
+timetable_next
+
+study_spaces
 ```
+
+`moodle_fetch_resource`, `ucl_discovery_fetch_open_file` and `union_account_overview` are offered only to assistants on the same computer: the relay (and so web and phone assistants, and the Cloudflare-only Worker) doesn't offer them.
 
 There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `moodle_find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`moodle_course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `moodle_announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
@@ -274,6 +302,23 @@ npm run cache:clear
 
 See [`docs/CACHE.md`](docs/CACHE.md) for the full lifecycle/invalidation policy.
 
+## Timetable
+
+`timetable_events` (a date range: "what's on tomorrow", "what's due this week") and `timetable_next` (the next matching event: "when is my next COMP0202 lecture") combine:
+
+- **your own calendar links**: the private iCal (`.ics`) link from your university's timetable (at UCL: your personal timetable, then Sync Calendar, then Copy URL). If you already subscribe to it in Google Calendar or Outlook, paste the same link, or Google's "Secret address in iCal format" for any calendar. `webcal://` links are accepted, only https is fetched, and you can add up to 5 calendars;
+- **your Moodle deadlines**, from the Moodle calendar (`core_calendar_get_action_events_by_timesort`), whenever Moodle is signed in. They need no setup.
+
+Add a link with `unicosm signin timetable` (`--name <name>` for a second calendar, `--list`, `--remove <name>`, `--forget`). It is saved in `timetable.json` in your settings folder, readable only by you; `UNICOSM_TIMETABLE_URL` (one or more links, space-separated) or `UNICOSM_TIMETABLE_FILE` can be set instead. Without a computer, paste it on the Worker's `/setup/timetable` page. Each calendar is fetched again at most every 30 minutes.
+
+The link is a secret: anyone who has it can read your timetable without signing in. Unicosm treats it like a sign-in and only ever shows its host (`connector_status`, `--list`, the setup page). Resetting the link on the timetable site, where it offers that, cuts off every copy.
+
+## Free study spaces
+
+`study_spaces` lists the library's bookable rooms, pods and seats that are free on a day and between two times, from the library's public Springshare LibCal booking pages (`GET /spaces` and `POST /spaces/availability/grid`). It is read-only: it never books and never calls a booking address. Answers carry the booking link, and you book in your own browser with your own sign-in.
+
+It makes requests only when asked (`location: "all"` checks every place in one call on a computer; the Cloudflare Worker checks at most 4 room groups per call, reading up to 3 pages of each, and names the groups it left out), caches room lists for 24 hours and availability for 5 minutes, and sends Unicosm's own User-Agent. The places come from the profile's `studySpaces` (the UCL profile lists 11 libraries and study centres). UCL's booking site asks automated crawlers to stay away in its `robots.txt`; [SECURITY.md](SECURITY.md#libcal-study-space-pages) explains why Unicosm still reads it on request and how to leave it out.
+
 ## Verification commands
 
 Sanitized structural smoke test, with no document download:
@@ -378,6 +423,8 @@ Unicosm (MCP v2 policy/composition layer)
         +-- Explore --- pinned primo-mcp-server
         +-- Talis ----- public ReadingLists@UCL APIs
         +-- Discovery - public UCL Discovery record/OA-file HTTP
+        +-- Timetable - the student's calendar links (ical.js) + Moodle deadlines
+        +-- LibCal ---- public study-space availability (read-only)
 ```
 
 Unicosm remains the policy boundary. Playwright is not exposed as a generic browser tool and upstream child tools outside the approved surface are not proxied.

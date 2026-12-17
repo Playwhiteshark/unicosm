@@ -1,6 +1,6 @@
 {
   "name": "unicosm-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "license": "MIT",
   "type": "module",
@@ -23,7 +23,7 @@
     "relay-worker/tsconfig.json",
     "relay-worker/oauth-env.d.ts",
     "relay-worker/env.d.ts",
-    "src/hosted/egress-protocol.ts",
+    "src/",
     "THIRD_PARTY.md",
     "SECURITY.md"
   ],
@@ -87,7 +87,6 @@
     "verify:hosted-runtime": "tsx src/hosted/runtime-smoke.ts",
     "hosted:call": "tsx src/hosted/push-state.ts call",
     "ssh-proxy": "node tools/server-ssh-proxy.mjs",
-    "relay:accounts": "tsx tools/relay-accounts.ts",
     "prepublishOnly": "npm run check && npm run build",
     "build:mcpb": "node scripts/build-mcpb.mjs",
     "deploy": "npm ci --prefix relay-worker && node relay-worker/node_modules/wrangler/bin/wrangler.js deploy"
@@ -96,6 +95,7 @@
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "dotenv": "17.4.2",
+    "ical.js": "2.2.1",
     "officeparser": "7.8.0",
     "playwright-core": "1.63.0",
     "ws": "^8.23.0",

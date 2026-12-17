@@ -149,7 +149,59 @@ test("core tools are connector_status, the document cache and the always-registe
     "library_suggest",
     "library_cite",
     "ucl_discovery_record",
+    "timetable_events",
+    "timetable_next",
+    "study_spaces",
   ]);
+});
+
+test("the timetable and study-space tools pass through the relay with their arguments", async () => {
+  const cases: Array<{ tool: string; args: Record<string, unknown> }> = [
+    { tool: "timetable_events", args: { from: "2030-01-07", days: 7, includeDeadlines: true } },
+    { tool: "timetable_next", args: { count: 3 } },
+    { tool: "study_spaces", args: { location: "Example Library", date: "2030-01-07", minCapacity: 4 } },
+  ];
+  for (const [index, { tool, args }] of cases.entries()) {
+    const observed: Array<{ name: string; argumentsValue: Record<string, unknown> }> = [];
+    const requestId = `request_00000003${index}`;
+    const frame = JSON.stringify({ type: "tool_call", requestId, tool, arguments: args, deadlineMs: 5_000 });
+    const result = await processRelayFrame(frame, {
+      async callTool(name, argumentsValue) {
+        observed.push({ name, argumentsValue });
+        return `${name}-result`;
+      },
+    });
+    assert.deepEqual(observed, [{ name: tool, argumentsValue: args }], tool);
+    assert.deepEqual(result, { type: "tool_result", requestId, ok: true, content: `${tool}-result` }, tool);
+  }
+});
+
+test("a switched-off study_spaces is refused while the timetable still passes", async () => {
+  const calls: string[] = [];
+  const executor = gateUnavailableTools(
+    { async callTool(name) { calls.push(name); return "ok"; } },
+    () => new Set(["study_spaces"]),
+  );
+  const refused = await processRelayFrame(call("request_000000050", "study_spaces"), executor);
+  assert.deepEqual(refused, { type: "tool_result", requestId: "request_000000050", ok: false, error: "study_spaces is not switched on for this university/profile." });
+  const allowed = await processRelayFrame(call("request_000000051", "timetable_next"), executor);
+  assert.deepEqual(allowed, { type: "tool_result", requestId: "request_000000051", ok: true, content: "ok" });
+  assert.deepEqual(calls, ["timetable_next"]);
+});
+
+test("a tool that is not on the allowlist is refused with its name and never executed", async () => {
+  for (const [index, tool] of ["study_spaces_book", "timetable_edit", "moodle_submit_assignment", "union_account_overview"].entries()) {
+    let called = false;
+    const requestId = `request_00000004${index}`;
+    const result = await processRelayFrame(call(requestId, tool), {
+      async callTool() {
+        called = true;
+        return "unexpected";
+      },
+    });
+    assert.equal(called, false, tool);
+    assert.deepEqual(result, { type: "tool_result", requestId, ok: false, error: `Tool is not approved for assistant transport: ${tool}` });
+  }
 });
 
 test("calls for tools that are switched off get a clear error and never reach the connector", async () => {

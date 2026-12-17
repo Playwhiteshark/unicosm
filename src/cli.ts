@@ -25,6 +25,7 @@ Running (see "Ways to run it" in the README)
 
 Sign-ins (each opens one visible browser window; sign in normally)
   unicosm signin moodle      Moodle (gives the Moodle app token)
+  unicosm signin timetable   add your timetable's calendar (iCal) link
   unicosm signin recordings  Lecture recordings (Panopto)
   unicosm signin union       Students' Union account (UCL only)
   Add --status to check a Moodle sign-in, --forget to delete it.
@@ -71,7 +72,8 @@ async function main(argv: string[]): Promise<void> {
       if (what === "moodle") return runScript("auth/moodle-app.js", flags);
       if (what === "recordings") return runScript("auth/moodle-browser.js", flags);
       if (what === "union") return runScript("auth/union-browser.js", flags);
-      throw new Error("Usage: unicosm signin <moodle|recordings|union>");
+      if (what === "timetable") return (await import("./timetable/local.js")).addTimetableLink(flags);
+      throw new Error("Usage: unicosm signin <moodle|recordings|union|timetable>");
     }
     case "server-push":
       return runScript("hosted/push-state.js", ["push", ...rest]);

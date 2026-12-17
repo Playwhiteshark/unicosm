@@ -120,6 +120,6 @@ SSH key authentication stays end-to-end between OpenSSH and the device; the rela
 - Panopto's CDN and Moodle's S3 file storage go direct and are not routed through the agent. They are not challenged, and piping large downloads through a small device can make transcripts time out.
 - The device must stay powered and connected.
 
-## Multiple runtimes
+## Runtime reconnects
 
-The relay multiplexes several authenticated runtime clients over the one egress agent by rewriting stream IDs per client; the wire format and allowlist are unchanged. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#egress-multiplexing).
+The egress client is the owner's runtime, authenticated with its `RUNTIME_TOKEN`. A reconnecting runtime replaces its previous socket. The relay gives every stream its own wire ID and rewrites stream IDs in both directions, so streams of the replaced socket being closed never collide with the new socket's; the wire format and allowlist are unchanged.

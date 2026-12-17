@@ -17,7 +17,6 @@ import { EgressSocksServer } from "./egress-socks.js";
 import { RemoteSigninSession } from "./remote-signin.js";
 import {
   mintSigninToken,
-  SIGNIN_PATH_PATTERN,
   signinKey,
   signinLink,
   verifySigninToken,
@@ -82,10 +81,6 @@ export function bearerMatches(header: string | undefined, expected: string): boo
 export type HostedRuntimeOptions = {
   runtimeToken: string;
   relayOrigin: string;
-  /** Additional-account runtimes only: binds sign-in links to this account. */
-  accountId?: string | null;
-  /** Relay path serving this account's sign-in page (opaque per-account handle). */
-  signinPath?: string;
   store: StateStore;
   config: AppConfig;
   channel: string;
@@ -168,13 +163,12 @@ export class HostedRuntime {
   }
 
   mintLink(provider: SigninProvider): string {
-    const token = mintSigninToken(this.key, provider, Date.now(), undefined, this.options.accountId ?? null);
-    return signinLink(this.options.relayOrigin, token, this.options.signinPath ?? "/signin");
+    return signinLink(this.options.relayOrigin, mintSigninToken(this.key, provider));
   }
 
   /** Verify a link token for this runtime and consume it (single use). */
   consumeSigninToken(token: string, now: number = Date.now()): ReturnType<typeof verifySigninToken> {
-    const verified = verifySigninToken(this.key, token, now, this.options.accountId ?? null);
+    const verified = verifySigninToken(this.key, token, now);
     if (!verified) return null;
     for (const [nonce, expiresAt] of this.usedSigninNonces) {
       if (expiresAt <= now) this.usedSigninNonces.delete(nonce);
@@ -419,21 +413,12 @@ export async function main(): Promise<void> {
     console.error("UCL Study hosted runtime home-egress SOCKS listener is ready on 127.0.0.1:1080.");
   }
   const config = loadConfig();
-  const accountId = process.env.UCL_ACCOUNT_ID?.trim() || null;
-  if (accountId && !/^[a-z][a-z0-9-]{2,15}$/.test(accountId)) throw new Error("UCL_ACCOUNT_ID is invalid.");
-  const signinPath = process.env.UCL_SIGNIN_PATH?.trim() || "/signin";
-  if (!SIGNIN_PATH_PATTERN.test(signinPath)) throw new Error("UCL_SIGNIN_PATH is invalid.");
-  if (Boolean(accountId) !== (signinPath !== "/signin")) {
-    throw new Error("UCL_ACCOUNT_ID and an account-specific UCL_SIGNIN_PATH must be set together.");
-  }
   const relayOrigin = process.env.UCL_PUBLIC_RELAY_ORIGIN?.trim();
   if (!relayOrigin || !/^https:\/\/[^/]+$/.test(relayOrigin)) {
     throw new Error("UCL_PUBLIC_RELAY_ORIGIN must be set to the relay's https origin (deploy.ps1 sets it).");
   }
   const runtime = new HostedRuntime({
     runtimeToken,
-    accountId,
-    signinPath,
     relayOrigin,
     store: stateStoreFromEnv(),
     config,

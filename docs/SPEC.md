@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Unicosm is an independent, read-only connector that lets AI assistants read a student's own university material: Moodle, plus optional lecture recordings (Panopto), reading lists (Talis), library search (Primo, or Archimed Syracuse catalogues), UCL Discovery and the Students' Union UCL account. It presents one coherent assistant-facing surface without replacing any provider as the source of truth. It comes set up for UCL (the "UCL profile"); other universities use another profile (`UNICOSM_PROFILE`, see the README). It is not affiliated with UCL or Students' Union UCL.
+Unicosm is an independent, read-only connector that lets AI assistants read a student's own university material: Moodle, plus optional lecture recordings (Panopto), the student's timetable (their own calendar link plus Moodle deadlines), reading lists (Talis), library search (Primo, or Archimed Syracuse catalogues), free library study spaces (Springshare LibCal), UCL Discovery and the Students' Union UCL account. It presents one coherent assistant-facing surface without replacing any provider as the source of truth. It comes set up for UCL (the "UCL profile"); other universities use another profile (`UNICOSM_PROFILE`, see the README). It is not affiliated with UCL or Students' Union UCL.
 
 The project should make real study material easier to discover, retrieve and discuss while preserving provider provenance, access boundaries and licensing constraints.
 
@@ -16,6 +16,8 @@ Representative requests:
 - “What is on the reading list for this module?”
 - “Find UCL Library books/papers on this topic.”
 - “Is there an open-access copy I can actually read?”
+- “Where is my next lab, and what's due this week?”
+- “Is there a free group study room in the Science Library at 2pm tomorrow?”
 
 The user should not need to know whether the answer comes from Moodle, Talis, Primo or UCL Discovery before asking the question. The examples below use the UCL profile.
 
@@ -41,7 +43,7 @@ moodle_quiz_results(course_id, quiz_ids?)  # implemented: own quiz-page results,
 moodle_find_activity(query, course_ids?, modnames?)  # implemented: cross-course activity search with own completion
 moodle_resources(course_id)             # implemented: metadata only, opaque file ids
 moodle_fetch_resource / moodle_read_resource(file_id)   # implemented: one explicitly selected file
-moodle_recordings / moodle_recording_transcript  # implemented: Panopto, optional module
+moodle_recordings / moodle_recording_transcript  # implemented: Panopto, optional module (browser session on a computer, Panopto API in the Worker)
 moodle_search(query, course_id?)        # not implemented
 moodle_recent_activity(course_id?, since?)  # not implemented
 moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
@@ -93,9 +95,30 @@ ucl_discovery_search(query, filters?)   # not implemented
 
 Authoritative for the student's own account state (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items), through `union_status` and `union_account_section`. See [`STUDENT-UNION-INTEGRATION.md`](./STUDENT-UNION-INTEGRATION.md).
 
+### Timetable
+
+The student's own calendar feeds (the private iCal link from their university's timetable, or a calendar they already keep it in) are authoritative for scheduled events: lectures, labs, tutorials, rooms. Moodle's calendar is authoritative for their activity deadlines.
+
+```text
+timetable_events(from?, to?, days?, query?, includeDeadlines?, limit?)   # implemented
+timetable_next(query?, after?, includeDeadlines?)                         # implemented
+```
+
+Up to 5 https (or `webcal://`) links, refreshed at most every 30 minutes. Moodle deadlines come from `core_calendar_get_action_events_by_timesort` and need only the Moodle sign-in. A calendar link is a secret and is never shown in full.
+
+### Library study spaces (Springshare LibCal)
+
+The library's public LibCal booking system is authoritative for which rooms, pods and seats are free.
+
+```text
+study_spaces(location?, date?, from?, to?, kind?, minCapacity?, minMinutes?)   # implemented
+```
+
+Read-only: it returns free times and the booking link, and never books. Places and room groups come from the profile's `studySpaces`.
+
 ## Where the tools run
 
-The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer or always-on runtime every tool is available. In the Cloudflare-only way, the relay Worker serves `connector_status`, the Moodle tools except recordings, the Students' Union tools, reading lists, `library_search`, `library_record` (Primo) and `ucl_discovery_record` itself; recordings, transcripts, the document cache tools, `library_suggest` and `library_cite` need a connected computer helper and otherwise say so. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
+The same tool names and result shapes are served wherever Unicosm runs ([`RUN-MODES.md`](./RUN-MODES.md)). On a computer or always-on runtime every tool is available. In the Cloudflare-only way, the relay Worker serves every relay tool itself: `connector_status`, the Moodle tools, the Students' Union tools, the timetable, reading lists, the library tools (`library_record`, `library_suggest` and `library_cite` on Primo), `ucl_discovery_record` and `study_spaces`. Recordings there use the student's own Panopto API client, and `document_search` covers files and transcripts read in the Worker. When the Worker has nothing for a call (recordings not connected, no documents read there, no calendar link) and a computer helper is connected, the call goes to the helper. The routing is described in [`ARCHITECTURE.md`](./ARCHITECTURE.md#relay-worker-built-in-runtime).
 
 ## V1 functional scope
 
@@ -173,7 +196,7 @@ question
   -> answer with source provenance
 ```
 
-A cache may avoid repeated downloads but must remain reconstructable from providers.
+A cache may avoid repeated downloads but must remain reconstructable from providers. On a computer the cache is local; in the Cloudflare-only Worker it is in the student's own Durable Object (see [`SECURITY.md`](../SECURITY.md#worker-document-cache)).
 
 ## Acceptance criteria
 

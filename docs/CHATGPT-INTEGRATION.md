@@ -7,13 +7,13 @@ ChatGPT Chat
   -> public Cloudflare relay (OAuth-protected Streamable HTTP MCP at /mcp)
   -> either: helper on the student's computer or on an always-on machine (outbound WebSocket)
      or:     an always-on `unicosm server` (HTTPS)
-     or:     the relay itself, for most tools (Cloudflare only, no computer)
-  -> Moodle / Students' Union / ReadingLists / Primo / UCL Discovery / document cache
+     or:     the relay itself (Cloudflare only, no computer)
+  -> Moodle / Panopto / Students' Union / timetable / ReadingLists / Primo / LibCal / UCL Discovery / document cache
 ```
 
 ## What the assistant can do
 
-The assistant routes across Moodle, the student's authenticated Students' Union UCL account, reading lists, UCL Explore/Primo, UCL Discovery and the local document cache without the student having to know which provider owns an answer. Example requests:
+The assistant routes across Moodle, lecture recordings, the student's authenticated Students' Union UCL account, their timetable, reading lists, UCL Explore/Primo, library study spaces, UCL Discovery and the document cache without the student having to know which provider owns an answer. Example requests:
 
 - "What courses can you see on my Moodle?"
 - "Is there an announcement about the deadline for this module?"
@@ -22,6 +22,8 @@ The assistant routes across Moodle, the student's authenticated Students' Union 
 - "Read the newest document in this Moodle section and explain it."
 - "Search the documents you've already read for inverse kinematics."
 - "What societies am I a member of?"
+- "Where is my next lab?"
+- "Is there a free group study room in the Science Library this afternoon?"
 
 For personal Union state the assistant prefers authenticated `union_account_section` results over public Students' Union listings. The Union surface is deliberately narrow: memberships, bookings, tickets, orders, courses/training, submissions, elections and saved items. Profile editing, bank details, contact preferences and self-definition are not exposed.
 

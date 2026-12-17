@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Seat Availability - Example Library</title></head>
+<body>
+<!-- Synthetic, trimmed copy of the shape of a LibCal /spaces page for a seat-booked group. -->
+<select class="form-control" name="lid" id="lid" aria-label="Location">
+        <option value="101" >Example Arts Library</option>
+        <option value="102" selected="selected">Example Science Library</option>
+</select>
+<select class="form-control" name="gid" id="gid" aria-label="Category">
+        <option value="2001" selected="selected">Single Study Pods</option>
+        <option value="2002" >Group Study</option>
+        <option value="0" >Show All</option>
+</select>
+<script>
+        var springyPage = {
+            locationId: 102,
+            groupId: 2001,
+            itemId: -1,
+            isSeatBooking: 1,
+            resourceColumnLabel: 'Seat',
+            pageIndex: 0,
+            pageSize: 18,
+        };
+        var resources = [];
+        var resourceNameIdMap = [];
+
+    resources.push({
+        id: 'eid_5101',
+        title: 'Study Pod A',
+        url: '/seat/5101',
+        eid: 700,
+        seatId: 5101,
+        gid: 2001,
+        lid: 102,
+        grouping: 'Single Study Pods',
+        hasInfo: 1,
+        thumbnail: '',
+        capacity: 0,
+        filterIds: [302,690],
+    });
+
+    resourceNameIdMap['eid_5101'] = 'Study Pod A';
+
+    resources.push({
+        id: 'eid_5102',
+        title: 'Study Pod B: Desk \u0027North\u0027',
+        url: '/seat/5102',
+        eid: 700,
+        seatId: 5102,
+        gid: 2001,
+        lid: 102,
+        grouping: 'Single Study Pods',
+        hasInfo: 1,
+        thumbnail: '',
+        capacity: 0,
+        filterIds: [302,690],
+    });
+</script>
+</body>
+</html>

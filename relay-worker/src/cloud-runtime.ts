@@ -84,25 +84,22 @@ async function hmac(key: Uint8Array<ArrayBuffer> | string, message: string): Pro
 }
 
 /**
- * Relay-side check of a sign-in capability before any socket reaches a
- * runtime. Mirrors src/hosted/signin-token.ts: the key derives from that
- * account's own runtime token, so a link minted by runtime A never verifies
- * for runtime B, and the account binding inside the payload must match the
- * route the link was opened on. The runtime re-verifies and enforces single use.
+ * Relay-side check of a sign-in capability before any socket reaches the
+ * runtime. Mirrors src/hosted/signin-token.ts: the key derives from the
+ * runtime token, so only links minted by the configured runtime verify. The
+ * runtime re-verifies and enforces single use.
  */
 export async function verifySigninCapability(
   runtimeToken: string,
   token: string,
-  expectedAccount: string | null,
   now: number = Date.now(),
 ): Promise<boolean> {
-  return (await parseSigninCapability(runtimeToken, token, expectedAccount, now)) !== null;
+  return (await parseSigninCapability(runtimeToken, token, now)) !== null;
 }
 
 export async function parseSigninCapability(
   runtimeToken: string,
   token: string,
-  expectedAccount: string | null,
   now: number = Date.now(),
 ): Promise<{ nonce: string; expiresAt: number } | null> {
   if (token.length > 512) return null;
@@ -128,20 +125,20 @@ export async function parseSigninCapability(
   }
   if (typeof record.e !== "number" || record.e <= now) return null;
   if (typeof record.n !== "string" || record.n.length === 0) return null;
-  const bound = typeof record.a === "string" ? record.a : null;
-  if (bound !== expectedAccount) return null;
+  // Links bound to an account ("a") came from per-account runtimes, which no
+  // longer exist; only the owner's unbound links are accepted.
+  if (record.a !== undefined) return null;
   return { nonce: record.n, expiresAt: record.e };
 }
 
 /**
- * Bridge the sign-in page's WebSocket to one account's runtime /signin
- * WebSocket. The first client frame must carry a capability that verifies for
- * this account before the relay opens anything upstream.
+ * Bridge the sign-in page's WebSocket to the runtime's /signin WebSocket. The
+ * first client frame must carry a capability that verifies for this runtime
+ * before the relay opens anything upstream.
  */
 export async function proxySigninSocket(
   request: Request,
   runtime: CloudRuntimeTarget | null,
-  expectedAccount: string | null,
   /** Durable single-use check; survives runtime restarts and scale-to-zero. */
   consumeNonce?: (nonce: string, expiresAt: number) => Promise<boolean>,
 ): Promise<Response> {
@@ -230,7 +227,7 @@ export async function proxySigninSocket(
     state = "connecting";
     void (async () => {
       const capability = typeof token === "string"
-        ? await parseSigninCapability(runtime.RUNTIME_TOKEN, token, expectedAccount)
+        ? await parseSigninCapability(runtime.RUNTIME_TOKEN, token)
         : null;
       const valid = capability !== null
         && (!consumeNonce || await consumeNonce(capability.nonce, capability.expiresAt));
@@ -247,8 +244,7 @@ export async function proxySigninSocket(
   return new Response(null, { status: 101, webSocket: client });
 }
 
-export function signinPage(socketPath = "/signin/ws"): Response {
-  if (!/^\/signin(\/a\/[A-Za-z0-9_-]{22,64})?\/ws$/.test(socketPath)) throw new Error("Invalid sign-in socket path.");
+export function signinPage(): Response {
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const html = `<!doctype html>
 <html lang="en">
@@ -306,7 +302,7 @@ export function signinPage(socketPath = "/signin/ws"): Response {
   if (!token) { setStatus("This link is incomplete. Ask the assistant for a new sign-in link."); return; }
 
   let width = 400, height = 760, finished = false;
-  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + ${JSON.stringify(socketPath)});
+  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/signin/ws");
   const send = (message) => { if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
   socket.onopen = () => { send({ type: "auth", token }); setStatus("Starting your cloud browser..."); };
   socket.onmessage = (event) => {

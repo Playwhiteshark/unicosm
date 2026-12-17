@@ -12,7 +12,7 @@ The connector's helper connects outward to:
 wss://<relay-host>/device
 ```
 
-The Worker holds no provider credentials. Provider execution, Moodle browser state, Students' Union UCL browser state and the disposable document cache stay on the paired machine (or on your always-on server).
+With a paired helper or always-on server, the Worker holds no provider credentials: provider execution, Moodle browser state, Students' Union UCL browser state and the disposable document cache stay on that machine. (The Cloudflare-only way keeps sign-ins and a document cache in the Worker's own `StudentVault`; see [`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer).)
 
 ## What is deployed
 

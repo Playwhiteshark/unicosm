@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build-test:
+    # Not in a copy made by the Deploy button (forks still run it).
+    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +48,8 @@ jobs:
           test -f "$UNICOSM_HOME/settings.env"
 
   hosted-image:
+    # Not in a copy made by the Deploy button (forks still run it).
+    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +66,8 @@ jobs:
           xvfb-run -a node dist/chatgpt/hosted-preflight.js --launch-browser
 
   cloud-run-image:
+    # Not in a copy made by the Deploy button (forks still run it).
+    if: github.repository == 'Playwhiteshark/unicosm' || github.event.repository.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

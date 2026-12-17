@@ -44,6 +44,8 @@ Unicosm
         +-- or Archimed Syracuse -> public JSON search service HTTP
         +-- ReadingLists@UCL -> public Talis HTTP
         +-- UCL Discovery -> public record/OA-file HTTP
+        +-- Timetable -> the student's calendar links (ical.js) + Moodle deadlines
+        +-- Study spaces -> public Springshare LibCal availability (read-only)
 ```
 
 ## Public MCP boundary
@@ -77,6 +79,15 @@ library_cite        (Primo only)
 
 ucl_discovery_record
 ucl_discovery_fetch_open_file
+
+union_status
+union_account_overview   (local only; not on the relay allowlist)
+union_account_section
+
+timetable_events
+timetable_next
+
+study_spaces
 ```
 
 There is no generic browser automation tool, generic URL fetcher, generic child-MCP proxy, provider write surface or MCP cache-delete tool. Cache reset is an explicit local CLI operation.
@@ -89,7 +100,7 @@ There is no generic browser automation tool, generic URL fetcher, generic child-
 2. otherwise, if dedicated browser authentication state exists, use `BrowserMoodleClient`;
 3. otherwise return a setup error pointing to `unicosm signin moodle`.
 
-`moodle_recordings` and `moodle_recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. Both transports return the same result shapes, with `transport` saying which produced them.
+On a computer, `moodle_recordings` and `moodle_recording_transcript` always use the browser session (Panopto is an LTI launch the app API does not expose) and are registered only when the `recordings` module is enabled. The Cloudflare Worker uses Panopto's own REST API instead (see [Relay Worker built-in runtime](#relay-worker-built-in-runtime)). Both transports return the same result shapes, with `transport` saying which produced them.
 
 ## Browser-session transport
 
@@ -240,6 +251,7 @@ moodle_fetch/read_resource       -> webservice/pluginfile.php (site pluginfile p
 moodle_announcements             -> mod_forum_get_forums_by_courses (news forum), mod_forum_get_forum_discussions
 moodle_course_grades             -> gradereport_user_get_grade_items (+ coverage from course contents)
 moodle_quiz_results              -> mod_quiz_get_quizzes_by_courses, mod_quiz_get_user_attempts, mod_quiz_get_user_best_grade
+timetable deadlines              -> core_calendar_get_action_events_by_timesort
 ```
 
 These are the official mobile-service functions the browser transport cannot reach through AJAX, so the token transport also needs no page parsing for grades and quizzes. `fileId`s live for one hour and store token-free URLs; the token is added only to the download request. A course where students cannot see grades (`nopermissiontoviewgrades`) returns `status: "unavailable"`.
@@ -255,6 +267,7 @@ The RSS token visible in UCL Moodle is never accepted as a Web Services token su
 - Moodle sesskey: browser page/context only; never returned.
 - opaque Moodle browser fileId: short-lived process-local handle; never cached.
 - `<settings folder>/document-cache`: derived extracted text/provenance; disposable and never committed.
+- `<settings folder>/timetable.json`: the student's calendar links (secrets; file mode 0600); never committed.
 
 Removing both browser auth artifacts causes a clean auth-required failure; signing in again restores access.
 
@@ -292,7 +305,7 @@ On the token transport the same report comes from `gradereport_user_get_grade_it
 
 ### Moodle quiz results
 
-`moodle_quiz_results(courseId, quizIds?)` checks the course against the enrolled list. It then accepts only quiz activities that are visible in that course's state; any other ID is refused with the list of unknown IDs. Without `quizIds` it reads the course's visible quizzes, at most 10 per call with a warning when there are more. Each quiz is one paced, Cloudflare-aware load of `/mod/quiz/view.php?id=<cmid>` through the same session checks as the grade report. Moodle's student quiz services (`mod_quiz_get_user_attempts`, `mod_quiz_get_user_best_grade`, `mod_quiz_get_quizzes_by_courses`) are mobile-service only, without `ajax`. The tool never follows start, continue, submit or review links. A review page can contain question content, and starting an attempt would change state.
+`moodle_quiz_results(courseId, quizIds?)` checks the course against the enrolled list. It then accepts only quiz activities that are visible in that course's state; any other ID is refused with the list of unknown IDs. Without `quizIds` it reads the course's visible quizzes: all of them on the token transport on a computer, at most 10 per call on the browser transport (paced page loads) and in the Cloudflare Worker (Workers Free allows 50 outside requests per call), with a warning naming how to read the rest. Each quiz is one paced, Cloudflare-aware load of `/mod/quiz/view.php?id=<cmid>` through the same session checks as the grade report. Moodle's student quiz services (`mod_quiz_get_user_attempts`, `mod_quiz_get_user_best_grade`, `mod_quiz_get_quizzes_by_courses`) are mobile-service only, without `ajax`. The tool never follows start, continue, submit or review links. A review page can contain question content, and starting an attempt would change state.
 
 `src/moodle/quiz.ts` uses the same extractor/parser split as the grade report. It reads:
 
@@ -332,32 +345,56 @@ The tool posts, replies, subscribes and marks nothing, and stores nothing. Moodl
 
 Broad scholarly discovery starts with Primo. The Discovery adapter handles a known public repository record and one explicitly selected same-host OA file; it is not a generic URL fetcher.
 
+### Timetable
+
+`src/timetable/service.ts` is runtime-agnostic and shared by the local server (`local.ts`) and the Worker (`relay-worker/src/builtin/timetable.ts`); each supplies where the links and the parsed cache live. It fetches each calendar link (https only, `webcal://` rewritten, 5 MB cap, 20 s timeout, at most 5 links), expands events from 30 days back to 200 days ahead with `ical.js` (`src/timetable/ical.ts`: repeats, EXDATEs, moved and cancelled occurrences, named time zones), and caches at most 2,000 occurrences, refreshed when 30 minutes old or when the links change. Each event gets a kind (lecture, lab, tutorial, ...) and a module code guessed from its title. Moodle deadlines are fetched per call from `core_calendar_get_action_events_by_timesort` when a Moodle app token is available. A failing link or Moodle call becomes a note in the answer, so the other source still comes back. Errors name a link only by its host.
+
+On a computer the links are in `<settings folder>/timetable.json` (`unicosm signin timetable`), `UNICOSM_TIMETABLE_FILE` or `UNICOSM_TIMETABLE_URL`, and the parsed cache is in memory. In the Worker both are in the `StudentVault`.
+
+### Study spaces (Springshare LibCal)
+
+`src/library/libcal.ts` is a fetch-only client for two public LibCal paths: `GET /spaces?lid=&gid=` (an HTML page whose inline script lists a location's groups and bookable items) and `POST /spaces/availability/grid` (JSON slots). It refuses any other path, never calls the booking endpoints, drops slot checksums (booking tokens) while parsing, caps response sizes and item counts, and does not retry a 403 or 429. `src/library/study-spaces.ts` turns a request into location/group pairs from the profile's `studySpaces` (every pair for `location: "all"`), checks them 4 at a time, caches room lists for 24 hours and grids for 5 minutes in memory, merges free slots into blocks filtered by time, capacity and length, and returns them with the booking link. The same code runs in the Worker (`builtin/public.ts`), which passes `maxGroupsPerCall: 4` and `maxPages: 3` to stay within Workers Free's 50 outside requests per call; groups beyond the cap are named under `skipped`. On a computer there is no group cap and LibCal's default of 5 grid pages per group applies.
+
 ## Relay Worker built-in runtime
 
 For the Cloudflare-only way to run it ([`RUN-MODES.md`](./RUN-MODES.md#cloudflare-only-no-computer)), the relay Worker answers tools itself from [`relay-worker/src/builtin/`](../relay-worker/src/builtin). It reuses runtime-agnostic connector code rather than a second implementation: `MoodleWsClient`/`TokenMoodleClient` with the same `READ_ONLY_FUNCTIONS` allowlist, the Talis and UCL Discovery providers, the Syracuse client and the Moodle app-link parser (`src/auth/moodle-app-token-parse.ts`). Primo is called through Primo VE's public REST search API directly, because the Python child cannot run in a Worker.
 
-Routing for the owner account, in the relay's `forward` (`relay-worker/src/index.ts`):
+A relay serves one student, the owner account. The reviewer demo grant gets synthetic fixtures, and a grant for any other account is refused (`relay-worker/src/grant-route.ts`). Routing for the owner, in the relay's `forward` (`relay-worker/src/index.ts`):
 
 ```text
 tool call
   -> RUNTIME_URL set?                 -> always-on runtime
   -> runBuiltin (builtin/runtime.ts)  -> answered in the Worker when a university is chosen
-                                         and the tool is a Moodle, Union or public tool
   -> DeviceSession WebSocket          -> computer helper, if connected
-  -> otherwise                        -> "needs Unicosm running on a computer" for helper-only tools
+  -> otherwise                        -> the helper's "device is offline" error; for Moodle,
+                                         Union and timetable tools with a pointer to /setup
 ```
 
-`HELPER_ONLY_TOOLS` (recordings, transcripts, `document_search`, `document_cache_status`, `library_suggest`, `library_cite`) always skip the Worker. With no university chosen, every call goes to the helper as before.
+There is no list of tools only the helper can answer. `runBuiltin` hands a call to a connected helper when the Worker has nothing of its own for it: no working Moodle or Union sign-in, no Panopto connection for recordings, no documents read in the Worker for the document tools, or neither a calendar link nor Moodle for the timetable. Without a connected helper the Worker answers itself, with a setup link where something is missing. With no university chosen, every call goes to the helper.
 
 Inside the Worker:
 
-- **Sign-ins** live in the `StudentVault` Durable Object, one per account (see [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker)). Moodle file IDs are opaque and short-lived as on a computer, and are kept in the vault between requests.
-- **Moodle** tools call Moodle's web services with the app token. `moodle_read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters. Nothing is cached.
+- **Sign-ins** live in the owner's `StudentVault` Durable Object (see [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker)): Moodle, the Union, the Panopto API client, timetable links. Moodle file IDs are opaque and short-lived as on a computer, and are kept in the vault between requests.
+- **Moodle** tools call Moodle's web services with the app token. `moodle_read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters.
+- **Document cache** (`documents.ts`): the text of each file read with `moodle_read_resource`, and of each recording transcript, is stored in SQLite tables with an FTS5 index (Porter stemming, BM25 ranking) inside the same Durable Object, split into passages of about 1,600 characters with their nearest heading. At most 300 documents and 40 million characters; the oldest are dropped first. `document_search` and `document_cache_status` read it; a failed write never fails the read. See [`SECURITY.md`](../SECURITY.md#worker-document-cache).
+- **Lecture recordings** (`panopto.ts`) use Panopto's REST API with the student's own API client: OAuth authorization code with the client secret and a one-time state, no PKCE because Panopto refuses it for this client type (scopes `openid api offline_access`) redirecting back to `/setup/recordings/callback`, the refresh token kept in the vault. A course's folder is found by searching Panopto folders for the Moodle course code or name (`/api/v1/folders/search`; kept 7 days), its sessions are listed newest first (at most 6 pages, the newest 150 recordings, per call; an `olderNotListed` field says when there are more), and captions come from `GenerateSRT.ashx` after `/api/v1/auth/legacyLogin` turns the token into a Panopto session. The course is checked against the enrolled Moodle courses first. Needs `panoptoUrl` in the profile.
 - **Students' Union** pages are read with plain HTTPS and the stored session cookies, the same account sections as the local module, text capped at 40,000 characters. Refreshed cookies are written back to the vault.
-- **Public modules**: reading lists (Talis), library search (Primo VE, or Syracuse) and `library_record` (Primo), and UCL Discovery records, as the profile switches them on.
-- **`/setup` pages** (`pages.ts`) choose the university and run the sign-ins; a daily cron trigger checks the Moodle token and keeps the union session in use.
+- **Timetable** (`timetable.ts`): the shared timetable service with the links and parsed cache in the vault and Moodle deadlines through the app token.
+- **Public modules** (`public.ts`): reading lists (Talis), library search (Primo VE, or Syracuse), `library_record`, `library_suggest` (Primo VE's public `suggest`) and `library_cite` (Primo; formatted by `src/library/citations.ts`, a port of primo-mcp-server's formatter, at most 50 records looked up 5 at a time), UCL Discovery records and `study_spaces`, as the profile switches them on.
+- **`/setup` pages** (`pages.ts`) choose the university and run the sign-ins: Moodle, the Union and the timetable link ("Sign in to everything" runs them in turn), and recordings as a separate step. A daily cron trigger checks the Moodle token, keeps the union session in use and refreshes the Panopto token.
 
 It is configured for the Workers Free plan (10 ms CPU and 50 subrequests per request at the time of writing).
+
+## Update notices
+
+[`src/updates.ts`](../src/updates.ts) runs on Node and in the Worker (it needs only `fetch`). `versionStatus(current, runtime)` returns `{ version }`, plus an `update` string with that runtime's steps when the latest release is newer. `latestReleaseVersion` makes one `HEAD` request to `https://github.com/Playwhiteshark/unicosm/releases/latest` with `redirect: "manual"` and a 3-second timeout, takes the tag from the `Location` header, and remembers the answer in module memory for 12 hours, or for 1 hour when the check failed ("unknown"). `compareVersions` orders `X.Y.Z` numerically, with a pre-release before its release.
+
+- On a computer, `connector_status` (`src/index.ts`) spreads `versionStatus(<package version>, "computer")` into its answer; the steps are `npx -y unicosm-mcp@latest setup` or `npm install -g unicosm-mcp@latest`.
+- In the Worker, the built-in `connector_status` (`relay-worker/src/builtin/runtime.ts`) and the `/setup` dashboard (`pages.ts`) use `versionStatus(UNICOSM_VERSION, "worker")`, where `builtin/version.ts` reads the version from the repository's root `package.json` at build time; the steps point to the copy's Update Unicosm workflow.
+- `UNICOSM_UPDATE_CHECK` set to `off`, `false`, `0` or `no` skips the request.
+- Both servers' instructions ask the assistant to pass an `update` notice on once.
+
+The Deploy button's copies are updated by `scripts/update-from-release.mjs` through `.github/workflows/update-unicosm.yml`; see [`RUN-MODES.md`](./RUN-MODES.md#updating-a-worker-deployed-with-the-button).
 
 ## Metadata versus content
 
@@ -365,8 +402,8 @@ Provider discovery/structure and full content remain separate:
 
 - course/resource tools enumerate metadata first;
 - only explicit fetch/read tools transfer selected full content;
-- successful explicit reads may create local derived cache entries;
-- `document_search` searches only that already-derived local corpus;
+- successful explicit reads may create derived cache entries (local on a computer, in the student's own Durable Object in the Worker);
+- `document_search` searches only that already-derived corpus;
 - no cache/search action silently expands the provider fetch set.
 
 ## Repository shape
@@ -374,13 +411,15 @@ Provider discovery/structure and full content remain separate:
 ```text
 src/
 ├── cli.ts            the `unicosm` command
-├── index.ts, config.ts, load-settings.ts, paths.ts, status.ts
+├── index.ts, config.ts, load-settings.ts, paths.ts, profiles.ts, status.ts
+├── updates.ts        "is there a newer release?" for connector_status and /setup
 ├── modes/            the three ways to run it (local, helper, server)
 ├── setup/            guided setup (`unicosm setup`)
 ├── auth/             sign-in commands and verification scripts
 ├── browser/          shared browser lifecycle and proxy selection
 ├── moodle/           token (web service) and browser transports, grades, quizzes, announcements
-├── library/          runtime-agnostic library catalogue clients (Syracuse)
+├── library/          runtime-agnostic clients: Syracuse, LibCal study spaces, Primo citation formatting
+├── timetable/        calendar parsing (ical.js) and the timetable service
 ├── providers/        Moodle, Primo, Syracuse, Talis, UCL Discovery adapters
 ├── union/            Students' Union account reader
 ├── documents/        extraction
@@ -391,4 +430,6 @@ src/
 relay-worker/src/     Cloudflare relay (OAuth, device/runtime routing)
 └── builtin/          tools the Worker answers itself (Cloudflare only)
 wrangler.jsonc        root Worker config for the "Deploy to Cloudflare" button
+scripts/              build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
+.github/workflows/    CI, and update-unicosm.yml (run by hand in a button-made copy)
 ```

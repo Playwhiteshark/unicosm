@@ -23,15 +23,11 @@ export function mintSigninToken(
   provider: SigninProvider,
   now: number = Date.now(),
   ttlMs: number = SIGNIN_LINK_TTL_MS,
-  accountId: string | null = null,
 ): string {
   const payload = Buffer.from(JSON.stringify({
     p: provider,
     e: now + ttlMs,
     n: crypto.randomBytes(9).toString("base64url"),
-    // Additional accounts bind each link to their own account ID; the owner
-    // runtime leaves it out so existing owner links keep their shape.
-    ...(accountId ? { a: accountId } : {}),
   })).toString("base64url");
   const signature = crypto.createHmac("sha256", key).update(payload).digest("base64url");
   return `${payload}.${signature}`;
@@ -41,7 +37,6 @@ export function verifySigninToken(
   key: Buffer,
   token: string,
   now: number = Date.now(),
-  expectedAccountId: string | null = null,
 ): { provider: SigninProvider; expiresAt: number; nonce: string } | null {
   if (token.length > 512) return null;
   const [payload, signature, extra] = token.split(".");
@@ -70,8 +65,9 @@ export function verifySigninToken(
   if (!SIGNIN_PROVIDERS.includes(provider as SigninProvider)) return null;
   if (typeof expiresAt !== "number" || expiresAt <= now) return null;
   if (typeof nonce !== "string" || nonce.length === 0) return null;
-  const bound = typeof record.a === "string" ? record.a : null;
-  if (bound !== expectedAccountId) return null;
+  // Links bound to an account ("a") came from per-account runtimes, which no
+  // longer exist; only unbound links are valid.
+  if (record.a !== undefined) return null;
   return { provider: provider as SigninProvider, expiresAt, nonce };
 }
 
@@ -80,11 +76,8 @@ export function verifySigninToken(
  * server, so it does not appear in relay or Cloud Run request logs. The page
  * sends it as the first WebSocket message instead.
  */
-export const SIGNIN_PATH_PATTERN = /^\/signin(\/a\/[A-Za-z0-9_-]{22,64})?$/;
-
-export function signinLink(publicRelayOrigin: string, token: string, signinPath = "/signin"): string {
-  if (!SIGNIN_PATH_PATTERN.test(signinPath)) throw new Error("Invalid sign-in path.");
-  const url = new URL(signinPath, publicRelayOrigin);
+export function signinLink(publicRelayOrigin: string, token: string): string {
+  const url = new URL("/signin", publicRelayOrigin);
   url.hash = `t=${token}`;
   return url.toString();
 }

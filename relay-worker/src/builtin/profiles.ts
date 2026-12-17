@@ -1,5 +1,6 @@
 import euBusinessSchool from "../../../profiles/eu-business-school.json";
 import ucl from "../../../profiles/ucl.json";
+import type { StudySpacesProfile } from "../../../src/library/study-spaces.js";
 import type { SiteChoice } from "./vault.js";
 
 /**
@@ -17,6 +18,11 @@ export interface WorkerProfile {
   library?: { type?: string; baseUrl: string; vid?: string; institutionName?: string; tab?: string; scope?: string };
   discoveryUrl?: string;
   unionUrl?: string;
+  studySpaces?: StudySpacesProfile;
+  /** The Panopto site for lecture recordings, e.g. https://example.cloud.panopto.eu. */
+  panoptoUrl?: string;
+  /** Where the student copies their timetable's calendar link. */
+  timetable?: { help?: string; url?: string };
   /** Path that starts the union site's university sign-in; found on the login page when not set. */
   unionSigninPath?: string;
 }
@@ -45,7 +51,7 @@ export function resolveProfile(env: ProfileEnv, site: SiteChoice | undefined): W
   }
   const moodleUrl = profile?.moodleUrl ?? site?.moodleUrl ?? env.MOODLE_URL?.trim();
   if (!profile && !moodleUrl) return null;
-  profile ??= { id: "moodle", name: "Moodle", modules: [] };
+  profile ??= { id: "moodle", name: "Moodle", modules: ["timetable"] };
   if (moodleUrl) profile.moodleUrl = moodleUrl.replace(/\/+$/, "");
   profile.timeZone = profile.timeZone ?? site?.timeZone ?? env.TIME_ZONE ?? "UTC";
   return profile;
@@ -58,5 +64,6 @@ export function moduleOn(profile: WorkerProfile | null, name: string): boolean {
   if (name === "readinglists") return Boolean(profile.readingListsUrl);
   if (name === "library") return Boolean(profile.library?.baseUrl);
   if (name === "discovery") return Boolean(profile.discoveryUrl);
+  if (name === "studyspaces") return Boolean(profile.studySpaces);
   return true;
 }

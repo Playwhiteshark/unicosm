@@ -5,7 +5,7 @@
 .DESCRIPTION
   Reads the token written by `npm run auth:moodle-app` (UCL_MOODLE_APP_TOKEN_FILE,
   default .local/moodle-app-token.json), adds it as a new version of the secret
-  ucl-moodle-token (or ucl-moodle-token-<AccountId>), grants the runtime's service
+  ucl-moodle-token, grants the runtime's service
   account access, and updates the service so UCL_MOODLE_TOKEN comes from it.
   The token goes to gcloud through a temporary file that is deleted at once; it is
   never printed. Run it again after signing in again when the token expires.
@@ -17,7 +17,6 @@
 param(
   [Parameter(Mandatory = $true)][string]$ProjectId,
   [string]$Region = "europe-west1",
-  [string]$AccountId = "",
   [string]$TokenFile = ""
 )
 $ErrorActionPreference = "Stop"
@@ -35,9 +34,8 @@ function Test-Gcloud {
   return $LASTEXITCODE -eq 0
 }
 
-if ($AccountId -and $AccountId -notmatch '^[a-z][a-z0-9-]{2,15}$') { throw "AccountId must match ^[a-z][a-z0-9-]{2,15}$." }
-$service = if ($AccountId) { "ucl-rt-$AccountId" } else { "ucl-study-runtime" }
-$secret = if ($AccountId) { "ucl-moodle-token-$AccountId" } else { "ucl-moodle-token" }
+$service = "ucl-study-runtime"
+$secret = "ucl-moodle-token"
 $serviceAccount = "$service@$ProjectId.iam.gserviceaccount.com"
 if (-not $TokenFile) { $TokenFile = if ($env:UCL_MOODLE_APP_TOKEN_FILE) { $env:UCL_MOODLE_APP_TOKEN_FILE } else { ".local/moodle-app-token.json" } }
 if (-not (Test-Path $TokenFile)) { throw "No token file at $TokenFile. Run: npm run auth:moodle-app" }

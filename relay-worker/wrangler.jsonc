@@ -60,6 +60,8 @@
   "secrets": {
     "required": ["DEVICE_TOKEN", "PAIRING_SECRET", "REVIEWER_PAIRING_SECRET"]
   },
+  // Keep variables set in the Cloudflare dashboard when the relay is deployed again.
+  "keep_vars": true,
   "vars": {
     "DEV_ACCOUNT_ID": "local_account"
   }

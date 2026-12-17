@@ -4,7 +4,7 @@
 
 This is a worked example of running Unicosm as an always-on server (`unicosm server`, [`RUN-MODES.md`](./RUN-MODES.md) mode 3b), so assistants keep answering when the student's own computer is off, at close to $0 a month. Google Cloud Run with scale-to-zero stays within the free tier for one student. Nothing in the program depends on Google: any host that serves HTTPS and can run the container works the same way. An Oracle Cloud Always Free VM is another option (an earlier plan, kept in [`history/OCI-HOSTED-SPIKE.md`](./history/OCI-HOSTED-SPIKE.md)).
 
-If lecture recordings aren't needed, the relay Worker alone is enough and nothing has to run on Google: see [Cloudflare only](./RUN-MODES.md#cloudflare-only-no-computer). It reads Moodle with the app token and the Students' Union with session cookies over plain HTTPS.
+The relay Worker alone may be enough, with nothing running on Google: see [Cloudflare only](./RUN-MODES.md#cloudflare-only-no-computer). It reads Moodle with the app token, the Students' Union with session cookies over plain HTTPS, and lecture recordings through Panopto's API where the university lets students create a Panopto API client. This runtime is for the browser-based recordings route, where that isn't possible.
 
 What does not work:
 
@@ -102,7 +102,7 @@ unicosm signin moodle
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\cloud-run\set-moodle-token.ps1 -ProjectId <your-project>
 ```
 
-The token goes into the Secret Manager secret `ucl-moodle-token` (`ucl-moodle-token-<account>` with `-AccountId`) and the service gets it as `UCL_MOODLE_TOKEN`. Later `deploy.ps1` runs pick the secret up automatically. Rerun both commands when the token expires.
+The token goes into the Secret Manager secret `ucl-moodle-token` and the service gets it as `UCL_MOODLE_TOKEN`. Later `deploy.ps1` runs pick the secret up automatically. Rerun both commands when the token expires.
 
 `unicosm server-push` copies cookies for UCL, Students' Union and Microsoft sign-in hosts from the connector's own dedicated profiles, never the normal browser profile. It prints counts and domains only.
 
@@ -144,7 +144,3 @@ Then rotate the runtime token: delete the secret and re-run `deploy.ps1`, which 
 - **Microsoft passkey prompts** cannot work in a remote browser, so the hosted browser hides WebAuthn and Microsoft falls back to the password and MFA flow.
 - **Moodle display modes.** Embedded resources and force-download resources (for example PPTX) are both handled.
 - **Not covered by automated checks:** silent refresh after a cloud Moodle session expires, and Students' Union sign-in from the cloud IP.
-
-## Additional student accounts
-
-`deploy.ps1 -AccountId <id>` deploys an isolated runtime for another consenting student (own service, bucket, service account and token secret; never writes `.env` or owner relay secrets). See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md).

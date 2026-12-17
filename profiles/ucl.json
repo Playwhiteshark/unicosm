@@ -2,7 +2,7 @@
   "name": "UCL",
   "moodleUrl": "https://moodle.ucl.ac.uk",
   "timeZone": "Europe/London",
-  "modules": ["recordings", "union", "readinglists", "library", "discovery"],
+  "modules": ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"],
   "readingListsUrl": "https://ucl.rl.talis.com",
   "library": {
     "baseUrl": "https://ucl.primo.exlibrisgroup.com/primaws/rest/pub",
@@ -13,5 +13,29 @@
   },
   "discoveryUrl": "https://discovery.ucl.ac.uk",
   "unionUrl": "https://studentsunionucl.org",
+  "panoptoUrl": "https://ucl.cloud.panopto.eu",
+  "timetable": {
+    "help": "In UCL's online timetable, open your personal timetable, choose Sync Calendar, then Copy URL. It is the same link you may already have added to Google Calendar or Outlook.",
+    "url": "https://timetable.ucl.ac.uk"
+  },
+  "studySpaces": {
+    "type": "libcal",
+    "baseUrl": "https://library-calendars.ucl.ac.uk",
+    "bookingUrl": "https://library-calendars.ucl.ac.uk/r",
+    "advanceDays": 3,
+    "locations": [
+      { "lid": 702, "name": "Bartlett Library", "groups": [{ "gid": 7706, "name": "Group Study" }] },
+      { "lid": 1140, "name": "Cruciform Hub", "groups": [{ "gid": 5417, "name": "Group Study" }] },
+      { "lid": 701, "name": "Institute of Archaeology Library", "groups": [{ "gid": 3183, "name": "Study Space" }, { "gid": 5418, "name": "Group Study" }] },
+      { "lid": 1143, "name": "Institute of Education Library", "groups": [{ "gid": 1855, "name": "Study Space" }, { "gid": 2472, "name": "PC Desk" }, { "gid": 2530, "name": "Study Pod" }, { "gid": 3897, "name": "Group Study" }] },
+      { "lid": 1778, "name": "Royal Free Hospital Medical Library", "groups": [{ "gid": 6501, "name": "Study Pods" }, { "gid": 6506, "name": "Meeting Rooms" }] },
+      { "lid": 692, "name": "Science Library", "groups": [{ "gid": 5420, "name": "Single Study Pods" }, { "gid": 5421, "name": "Group Study" }] },
+      { "lid": 1112, "name": "SSEES Library", "groups": [{ "gid": 5427, "name": "Group Study" }] },
+      { "lid": 872, "name": "Student Centre", "groups": [{ "gid": 1497, "name": "Study Space" }, { "gid": 2529, "name": "PC Desk" }, { "gid": 5428, "name": "Group Study" }, { "gid": 5429, "name": "Single Study Pods (7 hour limit)" }, { "gid": 8544, "name": "Single Study Pods (2 hour limit)" }, { "gid": 9160, "name": "Hub/Docking Monitor Desk" }] },
+      { "lid": 2700, "name": "Graduate Hub (postgraduates only)", "groups": [{ "gid": 5560, "name": "Group Study" }] },
+      { "lid": 1873, "name": "Joint Library of Ophthalmology", "groups": [{ "gid": 6132, "name": "Study Pods" }] },
+      { "lid": 3438, "name": "UCL East Library (Marshgate)", "groups": [{ "gid": 7723, "name": "Single Study Pod" }, { "gid": 7724, "name": "Group Study Room" }] }
+    ]
+  },
   "egressHosts": ["ucl.ac.uk", "panopto.eu", "studentsunionucl.org"]
 }

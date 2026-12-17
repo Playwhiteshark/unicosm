@@ -33,6 +33,8 @@ const MODULE_TEXT: Record<OptionalProvider, string> = {
   readinglists: "Reading lists (Talis Aspire)",
   library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
+  timetable: "Timetable from your own calendar link, plus Moodle deadlines",
+  studyspaces: "Free library study spaces (group rooms, pods), read-only",
 };
 
 /** How setup describes a module for this profile. */
@@ -44,7 +46,8 @@ export function moduleText(name: OptionalProvider, profile: UniversityProfile): 
 /** Modules a profile can offer: recordings anywhere, the rest only where the profile gives their address. */
 export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
   return OPTIONAL_PROVIDERS.filter((name) => {
-    if (name === "recordings") return true;
+    if (name === "recordings" || name === "timetable") return true;
+    if (name === "studyspaces") return Boolean(profile.studySpaces);
     if (name === "union") return Boolean(profile.unionUrl);
     if (name === "readinglists") return Boolean(profile.readingListsUrl);
     if (name === "library") return Boolean(profile.library);
@@ -52,13 +55,23 @@ export function supportedModules(profile: UniversityProfile): OptionalProvider[]
   });
 }
 
+function packageVersion(root: string): string {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version: string }).version;
+  } catch {
+    return "latest";
+  }
+}
+
 /** How an assistant on this computer should start the connector. */
-export function launchCommand(root = packageRoot(), platform: NodeJS.Platform = process.platform): LaunchCommand {
-  // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead.
+export function launchCommand(root = packageRoot(), platform: NodeJS.Platform = process.platform, version = packageVersion(root)): LaunchCommand {
+  // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead,
+  // pinned to this version (npx keeps using a cached copy of an unversioned name; setup from a newer release moves the pin).
   if (/[\\/]_npx[\\/]/.test(root)) {
+    const spec = `unicosm-mcp@${version}`;
     return platform === "win32"
-      ? { command: "cmd", args: ["/c", "npx", "-y", "unicosm-mcp", "serve"] }
-      : { command: "npx", args: ["-y", "unicosm-mcp", "serve"] };
+      ? { command: "cmd", args: ["/c", "npx", "-y", spec, "serve"] }
+      : { command: "npx", args: ["-y", spec, "serve"] };
   }
   return { command: process.execPath, args: [path.join(root, "dist", "cli.js"), "serve"] };
 }
@@ -189,6 +202,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (await prompt.yes("Sign in to Moodle now?", true)) runSelf(["signin", "moodle"]);
     if (modules.includes("recordings") && await prompt.yes("Sign in for lecture recordings now?", true)) runSelf(["signin", "recordings"]);
     if (modules.includes("union") && await prompt.yes("Sign in to the Students' Union now?", true)) runSelf(["signin", "union"]);
+    if (modules.includes("timetable") && await prompt.yes("Add your timetable's calendar link now?", true)) runSelf(["signin", "timetable"]);
   }
 
   const launch = launchCommand();

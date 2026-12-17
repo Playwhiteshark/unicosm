@@ -1,0 +1,53 @@
+# Brings a Unicosm release into a copy of this repository made by the
+# "Deploy to Cloudflare" button. It comes with the copy, so there is nothing to
+# set up: on GitHub (the app or the website), open the copy, then Actions,
+# then Update Unicosm, then Run workflow. Cloudflare's Workers Builds deploys
+# the pushed update; sign-ins stay, because they live in the Worker's own
+# storage. It runs only when started by hand.
+name: Update Unicosm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to update to, like v0.4.0. Leave empty for the latest."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-unicosm
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Only in a copy, never in Unicosm's own repository.
+    if: github.repository != 'Playwhiteshark/unicosm'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Bring in the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: node scripts/update-from-release.mjs "$REQUESTED_VERSION"
+      - name: Commit and push
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          version="$(node -p "require('./package.json').version")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Update Unicosm to v${version}"
+          git push

@@ -141,6 +141,6 @@ union_status
 union_account_section
 ```
 
-The broader `union_account_overview` tool is blocked by the production tool policy.
+The broader `union_account_overview` tool is blocked by the production tool policy, and the Cloudflare-only Worker doesn't implement it either; it is available only to assistants on the computer running Unicosm.
 
 The relay's real-user verifier (`npm run verify:relay-oauth`) exercises `union_status` plus all eight allowed `union_account_section` values end to end and rechecks Union authentication after OAuth refresh, printing only counts (for example `unionSections: 8`, `privateUnionContentPrinted: false`).

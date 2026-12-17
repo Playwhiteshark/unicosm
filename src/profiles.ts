@@ -9,6 +9,7 @@
  * default is "ucl". Every value can still be overridden by its own setting
  * (UCL_MOODLE_URL, PRIMO_*, ...).
  */
+import type { StudySpacesProfile } from "./library/study-spaces.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -50,8 +51,21 @@ export interface UniversityProfile {
   library?: LibraryProfile;
   discoveryUrl?: string;
   unionUrl?: string;
+  /** The Panopto site, for recordings in the Cloudflare-only Worker (a computer finds it through Moodle). */
+  panoptoUrl?: string;
+  /** Bookable study spaces (Springshare LibCal): where to look and which places/groups to offer. */
+  studySpaces?: StudySpacesProfile;
+  /** Where students find their private timetable calendar link (shown by setup and the timetable tools). */
+  timetable?: TimetableProfile;
   /** University domains for the always-on home connection (deploy/home-egress). */
   egressHosts?: string[];
+}
+
+export interface TimetableProfile {
+  /** One or two sentences: where the student copies their calendar (iCal) link. */
+  help?: string;
+  /** The timetable site, opened from setup. */
+  url?: string;
 }
 
 export interface LoadedProfile extends UniversityProfile {
@@ -83,7 +97,7 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
   const profile = value as Record<string, unknown>;
   if (typeof profile.name !== "string" || !profile.name.trim()) throw fail('needs a "name".');
   if (typeof profile.moodleUrl !== "string") throw fail('needs a "moodleUrl".');
-  for (const key of ["moodleUrl", "readingListsUrl", "discoveryUrl", "unionUrl"] as const) {
+  for (const key of ["moodleUrl", "readingListsUrl", "discoveryUrl", "unionUrl", "panoptoUrl"] as const) {
     const url = profile[key];
     if (url === undefined) continue;
     if (typeof url !== "string" || !/^https:\/\//.test(url)) throw fail(`"${key}" must be an https:// address.`);
@@ -103,6 +117,21 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
         if (typeof library[key] !== "string") throw fail(`"library.${key}" is required for a Primo library ("type": "primo", the default).`);
       }
     }
+  }
+  if (profile.studySpaces !== undefined) {
+    const spaces = profile.studySpaces as Record<string, unknown> | null;
+    if (!spaces || typeof spaces !== "object" || spaces.type !== "libcal") throw fail('"studySpaces.type" must be "libcal".');
+    if (typeof spaces.baseUrl !== "string" || !/^https:\/\//.test(spaces.baseUrl)) throw fail('"studySpaces.baseUrl" must be an https:// address.');
+    const locations = spaces.locations;
+    if (!Array.isArray(locations) || !locations.every((l) => l && typeof l.lid === "number" && typeof l.name === "string" && Array.isArray(l.groups) && l.groups.every((g: { gid?: unknown; name?: unknown }) => typeof g?.gid === "number" && typeof g?.name === "string"))) {
+      throw fail('"studySpaces.locations" must be a list of { lid, name, groups: [{ gid, name }] }.');
+    }
+  }
+  if (profile.timetable !== undefined) {
+    const timetable = profile.timetable as Record<string, unknown> | null;
+    if (!timetable || typeof timetable !== "object" || Array.isArray(timetable)) throw fail('"timetable" must be an object.');
+    if (timetable.help !== undefined && typeof timetable.help !== "string") throw fail('"timetable.help" must be text.');
+    if (timetable.url !== undefined && (typeof timetable.url !== "string" || !/^https:\/\//.test(timetable.url))) throw fail('"timetable.url" must be an https:// address.');
   }
   if (profile.egressHosts !== undefined && !(Array.isArray(profile.egressHosts) && profile.egressHosts.every((h) => typeof h === "string"))) {
     throw fail('"egressHosts" must be a list of domains.');

@@ -93,7 +93,6 @@ export interface FileRef {
 const FILE_ID_TTL_MS = 60 * 60 * 1000;
 const CONTENTS_TTL_MS = 5 * 60_000;
 const TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
-const MAX_QUIZZES_PER_CALL = 10;
 const FIND_ACTIVITY_BUDGET_MS = 55_000;
 const MAX_LABEL_TEXT_CHARS = 8_000;
 
@@ -121,7 +120,8 @@ export class TokenMoodleClient {
 
   constructor(
     private readonly ws: MoodleWsClient,
-    private readonly options: { timeZone?: string } = {},
+    /** maxQuizzesPerCall is for the Cloudflare Worker's per-call request limit; a computer reads every quiz. */
+    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number } = {},
   ) {}
 
   get siteUrl(): string {
@@ -167,6 +167,53 @@ export class TokenMoodleClient {
         viewUrl: `${this.siteUrl}/course/view.php?id=${course.id}`,
       }))
       .sort((a, b) => a.fullname.localeCompare(b.fullname));
+  }
+
+  /**
+   * The student's own upcoming Moodle deadlines (assignments, quizzes and
+   * other activities with a due date) between two times, from the Moodle
+   * calendar's action events. Read-only.
+   */
+  async deadlines(fromMs: number, toMs: number, options: { maxPages?: number } = {}) {
+    type ActionEvent = {
+      id: number; name: string; activityname?: string; modulename?: string; instance?: number; eventtype?: string;
+      timestart: number; timesort?: number; timeduration?: number; url?: string; overdue?: boolean;
+      course?: { id: number; fullname?: string; shortname?: string };
+      action?: { name?: string; actionable?: boolean; url?: string };
+    };
+    // Moodle returns at most 50 per call; page on with aftereventid. The Worker caps pages (outside-request limit).
+    const PAGE = 50;
+    const maxPages = options.maxPages ?? 20;
+    const events: ActionEvent[] = [];
+    let after: number | undefined;
+    let more = false;
+    for (let page = 0; ; page += 1) {
+      if (page >= maxPages) { more = true; break; }
+      const value = await this.ws.call<{ events?: ActionEvent[]; lastid?: number }>("core_calendar_get_action_events_by_timesort", {
+        timesortfrom: Math.floor(fromMs / 1000),
+        timesortto: Math.floor(toMs / 1000),
+        limitnum: PAGE,
+        ...(after !== undefined ? { aftereventid: after } : {}),
+      });
+      const batch = value.events ?? [];
+      events.push(...batch);
+      const last = value.lastid ?? batch.at(-1)?.id;
+      if (batch.length < PAGE || last === undefined || last === after) break;
+      after = last;
+    }
+    const deadlines = events.map((event) => ({
+      id: event.id,
+      title: decodeEntities(event.activityname ?? event.name),
+      eventName: decodeEntities(event.name),
+      module: event.modulename,
+      due: new Date((event.timesort ?? event.timestart) * 1000).toISOString(),
+      courseId: event.course?.id,
+      course: event.course ? decodeEntities(event.course.shortname ?? event.course.fullname ?? "") : undefined,
+      ...(event.action?.name ? { action: decodeEntities(event.action.name), actionable: event.action.actionable ?? false } : {}),
+      ...(event.overdue ? { overdue: true } : {}),
+      url: event.url,
+    }));
+    return { deadlines, ...(more ? { more: true as const } : {}) };
   }
 
   private async assertEnrolled(courseId: number): Promise<void> {
@@ -652,9 +699,10 @@ export class TokenMoodleClient {
       }
       selected = [...new Set(quizIds)].map((id) => byModule.get(id)!);
     }
-    if (selected.length > MAX_QUIZZES_PER_CALL) {
-      warnings.push(`This course has ${selected.length} visible quizzes; only the first ${MAX_QUIZZES_PER_CALL} were read. Pass quizIds to read others.`);
-      selected = selected.slice(0, MAX_QUIZZES_PER_CALL);
+    const maxQuizzes = this.options.maxQuizzesPerCall ?? Infinity;
+    if (selected.length > maxQuizzes) {
+      warnings.push(`This course has ${selected.length} visible quizzes; only the first ${maxQuizzes} were read. Pass quizIds to read others.`);
+      selected = selected.slice(0, maxQuizzes);
     }
     const results: QuizResult[] = [];
     for (const quiz of selected) {

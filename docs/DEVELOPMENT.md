@@ -24,7 +24,7 @@ Clone the repository anywhere. Do not commit a machine's absolute checkout path 
 The repository holds the plain product only. A machine adds its own setup without changing tracked files:
 
 - the settings file (`settings.env` in the settings folder, or a `.env` in the current folder during development): per-machine settings such as `UCL_MOODLE_URL`, `UNICOSM_PROVIDERS`, `UCL_PUBLIC_RELAY_ORIGIN`, `UCL_RELAY_MCP_URL`, `UCL_RUNTIME_URL`/`UCL_RUNTIME_TOKEN`;
-- the settings folder: `moodle-app-token.json`, browser profiles, `relay-accounts.json`, caches. It is `%APPDATA%\unicosm` on Windows, `~/Library/Application Support/unicosm` on macOS and `~/.local/share/unicosm` on Linux; `UNICOSM_HOME` moves it. A `.local` folder next to `package.json` is used if it already exists;
+- the settings folder: `moodle-app-token.json`, `timetable.json`, browser profiles, caches. It is `%APPDATA%\unicosm` on Windows, `~/Library/Application Support/unicosm` on macOS and `~/.local/share/unicosm` on Linux; `UNICOSM_HOME` moves it. A `.local` folder next to `package.json` is used if it already exists;
 - Secret Manager and Cloudflare secrets: everything the hosted runtime and relay need;
 - the operator's own records of a deployment's non-secret facts (project ID, relay hostname, device names, accounts), kept outside this repository.
 
@@ -106,6 +106,9 @@ Do not write normal application logs to stdout while using stdio MCP; stdout is 
 src/
 ├── index.ts               MCP server (stdio); registers Moodle + enabled optional modules
 ├── config.ts              environment → AppConfig (UNICOSM_PROVIDERS, Moodle token source, library type, Primo, Syracuse)
+├── load-settings.ts, paths.ts, profiles.ts   settings files, the settings folder, university profiles
+├── status.ts              `unicosm status`
+├── updates.ts             "is there a newer release?" for connector_status and the Worker's /setup page
 ├── moodle/
 │   ├── ws-client.ts       Moodle app API client: read-only allowlist, honest UA, pluginfile-only downloads
 │   ├── token-client.ts    Moodle tools over the app API (same result shapes as browser-client)
@@ -113,15 +116,32 @@ src/
 │   └── grades.ts, quiz.ts, announcements.ts, activity-search.ts   shared shapes and parsers
 ├── cli.ts                 the `unicosm` command
 ├── auth/                  sign-in commands (moodle-app, moodle-browser, union-browser) and verifiers
-├── library/               runtime-agnostic library clients (syracuse.ts: no Node/MCP imports, fetch passed in)
+├── library/               runtime-agnostic clients, no Node/MCP imports, fetch passed in: syracuse.ts, libcal.ts + study-spaces.ts (study_spaces), citations.ts (Primo citations for the Worker)
+├── timetable/             ical.ts (ical.js parsing), service.ts (shared timetable tools), local.ts (settings-file links, `signin timetable`)
 ├── providers/             MCP tool registration per provider (moodle, talis, primo, syracuse, discovery); union/ holds the Union reader
 ├── documents/, cache/     extraction and the disposable local document cache
 ├── modes/, setup/         the three run modes and guided setup
 ├── hosted/                server runtime, sign-in links, egress SOCKS
 └── chatgpt/               relay/ChatGPT app verifiers and companion
-relay-worker/              Cloudflare relay (OAuth, device/runtime routing)
+relay-worker/              Cloudflare relay (OAuth, device/runtime routing); builtin/ answers tools on Cloudflare alone
+scripts/                   build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
 deploy/                    Cloud Run, OCI and home-egress examples (parameterised)
 ```
+
+[`src/README.md`](../src/README.md) and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#repository-shape) describe the folders in more detail.
+
+## Releasing
+
+Update notices (`connector_status`, the Worker's `/setup` page) and the Update Unicosm workflow in button-made copies both read GitHub **releases**, not tags. `https://github.com/Playwhiteshark/unicosm/releases/latest` points only at the newest published release that is not a draft or a pre-release, so pushing a tag alone tells nobody and updates nothing.
+
+To release `X.Y.Z`:
+
+1. Set the version to `X.Y.Z` in `package.json` (and `package-lock.json`), `relay-worker/package.json`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`. No test checks that these agree, so check them by hand. What each one affects: the root `package.json` is what `connector_status` reports on a computer and, through `relay-worker/src/builtin/version.ts`, in the Worker, and what the updater compares with the release tag; `npm run build:mcpb` copies it into the built extension's manifest (and says when `mcpb/manifest.json` differed); `plugin.json` is what Claude Code shows for the plugin.
+2. Merge to `main` with CI passing.
+3. Publish a GitHub release from `main` whose tag is `vX.Y.Z`, matching `package.json` exactly. The updater accepts only tags of the form `vX.Y.Z` (optionally with a `-pre` suffix), and a copy is "already on" a release when its `package.json` version equals the tag without the `v`.
+4. Publish the same version to npm as `unicosm-mcp` (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release.
+
+If a release changes anything in `.github/workflows`, say so in the release notes: button-made copies have to bring those files in by hand ([`RUN-MODES.md`](RUN-MODES.md#updating-a-worker-deployed-with-the-button)).
 
 ## Reuse and dependencies
 
@@ -162,6 +182,8 @@ UCL_PUBLIC_RELAY_ORIGIN
 UCL_RELAY_MCP_URL
 UCL_READING_LISTS_BASE_URL
 UCL_DISCOVERY_BASE_URL
+UNICOSM_TIMETABLE_URL / UNICOSM_TIMETABLE_FILE   (calendar links; normally saved by `unicosm signin timetable`)
+UNICOSM_UPDATE_CHECK                             (off: no update check in connector_status)
 ```
 
 `.env.example` documents each one (`UNICOSM_*` is the prefix for Unicosm's own settings; the old `STUDY_CONNECTOR_*` names still work). Never commit a real Moodle token, cookie/session state, browser profile or private signed URL. CI must not require a student's credentials.
