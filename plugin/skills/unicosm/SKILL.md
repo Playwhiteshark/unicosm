@@ -32,6 +32,7 @@ Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicos
 - A sign-in error carries what fixes it: a command to run, or a private setup link that works for 2 hours. Show it to the student as given.
 - The pairing code, the relay device token, the Moodle token, the Panopto client secret and the timetable's calendar link open the student's accounts or data. They live in `settings.env` or as Worker secrets, so point the student there rather than repeating them in chat.
 - `unicosm status` (on a computer) or the `connector_status` tool shows what is set up, so check it before guessing why something is missing.
+- Unicosm never updates itself. `connector_status` reports its `version` and, when a newer release is out, an `update` field with the steps: tell the student once, as given (releases can carry security fixes). On a computer the update is `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest`); a Worker made by the Deploy button is updated from its GitHub copy: Actions, then Update Unicosm, then Run workflow. During setup, tell the student this, so they know what an update notice means (see [references/setup.md](references/setup.md#updates)).
 
 ## Commands
 

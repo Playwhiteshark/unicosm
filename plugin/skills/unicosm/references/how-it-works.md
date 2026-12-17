@@ -102,7 +102,7 @@ Built for Students' Union UCL (`studentsunionucl.org`). It has three parts:
    - "courses & training" or "courses";
    - submissions, elections, saved.
 
-   `union_account_overview` also lists the account's tabs, found by the selectors in `accountNavigation`.
+   `union_account_overview` (on a computer only; the relay and the Worker don't offer it) also lists the account's tabs, found by the selectors in `accountNavigation`.
 5. **Output.** It returns the text of the page's `main` (or `#main-content`, or `[role=main]`), capped at 40,000 characters. Profile-edit, bank-detail, contact-preference and self-definition pages are deliberately not offered.
 
 **Specific to UCL's site (Drupal), and what to change for another union:**
@@ -144,7 +144,7 @@ A university with no separate union site (or whose union account lives inside Mo
 
 ## Library study spaces
 
-**How it works** (`src/library/libcal.ts`, `src/library/study-spaces.ts`): Springshare LibCal's public pages, `GET <base>/spaces?lid=<location>&gid=<group>` (an HTML page whose inline script lists the bookable items) and `POST <base>/spaces/availability/grid` (JSON slots). Read-only: booking endpoints are never called and booking checksums are dropped. At most 4 groups per call; room lists are cached 24 hours, availability 5 minutes.
+**How it works** (`src/library/libcal.ts`, `src/library/study-spaces.ts`): Springshare LibCal's public pages, `GET <base>/spaces?lid=<location>&gid=<group>` (an HTML page whose inline script lists the bookable items) and `POST <base>/spaces/availability/grid` (JSON slots). Read-only: booking endpoints are never called and booking checksums are dropped. Groups are checked 4 at a time; on a computer one call can check every group (`location: "all"`), while the Worker stops at 4 groups and 3 availability pages each per call and lists the rest under `skipped`. Room lists are cached 24 hours, availability 5 minutes.
 
 **Varies:** the LibCal address, and which locations (`lid`) and groups (`gid`) are bookable spaces. To find them, open the library's room-booking page: its address is `https://<host>/spaces?lid=<number>`, the page's location and category drop-downs give each `lid` and `gid`, and the booking link students use is the profile's `bookingUrl`. Check the site's `robots.txt` and terms and tell the student what they say (see step 2 of [add-a-university.md](add-a-university.md)). Libraries that book rooms with another system (Skedda, Resource Booker, their own pages) need a new module.
 
@@ -162,7 +162,9 @@ There is no list of computer-only tools. When the Worker has nothing for a call 
 
 Sign-ins, timetable links, the document cache and short-lived file IDs live in the owner's `StudentVault` Durable Object (`vault.ts`); a relay serves one student. The `/setup` pages (`pages.ts`) open with the pairing code or with a signed link valid for 2 hours (`links.ts`), which tool errors include when a sign-in is missing. A cron (`23 5 * * *`) checks the Moodle token, visits the Union and refreshes the Panopto token daily (`dailyCheck`).
 
-Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `moodle_find_activity` across many courses is the heaviest call.
+Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `moodle_find_activity` across many courses is the heaviest call. To stay inside them the Worker caps some calls where a computer doesn't: 10 quizzes per `moodle_quiz_results`, 4 room groups (3 pages each) per `study_spaces`, and the newest 150 recordings per `moodle_recordings`.
+
+The Worker reports its `version` in `connector_status` and, when a newer release exists, an `update` notice (also on `/setup`, under Updates); `src/updates.ts` does the check. A copy made by the Deploy button is updated with its Update Unicosm workflow (`scripts/update-from-release.mjs`).
 
 Some sites treat Cloudflare's addresses differently from a home connection: a site behind its own bot check may challenge the Worker (UCL Discovery sometimes does) or block it outright, and a few block Cloudflare's own browser service. The tools report this with the address, so the student can open the page themselves.
 

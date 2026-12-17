@@ -6,7 +6,7 @@ Start with facts, not guesses:
 npx -y unicosm-mcp status
 ```
 
-(or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local, helper, server), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server.
+(or `unicosm status` if installed globally, or `node dist/cli.js status` in a clone). It shows the settings folder and file, the way to run (local, helper, server), the Moodle site, whether there is a Moodle sign-in, which modules are on, which browser is used and found, the recordings and Union sign-ins, the timetable's calendar links (by name only) and how many study-space places the profile lists, whether `uv` is found, and the relay settings. It never shows secrets. From inside an assistant, `connector_status` gives the same picture for the running server, plus its `version` and, when a newer release is out, an `update` field.
 
 Sign-in commands open a visible browser window and wait for the student. Run them in a terminal the student can see.
 
@@ -97,7 +97,10 @@ The relay forwards calls to the computer running `unicosm helper`.
 ## Cloudflare only (no computer)
 
 - **The setup page says "Not ready".** The Worker has no `PAIRING_SECRET` (or it's under 8 characters). Set it in the Cloudflare dashboard: Workers & Pages > the Worker > Settings > Variables and Secrets, as a secret. Then reload.
-- **A button-deployed Worker lacks a newer feature or fix.** The Deploy button makes a copy, not a fork, so it never updates by itself. Bring the new release in as in docs/RUN-MODES.md, "Updating a Worker deployed with the button"; deploying the button again makes a second, empty Worker instead.
+- **A button-deployed Worker lacks a newer feature or fix, or `/setup` says an update is available.** The Deploy button makes a copy, not a fork, so it never updates by itself. On GitHub (the app or the website): open the copy, then **Actions**, then **Update Unicosm**, then **Run workflow** (leave the version empty for the latest). Cloudflare redeploys the push in a minute or two and the sign-ins stay. Deploying the button again makes a second, empty Worker instead.
+- **No "Update Unicosm" under Actions.** The copy was made before Unicosm 0.3.0, so it has neither the workflow nor its script. The first update has to be done with git on a computer, as in the repository's docs/RUN-MODES.md, "Updating a Worker deployed with the button"; after that the workflow is there. If Actions are switched off for the copy, switch them on in the copy's Settings, then Actions.
+- **The Update Unicosm run says the release changes files in `.github/workflows`.** GitHub doesn't let a workflow change workflow files, so those were left as they were; the rest of the update went through. Copy the changed files from the release by hand (docs/RUN-MODES.md explains how).
+- **The Update Unicosm run fails.** Read its log on GitHub. "Couldn't read the latest release" or "wasn't found" means GitHub or the release couldn't be reached; run it again later or give a version such as `v0.4.0`. (A run whose log says "Already on vX.Y.Z" succeeded: there was nothing to update.)
 - **The Deploy button's build failed.** Open the build log in the Cloudflare dashboard (the Worker > Deployments, or Builds). A missing `PAIRING_SECRET` stops the deploy with "required secrets have not been set"; add it as above and retry the build.
 - **"That code doesn't match."** The pairing code is the `PAIRING_SECRET` value chosen when deploying. It can't be read back from Cloudflare; set a new one as above if it's lost (that also ends every setup link and cookie).
 - **A tool returns a setup link.** A sign-in is missing, for another Moodle site, or no longer accepted. Show the link as given; it works for 2 hours on any device. After signing in, retry the tool.
@@ -113,6 +116,14 @@ The relay forwards calls to the computer running `unicosm helper`.
 - **Timetable: "No timetable calendar link is set up yet".** Add the link on `/setup/timetable`; Moodle deadlines work without it.
 - **A file or record is stopped by a bot check.** Some sites challenge requests from Cloudflare's addresses. The error includes the address so the student can open it directly.
 - **Changing university.** Choose it again on the setup page and sign in to that Moodle; the old Moodle sign-in no longer applies.
+
+## "A newer Unicosm is available" (`update` in `connector_status`)
+
+Unicosm never updates itself; this notice is how the student hears about a release. Pass it on once with the steps it gives, and mention that releases can include security fixes.
+
+- **Computer:** `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest`), then restart the assistant or the helper. A relay deployed with `setup relay` is brought up to date by running `npx -y unicosm-mcp@latest setup relay`.
+- **Worker made by the Deploy button:** see [Cloudflare only](#cloudflare-only-no-computer) below.
+- To stop the check, set `UNICOSM_UPDATE_CHECK=off` in `settings.env`, or as a Worker variable (in the copy's `wrangler.jsonc` `vars`, or as a secret in the Cloudflare dashboard: a plain-text dashboard variable is removed by the next deploy).
 
 ## Still stuck
 

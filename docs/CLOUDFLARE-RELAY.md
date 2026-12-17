@@ -54,9 +54,10 @@ All exposed tools are read-only with respect to authoritative provider data. Mos
 | `documents.ts` | the document cache: SQLite FTS5 tables in the vault, for `document_search` and `document_cache_status` |
 | `panopto.ts` | lecture recordings through the student's own Panopto API client (OAuth authorization code, redirect back to `/setup/recordings/callback`) |
 | `timetable.ts` | `timetable_events` and `timetable_next` on the shared timetable service, with links and cache in the vault |
-| `pages.ts`, `links.ts` | the `/setup` pages, their pairing-code unlock, 2-hour signed links and 30-day cookie |
+| `pages.ts`, `links.ts` | the `/setup` pages (including the Updates section), their pairing-code unlock, 2-hour signed links and 30-day cookie |
+| `version.ts` | the running version, read from the repository's root `package.json` at build time, for `connector_status` and `/setup` |
 | `moodle.ts` | Moodle sign-in (pasted app link, bare token, or `login/token.php` where allowed) and the Moodle tools, on the same `TokenMoodleClient` and read-only allowlist as the connector |
-| `union.ts` | Students' Union sign-in by pasted return address, and account pages read over plain HTTPS |
+| `union.ts` | Students' Union sign-in by pasted return address, and account pages read over plain HTTPS (`union_status` and `union_account_section`; `union_account_overview` stays local-only) |
 | `public.ts` | reading lists (Talis) and UCL Discovery through the connector's own providers; library search, record, suggestions and citations on Primo VE's public API (or search on Syracuse); `study_spaces` on the library's public LibCal pages |
 | `profiles.ts` | the bundled profiles (`ucl`, `eu-business-school`) and how the university is chosen |
 
@@ -68,6 +69,8 @@ Two Wrangler configurations deploy the same Worker with the same bindings (`OAUT
 - the root [`wrangler.jsonc`](../wrangler.jsonc), used by the "Deploy to Cloudflare" button. Its KV namespace has no id, so Cloudflare creates one, and only `PAIRING_SECRET` is required ([`.dev.vars.example`](../.dev.vars.example)). `npm run deploy` installs the Worker's dependencies and deploys it.
 
 The Worker is configured for the Workers Free plan (10 ms CPU and 50 subrequests per request, 100,000 requests a day at the time of writing).
+
+`connector_status` and `/setup` say when a newer Unicosm release exists (one request to GitHub, remembered for up to 12 hours; `UNICOSM_UPDATE_CHECK=off` turns it off). Neither Wrangler configuration updates itself: a relay from `unicosm setup relay` is updated by running it again with a newer package, and a copy made by the Deploy button by its Update Unicosm workflow ([`RUN-MODES.md`](./RUN-MODES.md#updates)).
 
 UCL Discovery sometimes answers requests from Cloudflare's addresses with its own Cloudflare bot check; `ucl_discovery_record` then says so and gives the record link to open directly.
 

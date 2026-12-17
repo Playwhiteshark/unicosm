@@ -353,7 +353,7 @@ On a computer the links are in `<settings folder>/timetable.json` (`unicosm sign
 
 ### Study spaces (Springshare LibCal)
 
-`src/library/libcal.ts` is a fetch-only client for two public LibCal paths: `GET /spaces?lid=&gid=` (an HTML page whose inline script lists a location's groups and bookable items) and `POST /spaces/availability/grid` (JSON slots). It refuses any other path, never calls the booking endpoints, drops slot checksums (booking tokens) while parsing, caps response sizes and item counts, and does not retry a 403 or 429. `src/library/study-spaces.ts` turns a request into at most 4 location/group pairs from the profile's `studySpaces`, caches room lists for 24 hours and grids for 5 minutes in memory, merges free slots into blocks filtered by time, capacity and length, and returns them with the booking link. The same code runs in the Worker (`builtin/public.ts`).
+`src/library/libcal.ts` is a fetch-only client for two public LibCal paths: `GET /spaces?lid=&gid=` (an HTML page whose inline script lists a location's groups and bookable items) and `POST /spaces/availability/grid` (JSON slots). It refuses any other path, never calls the booking endpoints, drops slot checksums (booking tokens) while parsing, caps response sizes and item counts, and does not retry a 403 or 429. `src/library/study-spaces.ts` turns a request into location/group pairs from the profile's `studySpaces` (every pair for `location: "all"`), checks them 4 at a time, caches room lists for 24 hours and grids for 5 minutes in memory, merges free slots into blocks filtered by time, capacity and length, and returns them with the booking link. The same code runs in the Worker (`builtin/public.ts`), which passes `maxGroupsPerCall: 4` and `maxPages: 3` to stay within Workers Free's 50 outside requests per call; groups beyond the cap are named under `skipped`. On a computer there is no group cap and LibCal's default of 5 grid pages per group applies.
 
 ## Relay Worker built-in runtime
 
@@ -377,13 +377,24 @@ Inside the Worker:
 - **Sign-ins** live in the owner's `StudentVault` Durable Object (see [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only-worker)): Moodle, the Union, the Panopto API client, timetable links. Moodle file IDs are opaque and short-lived as on a computer, and are kept in the vault between requests.
 - **Moodle** tools call Moodle's web services with the app token. `moodle_read_resource` downloads the selected file (25 MB cap) and converts it with Workers AI `toMarkdown`; text and HTML are used directly; output is capped at 150,000 characters.
 - **Document cache** (`documents.ts`): the text of each file read with `moodle_read_resource`, and of each recording transcript, is stored in SQLite tables with an FTS5 index (Porter stemming, BM25 ranking) inside the same Durable Object, split into passages of about 1,600 characters with their nearest heading. At most 300 documents and 40 million characters; the oldest are dropped first. `document_search` and `document_cache_status` read it; a failed write never fails the read. See [`SECURITY.md`](../SECURITY.md#worker-document-cache).
-- **Lecture recordings** (`panopto.ts`) use Panopto's REST API with the student's own API client: OAuth authorization code with the client secret and a one-time state, no PKCE because Panopto refuses it for this client type (scopes `openid api offline_access`) redirecting back to `/setup/recordings/callback`, the refresh token kept in the vault. A course's folder is found by searching Panopto folders for the Moodle course code or name (`/api/v1/folders/search`; kept 7 days), its sessions are listed newest first, and captions come from `GenerateSRT.ashx` after `/api/v1/auth/legacyLogin` turns the token into a Panopto session. The course is checked against the enrolled Moodle courses first. Needs `panoptoUrl` in the profile.
+- **Lecture recordings** (`panopto.ts`) use Panopto's REST API with the student's own API client: OAuth authorization code with the client secret and a one-time state, no PKCE because Panopto refuses it for this client type (scopes `openid api offline_access`) redirecting back to `/setup/recordings/callback`, the refresh token kept in the vault. A course's folder is found by searching Panopto folders for the Moodle course code or name (`/api/v1/folders/search`; kept 7 days), its sessions are listed newest first (at most 6 pages, the newest 150 recordings, per call; an `olderNotListed` field says when there are more), and captions come from `GenerateSRT.ashx` after `/api/v1/auth/legacyLogin` turns the token into a Panopto session. The course is checked against the enrolled Moodle courses first. Needs `panoptoUrl` in the profile.
 - **Students' Union** pages are read with plain HTTPS and the stored session cookies, the same account sections as the local module, text capped at 40,000 characters. Refreshed cookies are written back to the vault.
 - **Timetable** (`timetable.ts`): the shared timetable service with the links and parsed cache in the vault and Moodle deadlines through the app token.
 - **Public modules** (`public.ts`): reading lists (Talis), library search (Primo VE, or Syracuse), `library_record`, `library_suggest` (Primo VE's public `suggest`) and `library_cite` (Primo; formatted by `src/library/citations.ts`, a port of primo-mcp-server's formatter, at most 50 records looked up 5 at a time), UCL Discovery records and `study_spaces`, as the profile switches them on.
 - **`/setup` pages** (`pages.ts`) choose the university and run the sign-ins: Moodle, the Union and the timetable link ("Sign in to everything" runs them in turn), and recordings as a separate step. A daily cron trigger checks the Moodle token, keeps the union session in use and refreshes the Panopto token.
 
 It is configured for the Workers Free plan (10 ms CPU and 50 subrequests per request at the time of writing).
+
+## Update notices
+
+[`src/updates.ts`](../src/updates.ts) runs on Node and in the Worker (it needs only `fetch`). `versionStatus(current, runtime)` returns `{ version }`, plus an `update` string with that runtime's steps when the latest release is newer. `latestReleaseVersion` makes one `HEAD` request to `https://github.com/Playwhiteshark/unicosm/releases/latest` with `redirect: "manual"` and a 3-second timeout, takes the tag from the `Location` header, and remembers the answer in module memory for 12 hours, or for 1 hour when the check failed ("unknown"). `compareVersions` orders `X.Y.Z` numerically, with a pre-release before its release.
+
+- On a computer, `connector_status` (`src/index.ts`) spreads `versionStatus(<package version>, "computer")` into its answer; the steps are `npx -y unicosm-mcp@latest setup` or `npm install -g unicosm-mcp@latest`.
+- In the Worker, the built-in `connector_status` (`relay-worker/src/builtin/runtime.ts`) and the `/setup` dashboard (`pages.ts`) use `versionStatus(UNICOSM_VERSION, "worker")`, where `builtin/version.ts` reads the version from the repository's root `package.json` at build time; the steps point to the copy's Update Unicosm workflow.
+- `UNICOSM_UPDATE_CHECK` set to `off`, `false`, `0` or `no` skips the request.
+- Both servers' instructions ask the assistant to pass an `update` notice on once.
+
+The Deploy button's copies are updated by `scripts/update-from-release.mjs` through `.github/workflows/update-unicosm.yml`; see [`RUN-MODES.md`](./RUN-MODES.md#updating-a-worker-deployed-with-the-button).
 
 ## Metadata versus content
 
@@ -400,7 +411,8 @@ Provider discovery/structure and full content remain separate:
 ```text
 src/
 ├── cli.ts            the `unicosm` command
-├── index.ts, config.ts, load-settings.ts, paths.ts, status.ts
+├── index.ts, config.ts, load-settings.ts, paths.ts, profiles.ts, status.ts
+├── updates.ts        "is there a newer release?" for connector_status and /setup
 ├── modes/            the three ways to run it (local, helper, server)
 ├── setup/            guided setup (`unicosm setup`)
 ├── auth/             sign-in commands and verification scripts
@@ -418,4 +430,6 @@ src/
 relay-worker/src/     Cloudflare relay (OAuth, device/runtime routing)
 └── builtin/          tools the Worker answers itself (Cloudflare only)
 wrangler.jsonc        root Worker config for the "Deploy to Cloudflare" button
+scripts/              build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
+.github/workflows/    CI, and update-unicosm.yml (run by hand in a button-made copy)
 ```

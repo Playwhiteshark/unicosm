@@ -6,7 +6,7 @@ All tools are read-only. Tool names below are the server's own names; your clien
 
 | Area | Tools |
 |---|---|
-| Status | `connector_status`, `moodle_status`, `union_status`, `document_cache_status` |
+| Status | `connector_status` (what is set up, the `version`, and an `update` notice when a newer release is out), `moodle_status`, `union_status`, `document_cache_status` |
 | Courses | `moodle_courses` (IDs for everything else), `moodle_course_outline` (sections, activities, the student's completion state, Opens/Due/Closes dates), `moodle_find_activity` (one named activity across all courses) |
 | Staff posts | `moodle_announcements` (Announcements/News forum only; `sinceDays` default 14, `limit` up to 10) |
 | Marks | `moodle_course_grades` (one course per call), `moodle_quiz_results` |
@@ -14,11 +14,11 @@ All tools are read-only. Tool names below are the server's own names; your clien
 | Recordings | `moodle_recordings` (Panopto list for a course), `moodle_recording_transcript` (timestamped captions; `maxChars` default 150,000) |
 | Earlier reads | `document_search` (searches only text already read through `moodle_read_resource` or `moodle_recording_transcript`) |
 | Timetable | `timetable_events` (lectures, labs, rooms and Moodle deadlines for a date range), `timetable_next` (the next event matching a query, e.g. "COMP0202 lecture", "lab") |
-| Study spaces | `study_spaces` (free bookable library rooms, pods and seats for a day and time; no location lists the places) |
+| Study spaces | `study_spaces` (free bookable library rooms, pods and seats for a day and time; no location lists the places, `location: "all"` checks every place) |
 | Reading lists | `reading_list_for_module` (by module code), `reading_list_items` (a list's items, CSV or RIS) |
 | Library | `library_search`, `library_record`, `library_suggest`, `library_cite` (Primo); only `library_search` for Syracuse catalogues |
 | UCL Discovery | `ucl_discovery_record` (by eprint ID), `ucl_discovery_fetch_open_file` |
-| Students' Union UCL | `union_account_overview`, `union_account_section` (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items) |
+| Students' Union UCL | `union_account_section` (memberships, bookings, tickets, orders, courses/training, submissions, elections, saved items); `union_account_overview` only for assistants on the computer running Unicosm, not through a relay or the Worker |
 
 ## Rules for good answers
 
@@ -35,6 +35,8 @@ All tools are read-only. Tool names below are the server's own names; your clien
 - **Union:** for the student's own memberships, bookings, tickets, orders, elections and so on, use `union_account_section` rather than public Union listings.
 - **Be economical.** Prefer metadata and search first; fetch a document or transcript only when its contents are actually needed. Each call loads real university pages.
 - **Citations:** `library_cite` formats citations; tell the student to check them before submitting.
+- **Update notices:** if `connector_status` has an `update` field, a newer Unicosm is out and may carry security fixes. Tell the student once, with the steps it gives; don't repeat it on every call.
+- **Answers that say they were cut short:** on the Cloudflare Worker, `study_spaces` checks at most 4 room groups per call (the rest are under `skipped`), `moodle_quiz_results` reads 10 quizzes (pass `quizIds` for others), and `moodle_recordings` lists the newest 150 recordings (`olderNotListed`). Say what was left out and ask again for the part the student needs.
 
 ## Recipes
 
@@ -73,8 +75,8 @@ For a quick answer, `timetable_events` with `days: 7` lists the Moodle deadlines
 
 ### Find a free study room
 
-1. `study_spaces` with no location if the student hasn't named one, to list the places.
-2. Call again with `location`, `date`, `from`/`to` and `kind` (`group` rooms, `single` pods and seats, or `any`); add `minCapacity` for a group.
+1. `study_spaces` with no location if the student hasn't named one, to list the places, or with `location: "all"` to check every place at once.
+2. Call again with `location` (a place, or `"all"`), `date`, `from`/`to` and `kind` (`group` rooms, `single` pods and seats, or `any`); add `minCapacity` for a group. On the Cloudflare Worker one call checks at most 4 room groups; if the answer lists `skipped` groups, ask about them by naming the place.
 3. Report a few free blocks with room, capacity and times, and give the booking link.
 
 ### Are my reading list books in the library?

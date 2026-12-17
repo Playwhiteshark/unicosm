@@ -142,8 +142,19 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 ### LibCal study-space pages
 
 - **What is stored:** nothing about the student. Room lists (24 hours) and availability (5 minutes) are cached in memory, on the computer or in the Worker. Requests carry no cookie or credential.
-- **What is requested:** only `GET <baseUrl>/spaces` and `POST <baseUrl>/spaces/availability/grid`, for the room groups one `study_spaces` call asks about (every place for `location: "all"` on a computer, at most 4 groups per call in the Cloudflare Worker), at most 4 at a time, only when the student asks, with Unicosm's own User-Agent. Booking addresses are never called, and the booking checksums in LibCal's answers are dropped while parsing.
+- **What is requested:** only `GET <baseUrl>/spaces` and `POST <baseUrl>/spaces/availability/grid`, for the room groups one `study_spaces` call asks about (every place for `location: "all"` on a computer; at most 4 groups per call, and 3 availability pages per group, in the Cloudflare Worker), at most 4 groups at a time, only when the student asks, with Unicosm's own User-Agent. Booking addresses are never called, and the booking checksums in LibCal's answers are dropped while parsing.
 - **robots.txt:** UCL's library booking site (the profile's `studySpaces.baseUrl`) disallows automated access to the whole site in its `robots.txt` (`Disallow: /` for every user agent, with `Crawl-delay: 10`). Unicosm is not a crawler: it makes a few requests when the student asks, for the same availability their own browser would load, and caches the answer. A university can leave `studySpaces` out of its profile, and a student can leave `studyspaces` out of `UNICOSM_PROVIDERS` (or the profile's `modules`).
+
+## Update check
+
+Unicosm never updates itself. To tell the student when a newer release exists (releases can carry security fixes), `connector_status` and the Worker's `/setup` page check GitHub ([`src/updates.ts`](src/updates.ts)):
+
+- **What is sent:** one `HEAD` request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, with the User-Agent `Unicosm update check`, no cookies or credentials, and nothing about the student, their university or their data. GitHub sees the address the request comes from (the student's computer, or Cloudflare for a Worker) and when it was made.
+- **What is read:** only the release tag in the redirect's `Location` header. The redirect is not followed.
+- **What is kept:** the answer, in memory only: for 12 hours, or for 1 hour after a failed check. A failure or an unexpected answer means "don't know" and shows no notice.
+- **Turning it off:** `UNICOSM_UPDATE_CHECK=off` in `settings.env`, or as a Worker variable ([where to set it](docs/RUN-MODES.md#update-notices)). No request is made then.
+
+The **Update Unicosm** workflow that ships in a copy made by the Deploy button ([`.github/workflows/update-unicosm.yml`](.github/workflows/update-unicosm.yml)) runs only when its owner starts it. It runs in their own GitHub account with a token that can write to that copy (`contents: write`), reads the latest release from GitHub's API, fetches that release's tag from this repository and pushes it to the copy, which Cloudflare then deploys. The copy's owner trusts this repository's releases whenever they run it, just as they did when they first deployed. It never reads the Worker's secrets or sign-ins and cannot change the copy's workflow files. See [`docs/RUN-MODES.md`](docs/RUN-MODES.md#updating-a-worker-deployed-with-the-button).
 
 ## Reporting a vulnerability
 

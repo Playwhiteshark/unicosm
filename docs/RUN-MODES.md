@@ -53,9 +53,10 @@ This mode uses the same relay, but the connector runs on a machine that is alway
 
 **a. Helper on an always-on machine.** This is the simplest and needs no public address.
 
-- Run `unicosm helper` on a home server, a Raspberry Pi 4 or 5, or a rented Linux box.
+- Run `unicosm helper` on a home server, a Raspberry Pi, a rented Linux box or a computer you leave on ([which machines](#your-own-always-on-machine)).
 - You can use `Dockerfile.hosted`, which includes Chromium and Xvfb.
 - Give it the same `UCL_RELAY_*` settings as your computer, and copy your settings folder (sign-ins included) to it, for example as the `/data` volume.
+- Run the helper on one machine at a time. The relay forwards calls only while exactly one helper is connected; with two, calls fail with "Paired device is offline or has an invalid session count". Turn off the helper's login item on your everyday computer when the always-on machine takes over.
 
 **b. HTTPS server.** Run `unicosm server` (`Dockerfile.cloudrun`) on any host that serves HTTPS. It needs:
 
@@ -78,6 +79,26 @@ This setup adds **sign-in links**. When the university asks you to sign in again
 - [`deploy/home-egress`](../deploy/home-egress) and [`docs/HOME-EGRESS.md`](HOME-EGRESS.md): any always-on Linux machine at home (a Raspberry Pi works) that lends its internet connection when the university's sign-in blocks cloud addresses. It allows only the university's domains (`UNICOSM_EGRESS_HOSTS`, UCL by default).
 
 Server setup itself (accounts, billing, CLIs and DNS) belongs to whichever host you pick. These examples show one way to do it.
+
+### Your own always-on machine
+
+Most students don't need one: the [Cloudflare-only](#cloudflare-only-no-computer) Worker needs no machine at all and is the recommended route. A machine of your own running `unicosm helper`, connected to your own relay, adds three things:
+
+- no Worker per-call caps (every room group in `study_spaces`, every quiz in `moodle_quiz_results`, every recording in `moodle_recordings`; see the per-call limits under [Cloudflare only](#cloudflare-only-no-computer));
+- fuller file reading: files are extracted on that machine (up to 30 MB, with `officeparser`) rather than by Workers AI (25 MB, text capped at 150,000 characters);
+- your own network address: university sites see your home connection, not Cloudflare's addresses, which some bot checks treat differently.
+
+The helper needs Node.js 22 and an outbound internet connection. Moodle, the timetable, reading lists, library search (Primo also needs `uv`), the repository and study spaces need nothing else. On a computer, lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb), which is the heaviest part.
+
+| Machine | Status |
+|---|---|
+| Another computer or laptop left on (Windows, macOS, Linux) | Supported: this is the normal helper (mode 2), set up with `unicosm setup relay` and started at login. CI builds and tests Unicosm on all three systems. |
+| A Linux server or home box | Supported: run `unicosm helper` directly, or the `Dockerfile.hosted` container, which runs the helper under Xvfb with Chromium (see [`deploy/oci`](../deploy/oci) for a worked example). CI builds that image and starts its browser on x86-64 Linux; the image on ARM hasn't been tested. |
+| Raspberry Pi 4 or 5, or Pi Zero 2 W, with a 64-bit OS | Not tested. Official Node.js builds exist for 64-bit ARM. The Zero 2 W's 512 MB is tight for a browser, so the browser-based parts (the Students' Union and recordings on a computer) may not fit there. The other parts need no browser. |
+| Original Pi Zero or Zero W (32-bit ARMv6) | Not a supported target: there is no official Node.js build for ARMv6, only the experimental unofficial-builds project. |
+| An Android phone with Termux | Not tested. Node.js runs there, but there is no browser for Unicosm to drive, so only the parts that need none (Moodle through its app token, the timetable, reading lists, library, repository, study spaces) could work. |
+
+Whatever the machine, it needs the relay settings and the sign-ins from the settings folder, as in way **a** under [3. Always on](#3-always-on-server), and must be the only helper connected to the relay.
 
 ## Cloudflare only (no computer)
 
@@ -124,7 +145,7 @@ A course's recordings are found by searching Panopto folders for the Moodle cour
 
 **Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token, visits the Students' Union once to keep its session in use, and refreshes the Panopto token. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
 
-**Per-call limits.** To stay inside Workers Free, the Worker reads at most 10 quizzes per `moodle_quiz_results` call, 4 room groups per `study_spaces` call and 6 pages of a Panopto folder per `moodle_recordings` call; each answer says what it left out, so the assistant can ask again. Unicosm on a computer has none of these caps.
+**Per-call limits.** To stay inside Workers Free (50 outside requests per call), the Worker reads at most 10 quizzes per `moodle_quiz_results` call (pass `quizIds` for the others); 4 room groups per `study_spaces` call, with up to 3 availability pages each (`location: "all"` still stops at 4 and lists the rest under `skipped`); and the newest 150 recordings of a Panopto folder per `moodle_recordings` call (an `olderNotListed` field says when there are more). Each answer says what it left out. Unicosm on a computer, or a helper on an always-on machine, has none of these caps: `study_spaces` checks every room group (4 at a time) and `moodle_quiz_results` reads every quiz. Only its browser fallback for Moodle, used when there is no Moodle app token, still reads at most 10 quizzes per call.
 
 **Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
 
@@ -134,14 +155,29 @@ The Deploy button clones this repository into a **new repository** in the studen
 
 What follows from that:
 
-- Nothing brings new Unicosm versions into the copy. The Worker stays on the version it was deployed with, including any security fix released later, until its owner updates the copy.
+- Nothing brings new Unicosm versions into the copy by itself. The Worker stays on the version it was deployed with, including any security fix released later, until its owner updates the copy.
 - GitHub's "Sync fork" isn't offered, because the copy isn't a fork.
 - Tapping the Deploy button again creates a second Worker with its own empty storage; it doesn't update the first one.
 - Updating the copy doesn't touch the student's sign-ins: they live in the Worker's `StudentVault` Durable Object, which keeps its data across deployments of the same Worker.
+- This project's own CI workflows don't run in the copy (they check `github.repository`; forks still run them), so pushes to the copy only trigger Workers Builds.
 
-To hear about new versions, watch this repository's releases on GitHub (Watch, then Custom, then Releases).
+The student hears about a new version from the [update notice](#update-notices): `connector_status` and the **Updates** section of `/setup`. Watching this repository's releases on GitHub (Watch, then Custom, then Releases) works too.
 
-Updating today needs git on a computer. Bring a release's files into the copy while keeping the copy's own `wrangler.jsonc`, then push; Workers Builds deploys the result:
+**With the Update Unicosm workflow.** The copy includes [`.github/workflows/update-unicosm.yml`](../.github/workflows/update-unicosm.yml), so there is nothing to set up. On GitHub (the app or the website): open the copy, then **Actions**, then **Update Unicosm**, then **Run workflow**. The optional version field takes a release tag such as `v0.4.0`; left empty, it takes the latest release. The workflow runs only when started by hand, and never in this repository itself. It runs [`scripts/update-from-release.mjs`](../scripts/update-from-release.mjs), which:
+
+1. finds the latest release of this repository (or uses the tag given) and stops if the copy's `package.json` already has that version;
+2. fetches that release's tag and brings in all its files;
+3. deletes files the release removed since the copy's own version (only when the copy's version is itself a release; otherwise it says none were removed);
+4. handles `wrangler.jsonc`: a copy whose file is still exactly its release's takes the new release's file as it is. Otherwise the copy's own deployment settings are kept (`name`, `account_id`, `routes`/`route`, `workers_dev`, `preview_urls`, KV/D1/R2 resource IDs matched by binding name, and its `vars`, with variables new in the release added), and everything else, such as bindings, Durable Object exports and migrations, comes from the release. The merged file is written as plain JSON, so its comments are dropped;
+5. leaves `.github/workflows` unchanged (see below).
+
+The workflow then commits ("Update Unicosm to v<version>") and pushes, and Workers Builds deploys the push in a minute or two. The script is tested against local test repositories (`tests/update-from-release.test.ts`).
+
+**When a release changes workflow files.** GitHub doesn't let a workflow's own token change files in `.github/workflows`, so the workflow leaves them as they were and its log says that the release changed them. Bring those files in by hand: open each one in this repository at the release's tag, copy it, and paste it over the copy's file with GitHub's editor (the pencil icon), or use the git route below.
+
+**Copies made before 0.3.0** don't have the workflow or the script yet. Their first update has to use the git route below; after that, the workflow is there.
+
+**With git on a computer.** In a clone of the copy that already has `scripts/update-from-release.mjs`, `node scripts/update-from-release.mjs [v<version>]` does what the workflow does; then bring in any changed workflows (`git checkout v<version> -- .github/workflows`), commit and push. Without the script (copies made before 0.3.0):
 
 ```sh
 git clone https://github.com/<you>/<your-copy>
@@ -154,6 +190,26 @@ git commit -m "Update Unicosm to v<version>"
 git push
 ```
 
-Files that a release deletes stay in the copy until removed by hand. These steps have not yet been tried on a copy made by the button.
+Here files that a release deletes stay in the copy until removed by hand, and these steps have not been tried on a copy made by the button.
 
 A relay deployed by `unicosm setup relay` uses [`relay-worker/wrangler.jsonc`](../relay-worker/wrangler.jsonc), which has the same bindings, so it has the same `/setup` pages.
+
+## Updates
+
+Unicosm never updates itself, wherever it runs. It tells the student when a newer release is out, and the student decides when to update.
+
+### Update notices
+
+`connector_status` returns the running `version` and, when a newer GitHub release exists, an `update` field with the steps for that place (a computer or the Worker). Both MCP servers' instructions ask the assistant to pass an update notice on to the student once. A Worker's `/setup` page shows the same under **Updates**. The code is [`src/updates.ts`](../src/updates.ts), shared by the computer and the Worker.
+
+The check is one `HEAD` request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, reading only the release tag from the redirect, so no GitHub API limit applies. The answer is remembered in memory (per process or Worker instance) for 12 hours, or for an hour after a failed check, and any failure means "don't know", never an error. What the request carries is described in [`SECURITY.md`](../SECURITY.md#update-check). `UNICOSM_UPDATE_CHECK=off` turns it off; `connector_status` then reports only the version. On a computer, put it in `settings.env`. On a Worker, add it to `vars` in the Worker's `wrangler.jsonc` (the copy's own file for a button-made Worker, which the updater keeps; `<settings folder>/relay/wrangler.jsonc` for `unicosm setup relay`), or set it in the Cloudflare dashboard (both Wrangler configurations set `keep_vars`, so dashboard variables survive a redeploy).
+
+### Updating on a computer
+
+Run `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if Unicosm was installed that way), then restart the assistant, or the helper (`unicosm helper`, or its login item). A clone updates with `git pull`, `npm ci` and `npm run build`.
+
+Setup writes assistant settings that start `npx -y unicosm-mcp@<version> serve`, pinned to the version that ran setup, so running a newer setup moves every assistant to the new version. If you added Unicosm to an assistant by hand with an unpinned `npx -y unicosm-mcp serve`, npx can keep starting the copy it downloaded first: use `unicosm-mcp@latest` in that line, or run setup. The Claude Code plugin pins the version of each plugin release.
+
+### Updating a relay deployed by `unicosm setup relay`
+
+The relay's code ships in the npm package, so update the package as above and run `unicosm setup relay` again. It redeploys the same Worker from the new code and keeps its secrets (pairing code and device token) and its settings in `<settings folder>/relay/wrangler.jsonc`, including the `vars` there. A relay made by the Deploy button is updated as [above](#updating-a-worker-deployed-with-the-button).

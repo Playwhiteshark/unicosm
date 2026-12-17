@@ -4,7 +4,7 @@ Work through these steps with the student. Explain what each step does before yo
 
 ## Where will it run?
 
-- **The student has a computer they can leave Unicosm on** (or just wants it in an assistant on that computer): follow steps 0-5 below. Everything works, including lecture recordings and the document cache.
+- **The student uses an assistant on their own computer** (Claude Desktop, Claude Code, Codex, Cursor...): follow steps 0-3 and 5 below. No account is needed and nothing runs anywhere else. Everything works, including lecture recordings and the document cache. Step 4 (a free Cloudflare account) is only for also using it from claude.ai, ChatGPT or a phone.
 - **The student only has a phone** (or doesn't want to install anything): follow [Phone only: Cloudflare](#phone-only-cloudflare) at the end. Every tool works there. Lecture recordings need a one-time Panopto API client, which only some universities allow; the document cache covers files read in the Worker.
 
 They can start with the phone route and add a computer later.
@@ -80,7 +80,7 @@ Web and phone assistants (claude.ai, ChatGPT, the mobile apps) can't start a pro
 1. The relay code ships with Unicosm (the npm package and a clone both have it). A relay deployed this way can also answer every tool on its own when the computer is off, once it is set up on its `/setup` page (see the phone route below); whatever it has nothing for goes to the helper.
 2. Run `npx -y unicosm-mcp setup relay` (or `node dist/cli.js setup relay` in a clone) in a visible terminal. It signs Wrangler in to Cloudflare in a browser window (the student does this), creates the relay's storage, generates three random secrets and deploys.
 3. At the end it prints the relay address and a **pairing code**. The student adds a custom connector with the address `https://<their-relay>/mcp` (claude.ai: Settings > Connectors; ChatGPT: Settings > Apps), and types the pairing code when the relay's approval page asks. The pairing code proves the new assistant belongs to them.
-4. Keep `unicosm helper` running on the computer (setup can start it at login), or set up an always-on machine (see the repository's `docs/RUN-MODES.md`).
+4. Keep `unicosm helper` running on the computer (setup can start it at login), or set up an always-on machine (see the repository's `docs/RUN-MODES.md`, "Your own always-on machine": another computer or a Linux box is supported; a Raspberry Pi or an Android phone is untested). Only one helper can be connected to a relay at a time.
 
 Secrets: setup shows the pairing code once so the student can use it. Don't copy the pairing code, the relay device token, the Moodle token or the contents of `settings.env` into chat or into files. If the student needs the pairing code again, tell them where it is (`UCL_RELAY_PAIRING_SECRET` in `settings.env` in the settings folder) rather than printing it.
 
@@ -88,11 +88,25 @@ Secrets: setup shows the pairing code once so the student can use it. Don't copy
 
 Run `npx -y unicosm-mcp status`, then ask the assistant to call `connector_status` and `moodle_courses`. If courses come back, Moodle works. For problems, see [troubleshooting.md](troubleshooting.md).
 
+Then tell the student about updates (next section).
+
+## Updates
+
+Unicosm never updates itself, on a computer or on Cloudflare. Before you finish setting up, tell the student, in a sentence or two:
+
+- that it stays on the version they installed until they update it, and releases can include security fixes;
+- how they will hear about a new version: `connector_status` then has an `update` field, and their assistant is told to mention it once. On the phone route, the Worker's `/setup` page also shows it under **Updates**;
+- how to update:
+  - **on a computer:** `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if they installed it globally), then restart the assistant. If they set up a relay with `setup relay`, running `npx -y unicosm-mcp@latest setup relay` afterwards brings the relay up to date too;
+  - **on the phone route:** on GitHub (the app or the website), open their copy of Unicosm, then **Actions**, then **Update Unicosm**, then **Run workflow**. Cloudflare redeploys it in a minute or two, and their sign-ins stay. Tapping the Deploy button again would make a second, empty Worker instead.
+
+The check is one request to GitHub that sends nothing about the student; `UNICOSM_UPDATE_CHECK=off` turns it off (in `settings.env`, or as a Worker variable).
+
 ## Phone only: Cloudflare
 
 Unicosm runs as a Worker in the student's own Cloudflare account. The student's sign-ins stay in that Worker; nothing goes to anyone else's server. It is set up for Cloudflare's **free plan** (Workers Free: no card needed).
 
-What the student needs: a phone or any browser, a free Cloudflare account, and a GitHub account (Cloudflare copies Unicosm into it, and redeploys when they update that copy).
+What the student needs: a phone or any browser, a free Cloudflare account, and a GitHub account (Cloudflare copies Unicosm into it, and redeploys when they update that copy with its Update Unicosm workflow).
 
 1. **Deploy.** Open https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm and follow Cloudflare's steps: sign in or create the Cloudflare account, connect GitHub, keep the suggested names, and fill in **PAIRING_SECRET**: a private code of at least 8 characters (four random words work well). Then "Create and deploy". The first build takes a few minutes. The Worker's address is shown at the end, like `https://unicosm.<their-subdomain>.workers.dev`.
 2. **Set up.** Open `https://<their-worker>/setup`, type the pairing code, and:
@@ -101,9 +115,10 @@ What the student needs: a phone or any browser, a free Cloudflare account, and a
    - **Moodle:** tap "Open Moodle sign-in", sign in as usual, then copy the link on the page Moodle ends on ("open the app" or similar: press and hold, Copy Link), come back and tap **Paste and finish**, which reads what they copied and submits it. If the browser won't let the page read the clipboard, they paste into the box by hand and tap Finish. Where Moodle signs in with its own username/password form (no university or Microsoft page), the setup page also offers that form.
    - **Students' Union** (when the profile has one): tap the sign-in button, sign in on the university page, and when the browser lands back on the union's site, copy that page's full address (it ends with a long `#code=…`), come back and tap **Paste and finish**. The union page still shows them as signed out; that's expected, because the sign-in belongs to the Worker, which finishes it with the pasted address. They shouldn't tap the union site's own Log in button first: that starts a different sign-in and replaces the address.
    - **Timetable:** tap "Open the timetable", copy the calendar link (it may start with `webcal://` or `https://`), come back and tap **Paste and finish**. If the timetable is already in Google Calendar or Outlook, the same link works, or Google Calendar's "Secret address in iCal format" for that calendar. More calendars (up to 5) can be added and removed on the same page. Moodle deadlines need no link. "Skip for now" is fine.
-   - **Lecture recordings** (optional, not part of "Sign in to everything"): the page walks through creating a Panopto API client: in Panopto, their name, then User Settings, then API Clients, then Create a new API Client; name Unicosm, type **Server-side Web Application**, and the CORS origin and redirect URL the page shows (copy buttons). Then they paste the Client ID and Client Secret, tap **Continue to Panopto**, sign in on Panopto's page and allow access; Panopto sends them back. If there is no API Clients page in Panopto, the university has switched it off and recordings need a computer. This route hasn't been tried at a live university yet, so if it fails, collect the error text.
+   - **Lecture recordings** (optional, not part of "Sign in to everything"): the page walks through creating a Panopto API client: in Panopto, their name, then User Settings, then API Clients, then Create a new API Client; name Unicosm, type **Server-side Web Application**, and the CORS origin and redirect URL the page shows (copy buttons). Then they paste the Client ID and Client Secret, tap **Continue to Panopto**, sign in on Panopto's page and allow access; Panopto sends them back. If there is no API Clients page in Panopto, the university has switched it off and recordings need a computer. This route was tested at UCL in December 2026; if it fails elsewhere, collect the error text.
 3. **Connect the assistant.** Add a custom connector with the address `https://<their-worker>/mcp` (claude.ai: Settings > Connectors; ChatGPT: Settings > Apps, developer mode) and type the pairing code when the Worker's approval page asks.
 4. **Check.** Ask the assistant to call `connector_status`, then `moodle_courses`.
+5. **Updates.** Tell the student how updates work on this route ([Updates](#updates)): the Worker doesn't update itself, `/setup` and the assistant say when a new version is out, and **Actions**, then **Update Unicosm**, then **Run workflow** in their GitHub copy updates it.
 
 **Keeping it working.** Once a day the Worker checks the Moodle sign-in, visits the Union so its session stays in use, and refreshes the Panopto connection. Moodle sign-ins usually last about 12 weeks (each university sets this); a Union session lasts until the union or university ends it. When one stops working, the next tool call returns a private setup link that works for 2 hours; the student opens it on any device and signs in again. The setup page also shows each sign-in's state and has **Forget all sign-ins**, which also deletes the timetable links and the text of files read in the Worker.
 

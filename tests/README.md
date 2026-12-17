@@ -1,15 +1,22 @@
-# Test tree
+# Tests
 
-The test hierarchy should be created in the conventions of the implementation framework once selected.
+Deterministic tests run with Node's test runner through `tsx`: `npm test` runs every `tests/*.test.ts`, and `npm run check` adds the typecheck. They need no network, no credentials and no university account. [`docs/TESTING.md`](../docs/TESTING.md) says what each area covers and lists the opt-in real-account checks (`npm run verify:*`), which live in `src/` rather than here.
 
-Intended responsibilities:
+| Files | What they test |
+|---|---|
+| `moodle-app-token.test.ts`, `moodle-grades.test.ts`, `moodle-quiz.test.ts`, `moodle-announcements.test.ts`, `moodle-activity-search.test.ts`, `browser-course-state.test.ts`, `browser-state.test.ts`, `browser-idle-lifecycle.test.ts` | Moodle over the app token and the browser fallback: parsers, completion, grades, quizzes, announcements, activity search, browser lifecycle |
+| `timetable.test.ts` | calendar links and the timetable tools |
+| `libcal.test.ts`, `study-spaces.test.ts` | the LibCal client and the `study_spaces` tool, including the computer's `location: "all"` and the Worker's per-call cap |
+| `syracuse.test.ts`, `primo-record.test.ts`, `citations.test.ts`, `urls.test.ts` | library, reading-list (Talis) and UCL Discovery adapters |
+| `extract.test.ts`, `document-cache.test.ts` | text extraction and the local document cache |
+| `panopto-captions.test.ts` | recording captions on a computer |
+| `updates.test.ts` | update notices: the release check, its memory and `UNICOSM_UPDATE_CHECK=off` |
+| `update-from-release.test.ts` | `scripts/update-from-release.mjs`, which updates a copy made by the Deploy button, on git repositories made in a temporary folder |
+| `relay-builtin.test.ts`, `relay-documents.test.ts`, `relay-public.test.ts`, `relay-grant-route.test.ts`, `relay-panopto.test.ts`, `relay-simulator.test.ts`, `production-tool-policy.test.ts`, `oauth-page.test.ts`, `device-companion.test.ts` | the relay Worker, its built-in runtime and routing, the tool allowlist and the helper |
+| `hosted-runtime.test.ts`, `egress-tunnel.test.ts`, `server-ssh-channel.test.ts` | the always-on server runtime and the home-egress tunnel |
+| `packaging.test.ts` | setup and packaging helpers: browser detection, the settings folder and file, assistant configs, relay setup, login items, run-mode defaults |
+| `webmcp-probe.test.ts` | the WebMCP probe page |
 
-```text
-fixtures/      synthetic or safely sanitized provider/document inputs
-unit/          deterministic parsing, models, extraction, cache, retrieval and redaction tests
-integration/   explicit opt-in real-provider tests using local auth/secrets outside Git
-```
+`fixtures/` holds small synthetic or scrubbed inputs (Moodle pages and their extracted snapshots, LibCal pages, Primo and Syracuse answers). `grade-report-browser.ts` and `activity-browser.ts` are helpers that regenerate those snapshots in a real browser (see `docs/TESTING.md`).
 
-Do not use real UCL credentials, browser sessions, authenticated request dumps or licensed lecture/library documents as repository fixtures.
-
-See [`../docs/TESTING.md`](../docs/TESTING.md) for the full verification contract.
+Never add real credentials, browser sessions, authenticated request dumps, real student data or licensed lecture and library documents as fixtures.

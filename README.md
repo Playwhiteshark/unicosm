@@ -26,7 +26,7 @@ npx -y unicosm-mcp setup
 6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (each only if you say yes, with a backup of its config), and prints a snippet for anything else;
 7. for web and phone use, sets up your own relay.
 
-`unicosm status` shows what is set up at any time, without showing any secrets.
+`unicosm status` shows what is set up at any time, without showing any secrets. Unicosm doesn't update itself; see [Updates](#updates).
 
 ### With an assistant
 
@@ -58,7 +58,7 @@ The button deploys your own relay to your Cloudflare account, and the relay then
 
 Your sign-ins are kept only in your own Worker. When one stops working, the assistant shows you a private link to sign in again.
 
-**Updates are not automatic.** The button copies this repository into a new repository of your own, not a fork, so new Unicosm versions (and security fixes) don't reach your Worker by themselves, and tapping the button again makes a second, empty Worker rather than updating yours. Watch this repository's releases on GitHub (Watch, then Custom, then Releases) to hear about new versions, and see [Updating a Worker deployed with the button](docs/RUN-MODES.md#updating-a-worker-deployed-with-the-button) for how to bring one in.
+**Updating.** Your Worker doesn't update itself: the button copies this repository into a new repository of your own (not a fork), and new versions don't reach that copy on their own. Your `/setup` page and your assistant (through `connector_status`) tell you when a newer release is out. To update, open your copy on GitHub (the app or the website), then **Actions**, then **Update Unicosm**, then **Run workflow**; Cloudflare redeploys it and your sign-ins stay. Tapping the Deploy button again makes a second, empty Worker rather than updating yours. Details, and what to do when a release changes the copy's workflow files: [Updating a Worker deployed with the button](docs/RUN-MODES.md#updating-a-worker-deployed-with-the-button).
 
 Without a computer the Worker answers every tool: Moodle (courses, outlines, activity search, announcements, grades, quiz results, files read as text), the Students' Union account, your timetable and Moodle deadlines, reading lists, library search, suggestions and citations, repository records and free study spaces. Two of them work a little differently:
 
@@ -71,7 +71,16 @@ Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
 
 ### Always on
 
-Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection).
+Unicosm does not care what machine it runs on. It needs Node.js 22 and a Chromium-family browser (or Docker, using `Dockerfile.hosted`, which includes both), a display for the browser or Xvfb (the container images include it), and an outbound internet connection; no inbound port is needed when it runs `unicosm helper`. Setting that machine up is up to you: [`deploy/`](deploy) holds worked examples, not requirements (Google Cloud Run, which also adds phone-friendly sign-in links through `unicosm server`; Oracle Cloud; any Linux machine at home that lends its internet connection). Which machines can run the helper (another computer, a home server, a Raspberry Pi, an Android phone), and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). For most students the Cloudflare-only Worker above is simpler, because it needs no machine at all.
+
+## Updates
+
+Unicosm never updates itself. Instead, `connector_status` reports the running `version` and, when a newer release exists on GitHub, an `update` field with the steps; assistants are told to pass it on once. A Worker's `/setup` page shows the same under **Updates**.
+
+- **On a computer:** run `npx -y unicosm-mcp@latest setup` again (or `npm install -g unicosm-mcp@latest` if you installed it that way), then restart your assistant. A relay deployed by `unicosm setup relay` is updated by running `unicosm setup relay` again after updating.
+- **A Worker made by the Deploy button:** run the **Update Unicosm** workflow in your copy, as above.
+
+The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, remembered for 12 hours (an hour after a failed check), and sends nothing about you (see [SECURITY.md](SECURITY.md#update-check)). `UNICOSM_UPDATE_CHECK=off`, in `settings.env` or as a Worker variable, turns it off ([where to set it on a Worker](docs/RUN-MODES.md#update-notices)).
 
 ## Browser
 
@@ -180,6 +189,8 @@ timetable_next
 
 study_spaces
 ```
+
+`moodle_fetch_resource`, `ucl_discovery_fetch_open_file` and `union_account_overview` are offered only to assistants on the same computer: the relay (and so web and phone assistants, and the Cloudflare-only Worker) doesn't offer them.
 
 There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `moodle_find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`moodle_course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `moodle_announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
@@ -306,7 +317,7 @@ The link is a secret: anyone who has it can read your timetable without signing 
 
 `study_spaces` lists the library's bookable rooms, pods and seats that are free on a day and between two times, from the library's public Springshare LibCal booking pages (`GET /spaces` and `POST /spaces/availability/grid`). It is read-only: it never books and never calls a booking address. Answers carry the booking link, and you book in your own browser with your own sign-in.
 
-It makes requests only when asked (`location: "all"` checks every place in one call on a computer; the Cloudflare Worker checks at most 4 room groups per call and names the rest), caches room lists for 24 hours and availability for 5 minutes, and sends Unicosm's own User-Agent. The places come from the profile's `studySpaces` (the UCL profile lists 11 libraries and study centres). UCL's booking site asks automated crawlers to stay away in its `robots.txt`; [SECURITY.md](SECURITY.md#libcal-study-space-pages) explains why Unicosm still reads it on request and how to leave it out.
+It makes requests only when asked (`location: "all"` checks every place in one call on a computer; the Cloudflare Worker checks at most 4 room groups per call, reading up to 3 pages of each, and names the groups it left out), caches room lists for 24 hours and availability for 5 minutes, and sends Unicosm's own User-Agent. The places come from the profile's `studySpaces` (the UCL profile lists 11 libraries and study centres). UCL's booking site asks automated crawlers to stay away in its `robots.txt`; [SECURITY.md](SECURITY.md#libcal-study-space-pages) explains why Unicosm still reads it on request and how to leave it out.
 
 ## Verification commands
 
