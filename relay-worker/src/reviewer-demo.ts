@@ -1,7 +1,10 @@
 import type { DeviceToolCall, DeviceToolResult } from "./device-session.js";
+import { changesSince } from "../../src/moodle/changes.js";
 
 export const REVIEWER_ACCOUNT_ID = "reviewer_demo";
 export const DEMO_COURSE_ID = 900001;
+/** "Now" for the demo's moodle_changes, so its fixed dates always fall in the window. */
+const DEMO_NOW_MS = Date.parse("2026-11-28T12:00:00.000Z");
 export const DEMO_RECORDING_ID = "00000000-0000-4000-8000-000000900001";
 export const DEMO_RESOURCE_ID = "demo:moodle:feedback-control";
 export const DEMO_READING_LIST_URL = "https://demo.invalid/reading-lists/DEMO1001";
@@ -155,6 +158,32 @@ export function forwardReviewerDemo(call: DeviceToolCall): DeviceToolResult {
       ];
       const results = activities.filter((activity) => query.split(/\s+/).every((word) => activity.name.toLowerCase().includes(word)));
       return ok(call, { query, searchedCourses: 1, totalCourses: 1, resultCount: results.length, results, notes: ["Synthetic reviewer fixture; no UCL account is used."] });
+    }
+    case "moodle_changes": {
+      const courseIds = Array.isArray(args.courseIds) ? args.courseIds : undefined;
+      if (courseIds && courseIds.some((id) => id !== DEMO_COURSE_ID)) return fail(call, "Not enrolled Moodle courses in the synthetic demo; use the demo course ID.");
+      // The demo's clock stands still on DEMO_NOW, so the fixture answers the same way on any day.
+      let sinceMs: number;
+      try {
+        sinceMs = changesSince({ since: typeof args.since === "string" ? args.since : undefined, sinceDays: typeof args.sinceDays === "number" ? args.sinceDays : undefined }, DEMO_NOW_MS, "Europe/London");
+      } catch (error) {
+        return fail(call, (error as Error).message);
+      }
+      const limit = typeof args.limit === "number" ? args.limit : 60;
+      const all = [
+        { at: "2026-11-24T09:00:00.000Z", change: { moduleId: 900102, name: "Peer assessment survey (synthetic)", type: "lti", section: "Week 1 — Feedback control", url: "https://demo.invalid/mod/lti/view.php?id=900102", changed: ["added, or its settings or description changed"], updatedAt: "2026-11-24T09:00:00.000Z" } },
+        { at: "2026-11-21T10:00:00.000Z", change: { moduleId: 900103, name: "Lecture notes (synthetic)", type: "resource", section: "Week 1 — Feedback control", url: "https://demo.invalid/mod/resource/view.php?id=900103", changed: ["files added or changed"], files: ["week1-notes.pdf"] } },
+      ].filter((entry) => Date.parse(entry.at) > sinceMs).map((entry) => entry.change);
+      const changes = all.slice(0, limit);
+      return ok(call, {
+        since: new Date(Math.floor(sinceMs / 1000) * 1000).toISOString(),
+        checkedCourses: 1,
+        totalCourses: 1,
+        changeCount: changes.length,
+        ...(all.length > changes.length ? { changesFound: all.length, truncated: `Only the first ${limit} of ${all.length} changes are listed; some or all changes in DEMO1001 are left out. Pass courseIds or a later date for the rest.` } : {}),
+        courses: changes.length > 0 ? [{ courseId: DEMO_COURSE_ID, shortname: "DEMO1001", fullname: "Demo Control Engineering (synthetic)", changes }] : [],
+        notes: ["Synthetic reviewer fixture; no UCL account is used. The demo's today is 28 November 2026."],
+      });
     }
     case "moodle_announcements": {
       const courseId = number(args, "courseId");

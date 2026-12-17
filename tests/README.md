@@ -4,7 +4,7 @@ Deterministic tests run with Node's test runner through `tsx`: `npm test` runs e
 
 | Files | What they test |
 |---|---|
-| `moodle-app-token.test.ts`, `moodle-grades.test.ts`, `moodle-quiz.test.ts`, `moodle-announcements.test.ts`, `moodle-activity-search.test.ts`, `browser-course-state.test.ts`, `browser-state.test.ts`, `browser-idle-lifecycle.test.ts` | Moodle over the app token and the browser fallback: parsers, completion, grades, quizzes, announcements, activity search, browser lifecycle |
+| `moodle-app-token.test.ts`, `moodle-grades.test.ts`, `moodle-quiz.test.ts`, `moodle-announcements.test.ts`, `moodle-activity-search.test.ts`, `moodle-changes.test.ts`, `browser-course-state.test.ts`, `browser-state.test.ts`, `browser-idle-lifecycle.test.ts` | Moodle over the app token and the browser fallback: parsers, completion, grades, quizzes, announcements, activity search, what changed, browser lifecycle |
 | `timetable.test.ts` | calendar links and the timetable tools |
 | `libcal.test.ts`, `study-spaces.test.ts` | the LibCal client and the `study_spaces` tool, including the computer's `location: "all"` and the Worker's per-call cap |
 | `syracuse.test.ts`, `primo-record.test.ts`, `citations.test.ts`, `urls.test.ts` | library, reading-list (Talis) and UCL Discovery adapters |

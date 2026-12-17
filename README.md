@@ -159,6 +159,7 @@ moodle_courses
 moodle_course_outline
 moodle_find_activity
 moodle_announcements
+moodle_changes
 moodle_course_grades
 moodle_quiz_results
 moodle_resources
@@ -235,6 +236,9 @@ moodle_course_outline / moodle_resources / moodle_find_activity
 
 moodle_announcements
   -> /mod/forum/view.php?id=<announcements forum> then /mod/forum/discuss.php?d=<discussion> (rendered pages)
+
+moodle_changes
+  -> core_courseformat_get_state, then core_course_check_updates for the course's activities
 
 moodle_course_grades
   -> /grade/report/user/index.php?id=<enrolled course> (rendered page; Moodle's grade web services are mobile-only)

@@ -45,7 +45,7 @@ moodle_resources(course_id)             # implemented: metadata only, opaque fil
 moodle_fetch_resource / moodle_read_resource(file_id)   # implemented: one explicitly selected file
 moodle_recordings / moodle_recording_transcript  # implemented: Panopto, optional module (browser session on a computer, Panopto API in the Worker)
 moodle_search(query, course_id?)        # not implemented
-moodle_recent_activity(course_id?, since?)  # not implemented
+moodle_changes(since? | since_days?, course_ids?, limit?)  # implemented: Moodle's own updates-since record for current courses, nothing stored
 moodle_announcements(course_id, since_days?, limit?)  # implemented: Announcements/News forum only, read-only
 ```
 

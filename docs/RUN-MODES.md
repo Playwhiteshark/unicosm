@@ -109,7 +109,7 @@ The sign-ins are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only
 | Area | Tools |
 |---|---|
 | Status | `connector_status` |
-| Moodle | `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` |
+| Moodle | `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_changes`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` |
 | Recordings | `moodle_recordings`, `moodle_recording_transcript`, after the Panopto connection below |
 | Earlier reads | `document_search`, `document_cache_status`, over files and transcripts read in the Worker |
 | Students' Union | `union_status`, `union_account_section` |

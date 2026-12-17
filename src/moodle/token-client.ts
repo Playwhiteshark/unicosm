@@ -24,6 +24,7 @@ import {
   type GradeValue,
 } from "./grades.js";
 import { QUIZ_RESULTS_NOTES, quizViewUrl, type QuizAttempt, type QuizAttemptState, type QuizResult, type QuizScore } from "./quiz.js";
+import { collectChanges, updateCheckFrom, type ChangeModule, type ChangesInput } from "./changes.js";
 import { MoodleWsClient, MoodleWsError } from "./ws-client.js";
 import { decodeEntities, htmlToText, truncate } from "./ws-html.js";
 
@@ -55,6 +56,8 @@ interface RawContent {
   fileurl?: string;
   mimetype?: string;
   sortorder?: number;
+  timecreated?: number;
+  timemodified?: number;
 }
 
 interface RawModule {
@@ -121,7 +124,7 @@ export class TokenMoodleClient {
   constructor(
     private readonly ws: MoodleWsClient,
     /** maxQuizzesPerCall and maxCoursesPerSearch are for the Cloudflare Worker's per-call request limit; a computer reads everything. */
-    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number; maxCoursesPerSearch?: number } = {},
+    private readonly options: { timeZone?: string; maxQuizzesPerCall?: number; maxCoursesPerSearch?: number; maxRequestsForChanges?: number } = {},
   ) {}
 
   get siteUrl(): string {
@@ -224,9 +227,9 @@ export class TokenMoodleClient {
     }
   }
 
-  private async contents(courseId: number): Promise<RawSection[]> {
+  private async contents(courseId: number, options: { fresh?: boolean } = {}): Promise<RawSection[]> {
     const hit = this.contentsCache.get(courseId);
-    if (hit && Date.now() - hit.at < CONTENTS_TTL_MS) return hit.value;
+    if (!options.fresh && hit && Date.now() - hit.at < CONTENTS_TTL_MS) return hit.value;
     const value = (await this.ws.call<RawSection[]>("core_course_get_contents", { courseid: courseId }))
       .filter((section) => section.uservisible !== false)
       .map((section) => ({ ...section, modules: section.modules.filter((module) => module.uservisible !== false) }));
@@ -518,6 +521,40 @@ export class TokenMoodleClient {
         COMPLETION_NOTE,
       ],
     };
+  }
+
+  /** What changed in the student's current courses since a time (Moodle's own record; nothing stored). */
+  async changes(input: ChangesInput) {
+    return collectChanges({
+      courses: () => this.courses(),
+      modules: async (courseId) => {
+        // Fresh: an activity added since a cached read would never be asked about.
+        const sections = await this.contents(courseId, { fresh: true });
+        return { modules: sections.flatMap((section) => section.modules.map((module): ChangeModule => ({
+          id: module.id,
+          name: moduleName(module),
+          type: module.modname ?? "unknown",
+          url: module.url,
+          sectionNumber: section.section,
+          sectionName: decodeEntities(section.name ?? ""),
+          ...(module.dates && module.dates.length > 0
+            ? { dates: module.dates.map((date) => `${date.label.trim()} ${this.formatDate(date.timestamp)}`) }
+            : {}),
+          files: (module.contents ?? [])
+            .filter((content) => content.type === "file")
+            .map((content) => ({ name: decodeEntities(content.filename), created: content.timecreated, modified: content.timemodified })),
+        }))) };
+      },
+      checkUpdates: async (courseId, moduleIds, since) =>
+        updateCheckFrom(await this.ws.call<unknown>("core_course_check_updates", {
+          courseid: courseId,
+          tocheck: moduleIds.map((id) => ({ contextlevel: "module", id, since })),
+        })),
+      isFatal: (error) => error instanceof MoodleWsError && (error.code === "invalid_token" || error.code === "bot_protection"),
+      isTransient: (error) => error instanceof MoodleWsError && (error.code === "timeout" || error.code === "network" || error.code.startsWith("http_")),
+      maxRequests: this.options.maxRequestsForChanges,
+      requestsMade: () => this.ws.requestsSent,
+    }, input);
   }
 
   async announcements(courseId: number, options: { sinceDays: number; limit: number }) {

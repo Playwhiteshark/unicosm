@@ -14,7 +14,7 @@ import { readVault, vaultFor } from "./vault.js";
 
 type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
 
-const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
+const MOODLE_TOOLS = new Set(["moodle_status", "moodle_courses", "moodle_course_outline", "moodle_find_activity", "moodle_announcements", "moodle_changes", "moodle_course_grades", "moodle_quiz_results", "moodle_resources", "moodle_read_resource"]);
 // union_account_overview stays local-only (see docs/STUDENT-UNION-INTEGRATION.md).
 const UNION_TOOLS = new Set(["union_status", "union_account_section"]);
 const RECORDING_TOOLS = new Set(["moodle_recordings", "moodle_recording_transcript"]);

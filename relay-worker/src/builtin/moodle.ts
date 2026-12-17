@@ -1,4 +1,5 @@
 import { parseLaunchValue, signatureMatches } from "../../../src/auth/moodle-app-token-parse.js";
+import { changesSince } from "../../../src/moodle/changes.js";
 import { TokenMoodleClient } from "../../../src/moodle/token-client.js";
 import { MoodleWsClient, MoodleWsError, WS_USER_AGENT } from "../../../src/moodle/ws-client.js";
 import { htmlToText } from "./html.js";
@@ -118,6 +119,8 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
     maxQuizzesPerCall: 10,
     // Two requests for the course list, then one per course: stay under Workers Free's 50.
     maxCoursesPerSearch: 40,
+    // Every Moodle request in the call, retries and the course list included (Workers Free allows 50 outside requests).
+    maxRequestsForChanges: 40,
   });
   try {
     switch (tool) {
@@ -131,6 +134,12 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
         return json(await client.findActivity(args as { query: string; courseIds?: number[]; modnames?: string[]; limit: number }));
       case "moodle_announcements":
         return json(await client.announcements(args.courseId as number, { sinceDays: (args.sinceDays as number) ?? 14, limit: (args.limit as number) ?? 5 }));
+      case "moodle_changes":
+        return json(await client.changes({
+          sinceMs: changesSince({ since: args.since as string | undefined, sinceDays: args.sinceDays as number | undefined }, Date.now(), ctx.profile.timeZone ?? "UTC"),
+          courseIds: args.courseIds as number[] | undefined,
+          limit: (args.limit as number) ?? 60,
+        }));
       case "moodle_course_grades":
         return json(await client.courseGrades(args.courseId as number));
       case "moodle_quiz_results":

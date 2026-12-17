@@ -61,6 +61,7 @@ moodle_courses
 moodle_course_outline
 moodle_find_activity
 moodle_announcements
+moodle_changes
 moodle_course_grades
 moodle_quiz_results
 moodle_resources
@@ -249,6 +250,7 @@ moodle_find_activity             -> core_course_get_contents for each enrolled c
 moodle_resources                 -> core_course_get_contents (resource/folder/label/page files -> opaque fileIds)
 moodle_fetch/read_resource       -> webservice/pluginfile.php (site pluginfile paths only) -> officeparser
 moodle_announcements             -> mod_forum_get_forums_by_courses (news forum), mod_forum_get_forum_discussions
+moodle_changes                   -> core_course_get_contents, then core_course_check_updates for its activities, per current course
 moodle_course_grades             -> gradereport_user_get_grade_items (+ coverage from course contents)
 moodle_quiz_results              -> mod_quiz_get_quizzes_by_courses, mod_quiz_get_user_attempts, mod_quiz_get_user_best_grade
 timetable deadlines              -> core_calendar_get_action_events_by_timesort
@@ -340,6 +342,28 @@ It makes one paced, Cloudflare-aware load of `/mod/forum/view.php?id=<cmid>` and
 Links are classified rather than passed through: `/mod/<type>/view.php?id=<cmid>` becomes `{ kind: "moodle-activity", activityType, moduleId }` so other tools can follow it; Moodle file links (`pluginfile.php`, `draftfile.php`) keep only their text, because authenticated file URLs are never returned; other same-site https pages and external https links are returned unless a query parameter looks like a credential; anything else is dropped. Author profile links and user IDs are not returned. Post text is staff-written course content and is labelled as information, not instructions.
 
 The tool posts, replies, subscribes and marks nothing, and stores nothing. Moodle itself counts opening a discussion page as reading it, so a student who uses forum read-tracking will see those discussions as read; the tool notes say so. AJAX (`mod_forum_get_forum_discussions`, `mod_forum_get_discussion_posts`) was not used because it would add a second code path with the same visible effect and an unverified ajax flag on UCL Moodle.
+
+### What changed on Moodle
+
+`moodle_changes(since? | sinceDays = 7, courseIds?, limit = 60)` (`src/moodle/changes.ts`) answers "what's new on Moodle?" in one call. For each course it reads the course outline, then asks Moodle's own `core_course_check_updates` about the course's activities (not labels). That function is read-only, is on the Moodle app service, and is also allowed over the page's AJAX, which the browser transport uses. It lists the activities that changed after the time, and why:
+
+- settings or description (`configuration`, with the time);
+- files (`contentfiles`, `introfiles` and other file areas);
+- forum discussions;
+- the grading record (`gradeitems`, `grades`), which Moodle also marks when the student submits, so it is labelled "grading record updated" and the assistant checks `moodle_course_grades` before saying a mark is out;
+- module-specific kinds.
+
+The outline is read fresh (not from the 5-minute cache), so an activity added a minute ago is asked about. It names each changed activity with its section, link and current dates. A link that carries a key or token is left out. On the app-token transport the outline also gives the names of the content files created or modified after the time: not for a change only in the description's files, not a Page's generated `index.html`, and at most 20 per activity, with `moreFiles` counting the rest. A course whose rendered pages only partly loaded (browser sign-in) is listed under `incomplete.partialCourses` with the sections that are missing.
+
+Moodle's answer also carries warnings for activities it skipped (an activity type with no update check, for example). Those are listed under `incomplete.skippedByMoodle` with Moodle's code and the activities' names and types, except `nonuservisible` (an activity hidden from the student). An answer without a list of activities is an error, not "no changes".
+
+It doesn't use `core_course_get_updates_since`, which checks every activity in one go: one plugin's broken update check fails the whole course. On UCL Moodle in December 2026, the Open Forum plugin (`hsuforum`) did that in every course that has one. With an explicit list, when a course fails with a Moodle error and has more than one activity type, Unicosm asks each type on its own. A type that fails is left out for the rest of the call and listed under `incomplete.typesNotChecked` with Moodle's reason and the courses it affects, so the assistant can say which activities weren't checked. A timeout, network error or HTTP error is the connection's, not a type's: it fails that course only. If every type fails, the course is reported, not the types. When the first courses tried all fail with the same Moodle error, the call ends with that error instead of repeating it for every course. Error text in the answer has query strings and key-like strings removed.
+
+- **Nothing is stored.** The assistant passes the date: `since` as `YYYY-MM-DD` (the start of that day in the profile's time zone) or a full ISO time with `Z` or an offset, at most 366 days back; or `sinceDays`. `since` wins when both are given. Anything looser (`03/04/2026`, `2026-02-30`, a time without a zone) is refused rather than guessed. No list is kept between calls, in the Worker or on a computer.
+- **Current courses only.** Without `courseIds`, courses that ended more than 60 days before `since` are not asked, so years of past enrolments cost nothing and marks released just after a course ends still show. `endedCoursesNotChecked` says how many were skipped. `courseIds` can still name an ended course.
+- **Not the student's own activity.** Completion, submissions, attempts (quiz, feedback, lesson), SCORM and H5P tracks, lesson page views and timers, choice, feedback and survey answers, ratings, comments and outcomes are left out. A lesson's `answers` are its content, so they stay. An activity with only the student's own activity is not listed. Forum discussion updates don't say who posted, so they can include the student's own posts.
+- **Limits.** At most `limit` changes are listed; `truncated` says when more were left out, and `changesFound` gives the total. A course that fails is listed under `incomplete.failed`. An expired sign-in ends the call with the sign-in message, on both transports. The Worker makes at most 40 Moodle requests per call, counting every request actually sent (the course list, the outline, each update check and each retry of a 429 or 5xx), within Workers Free's 50. A computer has no request cap. On both, the 55-second budget starts before the course list. Courses left when either runs out, including one whose per-type check had no room, are listed under `incomplete.notChecked`.
+- Moodle can't tell a new activity from an edited one: both are `configuration`, labelled "added, or its settings or description changed".
 
 ### UCL Discovery
 

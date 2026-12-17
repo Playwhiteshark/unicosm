@@ -15,6 +15,7 @@ export const READ_ONLY_FUNCTIONS = [
   "core_webservice_get_site_info",
   "core_enrol_get_users_courses",
   "core_course_get_contents",
+  "core_course_check_updates",
   "core_completion_get_activities_completion_status",
   "core_calendar_get_action_events_by_timesort",
   "gradereport_user_get_grade_items",
@@ -70,6 +71,8 @@ export class MoodleWsClient {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly timeoutMs: number;
   private readonly maxDownloadBytes: number;
+  /** Requests sent so far, retries included (the Cloudflare Worker counts each one against its per-call limit). */
+  requestsSent = 0;
 
   constructor(options: MoodleWsClientOptions) {
     this.siteUrl = options.siteUrl.replace(/\/+$/, "");
@@ -151,6 +154,7 @@ export class MoodleWsClient {
     headers.set("Accept", "application/json, */*");
     for (let attempt = 0; ; attempt++) {
       let response: Response;
+      this.requestsSent += 1;
       try {
         response = await this.fetchImpl(url, { ...init, headers, signal: AbortSignal.timeout(this.timeoutMs), redirect: "follow" });
       } catch (error) {
