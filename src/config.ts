@@ -43,7 +43,7 @@ export interface SyracuseConfig {
 }
 
 /** Optional modules. Moodle is the core and is always on. */
-export const OPTIONAL_PROVIDERS = ["recordings", "union", "readinglists", "library", "discovery", "timetable"] as const;
+export const OPTIONAL_PROVIDERS = ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"] as const;
 export type OptionalProvider = (typeof OPTIONAL_PROVIDERS)[number];
 
 export interface MoodleAppTokenFile {

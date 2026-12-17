@@ -1,4 +1,5 @@
 import { CITATION_STYLES, citableFromPrimo, formatCitation, type CitationStyle } from "../../../src/library/citations.js";
+import { StudySpacesService, studySpacesInput } from "../../../src/library/study-spaces.js";
 import { searchSyracuse } from "../../../src/library/syracuse.js";
 import { DiscoveryProvider } from "../../../src/providers/discovery.js";
 import { TalisProvider } from "../../../src/providers/talis.js";
@@ -33,9 +34,18 @@ function collect(profile: WorkerProfile): ToolCollector {
   return collector;
 }
 
-export const PUBLIC_TOOLS = new Set(["reading_list_for_module", "reading_list_items", "ucl_discovery_record", "library_search", "library_record", "library_suggest", "library_cite"]);
+export const PUBLIC_TOOLS = new Set(["reading_list_for_module", "reading_list_items", "ucl_discovery_record", "library_search", "library_record", "library_suggest", "library_cite", "study_spaces"]);
 
 export async function runPublicTool(profile: WorkerProfile, tool: string, args: Record<string, unknown>): Promise<ToolText | null> {
+  if (tool === "study_spaces") {
+    if (!profile.studySpaces || !profile.modules.includes("studyspaces")) return null;
+    try {
+      const value = await new StudySpacesService(profile.studySpaces, { timeZone: profile.timeZone ?? "UTC", userAgent: UA }).run(studySpacesInput.parse(args));
+      return { ok: true, text: JSON.stringify(value, null, 2) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
   if (tool === "library_search" || tool === "library_record" || tool === "library_suggest" || tool === "library_cite") {
     const library = profile.modules.includes("library") ? profile.library : undefined;
     if (!library) return null;

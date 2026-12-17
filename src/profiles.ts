@@ -9,6 +9,7 @@
  * default is "ucl". Every value can still be overridden by its own setting
  * (UCL_MOODLE_URL, PRIMO_*, ...).
  */
+import type { StudySpacesProfile } from "./library/study-spaces.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -52,6 +53,8 @@ export interface UniversityProfile {
   unionUrl?: string;
   /** The Panopto site, for recordings in the Cloudflare-only Worker (a computer finds it through Moodle). */
   panoptoUrl?: string;
+  /** Bookable study spaces (Springshare LibCal): where to look and which places/groups to offer. */
+  studySpaces?: StudySpacesProfile;
   /** Where students find their private timetable calendar link (shown by setup and the timetable tools). */
   timetable?: TimetableProfile;
   /** University domains for the always-on home connection (deploy/home-egress). */
@@ -113,6 +116,15 @@ export function validateProfile(value: unknown, source: string): UniversityProfi
       for (const key of ["vid", "institutionName"]) {
         if (typeof library[key] !== "string") throw fail(`"library.${key}" is required for a Primo library ("type": "primo", the default).`);
       }
+    }
+  }
+  if (profile.studySpaces !== undefined) {
+    const spaces = profile.studySpaces as Record<string, unknown> | null;
+    if (!spaces || typeof spaces !== "object" || spaces.type !== "libcal") throw fail('"studySpaces.type" must be "libcal".');
+    if (typeof spaces.baseUrl !== "string" || !/^https:\/\//.test(spaces.baseUrl)) throw fail('"studySpaces.baseUrl" must be an https:// address.');
+    const locations = spaces.locations;
+    if (!Array.isArray(locations) || !locations.every((l) => l && typeof l.lid === "number" && typeof l.name === "string" && Array.isArray(l.groups) && l.groups.every((g: { gid?: unknown; name?: unknown }) => typeof g?.gid === "number" && typeof g?.name === "string"))) {
+      throw fail('"studySpaces.locations" must be a list of { lid, name, groups: [{ gid, name }] }.');
     }
   }
   if (profile.timetable !== undefined) {

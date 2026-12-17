@@ -151,6 +151,7 @@ test("core tools are connector_status, the document cache and the always-registe
     "ucl_discovery_record",
     "timetable_events",
     "timetable_next",
+    "study_spaces",
   ]);
 });
 

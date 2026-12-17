@@ -6,6 +6,7 @@ import {
   timetableEventsInput,
   timetableNextInput,
 } from "../../src/timetable/service.js";
+import { STUDY_SPACES_DESCRIPTION, studySpacesInput } from "../../src/library/study-spaces.js";
 import { PROVIDER_READ_ONLY, registerForwardedTool, type DeviceForwarder } from "./relay-tools.js";
 
 export function registerTimetableRelayTools(server: McpServer, forward: DeviceForwarder): void {
@@ -21,6 +22,13 @@ export function registerTimetableRelayTools(server: McpServer, forward: DeviceFo
     title: "Next timetable event",
     description: TIMETABLE_NEXT_DESCRIPTION,
     inputSchema: timetableNextInput,
+    annotations: PROVIDER_READ_ONLY,
+  });
+  registerForwardedTool(server, forward, {
+    name: "study_spaces",
+    title: "Free study spaces",
+    description: STUDY_SPACES_DESCRIPTION,
+    inputSchema: studySpacesInput,
     annotations: PROVIDER_READ_ONLY,
   });
 }

@@ -288,7 +288,7 @@ test("the saved token file keeps the web-service token and never the private tok
 });
 
 test("optional modules are chosen with UNICOSM_PROVIDERS", () => {
-  assert.equal(enabledProviders(undefined).size, 6);
+  assert.equal(enabledProviders(undefined).size, 7);
   assert.deepEqual([...enabledProviders("moodle,readinglists")], ["readinglists"]);
   assert.equal(enabledProviders("none").size, 0);
   assert.throws(() => enabledProviders("moodle,panopto"), /unknown module/);

@@ -24,6 +24,7 @@ export const PRODUCTION_TOOL_NAMES = [
   "ucl_discovery_record",
   "timetable_events",
   "timetable_next",
+  "study_spaces",
 ] as const;
 
 export type ProductionToolName = typeof PRODUCTION_TOOL_NAMES[number];

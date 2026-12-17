@@ -16,6 +16,7 @@ import { SyracuseProvider } from "./providers/syracuse.js";
 import { TalisProvider } from "./providers/talis.js";
 import { UnionProvider } from "./providers/union.js";
 import { registerTimetableTools } from "./timetable/local.js";
+import { STUDY_SPACES_DESCRIPTION, StudySpacesService, studySpacesInput } from "./library/study-spaces.js";
 import type { TimetableService } from "./timetable/service.js";
 import { loadProfile } from "./profiles.js";
 
@@ -140,6 +141,17 @@ export function createServer(): McpServer {
     else primo.register(server);
   }
   if (enabled.has("discovery")) discovery.register(server);
+  const studySpaces = loadProfile().studySpaces;
+  if (enabled.has("studyspaces") && studySpaces) {
+    const spaces = new StudySpacesService(studySpaces, { timeZone: config.moodle.timeZone });
+    server.registerTool("study_spaces", { title: "Free study spaces", description: STUDY_SPACES_DESCRIPTION, inputSchema: studySpacesInput, annotations: READ_ONLY }, async (input) => {
+      try {
+        return { content: [{ type: "text" as const, text: JSON.stringify(await spaces.run(input), null, 2) }] };
+      } catch (error) {
+        return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
+      }
+    });
+  }
   if (enabled.has("timetable")) {
     timetable = registerTimetableTools(server, {
       timeZone: config.moodle.timeZone,

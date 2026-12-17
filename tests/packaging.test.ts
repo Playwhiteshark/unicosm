@@ -122,7 +122,7 @@ test("run mode and module defaults", () => {
   assert.equal(configuredMode({}), "local");
   assert.equal(configuredMode({ UNICOSM_MODE: "Helper" }), "helper");
   assert.throws(() => configuredMode({ UNICOSM_MODE: "cloud" }), /must be one of/);
-  assert.equal(supportedModules(loadProfile("ucl")).length, 6);
+  assert.equal(supportedModules(loadProfile("ucl")).length, 7);
   assert.deepEqual(supportedModules({ name: "X", moodleUrl: "https://moodle.example.ac.uk" }), ["recordings", "timetable"]);
 });
 

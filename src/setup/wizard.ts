@@ -34,6 +34,7 @@ const MODULE_TEXT: Record<OptionalProvider, string> = {
   library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
   timetable: "Timetable from your own calendar link, plus Moodle deadlines",
+  studyspaces: "Free library study spaces (group rooms, pods), read-only",
 };
 
 /** How setup describes a module for this profile. */
@@ -46,6 +47,7 @@ export function moduleText(name: OptionalProvider, profile: UniversityProfile): 
 export function supportedModules(profile: UniversityProfile): OptionalProvider[] {
   return OPTIONAL_PROVIDERS.filter((name) => {
     if (name === "recordings" || name === "timetable") return true;
+    if (name === "studyspaces") return Boolean(profile.studySpaces);
     if (name === "union") return Boolean(profile.unionUrl);
     if (name === "readinglists") return Boolean(profile.readingListsUrl);
     if (name === "library") return Boolean(profile.library);

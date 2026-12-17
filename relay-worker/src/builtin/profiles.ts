@@ -1,5 +1,6 @@
 import euBusinessSchool from "../../../profiles/eu-business-school.json";
 import ucl from "../../../profiles/ucl.json";
+import type { StudySpacesProfile } from "../../../src/library/study-spaces.js";
 import type { SiteChoice } from "./vault.js";
 
 /**
@@ -17,6 +18,7 @@ export interface WorkerProfile {
   library?: { type?: string; baseUrl: string; vid?: string; institutionName?: string; tab?: string; scope?: string };
   discoveryUrl?: string;
   unionUrl?: string;
+  studySpaces?: StudySpacesProfile;
   /** The Panopto site for lecture recordings, e.g. https://example.cloud.panopto.eu. */
   panoptoUrl?: string;
   /** Where the student copies their timetable's calendar link. */
@@ -62,5 +64,6 @@ export function moduleOn(profile: WorkerProfile | null, name: string): boolean {
   if (name === "readinglists") return Boolean(profile.readingListsUrl);
   if (name === "library") return Boolean(profile.library?.baseUrl);
   if (name === "discovery") return Boolean(profile.discoveryUrl);
+  if (name === "studyspaces") return Boolean(profile.studySpaces);
   return true;
 }
