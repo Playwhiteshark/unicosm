@@ -23,7 +23,7 @@
     "relay-worker/tsconfig.json",
     "relay-worker/oauth-env.d.ts",
     "relay-worker/env.d.ts",
-    "src/hosted/egress-protocol.ts",
+    "src/",
     "THIRD_PARTY.md",
     "SECURITY.md"
   ],

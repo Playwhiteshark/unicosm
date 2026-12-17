@@ -109,6 +109,11 @@ function git(args, options = {}) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options }).trim();
 }
 
+/** Paths from a git command run with -z: exact, whatever characters they contain. */
+function gitPaths(args) {
+  return execFileSync("git", [...args, "-z"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
+}
+
 async function latestRelease(upstream) {
   const headers = { Accept: "application/vnd.github+json", "User-Agent": "unicosm-updater" };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -151,9 +156,10 @@ export async function main(argv = process.argv.slice(2)) {
 
   git(["checkout", target, "--", ".", `:(exclude)${WORKFLOWS}`]);
   if (haveCurrentTag) {
-    const removed = git(["diff", "--name-only", "--diff-filter=D", current, target]).split("\n").filter((file) => file && !file.startsWith(`${WORKFLOWS}/`));
-    for (const file of removed) git(["rm", "--quiet", "--ignore-unmatch", "--", file]);
-    if (git(["diff", "--name-only", current, target, "--", WORKFLOWS])) {
+    // --no-renames: a moved file counts as deleted at its old path (rename detection would hide it).
+    const removed = gitPaths(["diff", "--no-renames", "--name-only", "--diff-filter=D", current, target]).filter((file) => !file.startsWith(`${WORKFLOWS}/`));
+    for (const file of removed) git(["--literal-pathspecs", "rm", "--quiet", "--ignore-unmatch", "--", file]);
+    if (gitPaths(["diff", "--no-renames", "--name-only", current, target, "--", WORKFLOWS]).length) {
       console.log(`${target} also changes files in ${WORKFLOWS}, which this workflow isn't allowed to update; see "Updating a Worker deployed with the button" in docs/RUN-MODES.md.`);
     }
   } else {

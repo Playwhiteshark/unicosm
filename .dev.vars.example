@@ -1,2 +1,5 @@
 # The code you type on your Worker's /setup page and when you connect an assistant. Use at least 8 characters, e.g. four random words.
 PAIRING_SECRET=choose-four-random-words
+
+# Optional. Unicosm checks GitHub (one HEAD request, at most every 12 hours) for a newer release and says so on /setup and in connector_status. Set to off to stop it.
+# UNICOSM_UPDATE_CHECK=off

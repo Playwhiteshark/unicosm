@@ -72,13 +72,19 @@ test("updating a copy brings the release in, removes deleted files and keeps the
       "wrangler.jsonc": `// release config\n{ "name": "unicosm", "kv_namespaces": [{ "binding": "OAUTH_KV" }], }\n`,
       "kept.txt": "one",
       "removed.txt": "bye",
+      "notes é and space.txt": "gone too",
+      "src/old/name.ts": "export const moved = 1;\n".repeat(20),
       ".github/workflows/ci.yml": "v1",
+      ".github/workflows/retired.yml": "still mine",
     };
     write(upstream, v1);
     sh(upstream, "add", "-A");
     sh(upstream, "commit", "--quiet", "-m", "v1");
     sh(upstream, "tag", "v0.1.0");
     fs.rmSync(path.join(upstream, "removed.txt"));
+    fs.rmSync(path.join(upstream, "notes é and space.txt"));
+    fs.rmSync(path.join(upstream, ".github/workflows/retired.yml"));
+    sh(upstream, "mv", "src/old/name.ts", "src/new-name.ts");
     write(upstream, {
       "package.json": JSON.stringify({ version: "0.2.0" }),
       "wrangler.jsonc": `{ "name": "unicosm", "kv_namespaces": [{ "binding": "OAUTH_KV" }], "vars": { "NEW": "1" } }\n`,
@@ -111,6 +117,12 @@ test("updating a copy brings the release in, removes deleted files and keeps the
     assert.equal(fs.readFileSync("kept.txt", "utf8"), "two");
     assert.equal(fs.readFileSync("added.txt", "utf8"), "new");
     assert.equal(fs.existsSync("removed.txt"), false);
+    assert.equal(fs.existsSync("notes é and space.txt"), false, "odd file names are removed exactly");
+    assert.equal(fs.existsSync("src/old/name.ts"), false, "a moved file is removed at its old path");
+    assert.equal(fs.readFileSync("src/new-name.ts", "utf8").replace(/\r\n/g, "\n"), "export const moved = 1;\n".repeat(20));
+    assert.equal(fs.readFileSync(".github/workflows/retired.yml", "utf8"), "still mine", "a workflow the release deleted stays");
+    assert.equal(sh(copy, "status", "--porcelain", "--", "kept.txt").slice(0, 2), "M ", "changes are staged, not committed");
+    assert.equal(sh(copy, "rev-list", "--count", "HEAD"), "1", "nothing is committed");
     assert.equal(fs.readFileSync(".github/workflows/ci.yml", "utf8"), "v1", "workflow files are left alone");
     assert.ok(lines.some((line) => line.includes(".github/workflows")), "and the student is told about them");
     const wrangler = parseJsonc(fs.readFileSync("wrangler.jsonc", "utf8"));
@@ -162,5 +174,53 @@ test("a copy whose wrangler.jsonc was never changed takes the release's file as 
     if (saved.git === undefined) delete process.env.UNICOSM_UPSTREAM_GIT;
     else process.env.UNICOSM_UPSTREAM_GIT = saved.git;
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parseJsonc: comments end at line ends, unclosed block comments end the file, escapes stay inside strings", () => {
+  assert.deepEqual(parseJsonc('{"a": 1, // one\n"b": 2}'), { a: 1, b: 2 });
+  assert.deepEqual(parseJsonc('{"a": "x/y", "b": "back\\\\slash", "c": [ {"d": 1,} , ],}'), { a: "x/y", b: "back\\slash", c: [{ d: 1 }] });
+  assert.deepEqual(parseJsonc('{"a": 1} /* never closed'), { a: 1 });
+  assert.deepEqual(parseJsonc('{"a": "/* not a comment */", "b": "// nor this", "c": "a,}"}'), { a: "/* not a comment */", b: "// nor this", c: "a,}" });
+  assert.throws(() => parseJsonc('{"a": 1 "b": 2}'));
+});
+
+test("mergeWranglerConfig keeps every deployment key and resource ID the copy has, and only those", () => {
+  const copy = {
+    name: "mine", account_id: "acct", routes: [{ pattern: "study.example.edu/*" }], route: "r", workers_dev: false, preview_urls: false,
+    d1_databases: [{ binding: "DB", database_id: "d1", database_name: "mine-db", preview_database_id: "pd1" }],
+    r2_buckets: [{ binding: "FILES", bucket_name: "mine-files", preview_bucket_name: "pv" }],
+    kv_namespaces: [{ binding: "KV", id: "k", preview_id: "pk" }, { binding: "GONE", id: "g" }],
+    main: "old.ts",
+  };
+  const release = {
+    name: "unicosm", main: "src/index.ts", workers_dev: true,
+    d1_databases: [{ binding: "DB", database_name: "unicosm-db" }],
+    r2_buckets: [{ binding: "FILES", bucket_name: "unicosm-files" }],
+    kv_namespaces: [{ binding: "KV" }],
+    vars: { A: "1" },
+  };
+  const merged = mergeWranglerConfig(copy, release);
+  for (const key of ["name", "account_id", "routes", "route", "workers_dev", "preview_urls"]) assert.deepEqual(merged[key], copy[key as keyof typeof copy], key);
+  assert.equal(merged.main, "src/index.ts", "other settings come from the release");
+  assert.deepEqual(merged.d1_databases, [{ binding: "DB", database_id: "d1", database_name: "mine-db", preview_database_id: "pd1" }]);
+  assert.deepEqual(merged.r2_buckets, [{ binding: "FILES", bucket_name: "mine-files", preview_bucket_name: "pv" }]);
+  assert.deepEqual(merged.kv_namespaces, [{ binding: "KV", id: "k", preview_id: "pk" }], "bindings the release dropped stay dropped");
+  assert.deepEqual(merged.vars, { A: "1" }, "no vars in the copy: the release's");
+  const bare = mergeWranglerConfig({}, release);
+  assert.equal(bare.name, "unicosm");
+  assert.equal("account_id" in bare, false);
+  assert.deepEqual(mergeWranglerConfig({ kv_namespaces: "not a list", vars: "nope" }, release).kv_namespaces, [{ binding: "KV" }]);
+});
+
+test("only release tags like v1.2.3 (or v1.2.3-rc.1) are accepted", async () => {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    for (const bad of ["1.2.3", "v1.2", "v1.2.3.4", "v1.2.3x", "xv1.2.3", "v1.2.3-", "v1.2.3-rc 1"]) {
+      await assert.rejects(() => main([bad]), /not a release tag/, bad);
+    }
+  } finally {
+    console.log = log;
   }
 });

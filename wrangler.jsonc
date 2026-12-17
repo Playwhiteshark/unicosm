@@ -31,5 +31,7 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["23 5 * * *"] },
   "secrets": { "required": ["PAIRING_SECRET"] },
-  "vars": { "DEV_ACCOUNT_ID": "local_account" }
+  "vars": { "DEV_ACCOUNT_ID": "local_account" },
+  // Keep variables set in the Cloudflare dashboard (UNICOSM_PROFILE, UNICOSM_UPDATE_CHECK, ...) when an update redeploys.
+  "keep_vars": true
 }
