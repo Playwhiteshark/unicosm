@@ -9,6 +9,7 @@ All tools are read-only. Tool names below are the server's own names; your clien
 | Status | `connector_status` (what is set up, the `version`, and an `update` notice when a newer release is out), `moodle_status`, `union_status`, `document_cache_status` |
 | Courses | `moodle_courses` (IDs for everything else), `moodle_course_outline` (sections, activities, the student's completion state, Opens/Due/Closes dates), `moodle_find_activity` (one named activity across all courses) |
 | Staff posts | `moodle_announcements` (Announcements/News forum only; `sinceDays` default 14, `limit` up to 10) |
+| What's new | `moodle_changes` (what changed in current courses since a date: new or edited activities, new files by name, forum discussions, released grades) |
 | Marks | `moodle_course_grades` (one course per call), `moodle_quiz_results` |
 | Files | `moodle_resources` (lists files with opaque, short-lived `fileId`s), `moodle_read_resource` (extracts text/Markdown from one file or Page), `moodle_fetch_resource` (the raw file) |
 | Recordings | `moodle_recordings` (Panopto list for a course), `moodle_recording_transcript` (timestamped captions; `maxChars` default 150,000) |
@@ -25,6 +26,11 @@ All tools are read-only. Tool names below are the server's own names; your clien
 - **Named activity, no course given** ("open the IPAC thing", "have I done lab 7?"): call `moodle_find_activity` first. Don't guess a course. A course it couldn't search is listed under `incomplete`; say so instead of reporting "not found".
 - **Completion:** `complete` means done. `not-tracked` means Moodle doesn't track it, not that the student hasn't done it. `unknown` means you can't tell. Never turn `not-tracked` or `unknown` into "you haven't done this".
 - **Deadlines and instructions staff posted:** read `moodle_announcements` for the course. Due dates also appear in `moodle_course_outline`. Announcements often change or add deadlines that the outline doesn't show, so check both before giving a date. Give dates in the time zone the tools use and say which.
+- **What's new on Moodle:** call `moodle_changes` with the date the student means (`since` as an ISO date, or `sinceDays`) instead of reading every course outline.
+  - It leaves out the student's own activity and courses that ended before the date.
+  - "added, or its settings or description changed" can mean a new activity or an edited one. Don't call it new unless the date makes that clear.
+  - When the announcements forum has new discussions, read them with `moodle_announcements`.
+  - A course listed under `incomplete` wasn't checked, and `incomplete.typesNotChecked` names activity types Moodle couldn't check (with the courses). Say so; don't report "no changes" for those.
 - **Grades:** call `moodle_course_grades` once per course; to compare modules, call it for each. `not-shown` is not a zero: the teacher has hidden that mark. Items listed under `coverage.missingFromReport` aren't in the gradebook; for quizzes there, follow up with `moodle_quiz_results`. `not-released` there is not a zero either. Never invent a weighted average from partial data; if you compute one, list what it includes and what's missing.
 - **Files:** list with `moodle_resources`, then read only the files the question needs with `moodle_read_resource`. `fileId`s expire; if one fails, list the resources again. Don't read every file in a course "just in case".
 - **`document_search`** only searches documents already read earlier (on the computer running Unicosm, or in the student's Cloudflare Worker). It never fetches anything new. An empty result means "not read yet", not "doesn't exist".
@@ -48,6 +54,12 @@ For a quick answer, `timetable_events` with `days: 7` lists the Moodle deadlines
 2. For each course: `moodle_course_outline` (Due/Closes dates and completion) and `moodle_announcements` with `sinceDays` around 14 (staff-posted deadlines and changes).
 3. Build one list sorted by date: item, course, due date and time (with time zone), completion state, and where the date came from (outline or an announcement, with its posted date). Flag conflicts between the outline and an announcement rather than choosing one silently.
 4. Mark `not-tracked` items as "check yourself", not as outstanding.
+
+### What's new on Moodle this week?
+
+1. `moodle_changes` with `sinceDays: 7` (or `since` set to the date the student gives, such as their last check).
+2. Group the answer by course: new files (by name), activities added or changed (with any Due date), new announcements, released grades.
+3. For announcements, read the posts with `moodle_announcements`; for a released grade, `moodle_course_grades` for that course. Don't fetch files unless asked.
 
 ### Have I done X? / Open the X thing
 

@@ -54,6 +54,7 @@ Synthetic/public tests cover:
 - Worker document cache (`tests/relay-documents.test.ts`, over Node's built-in SQLite, skipped where it has no FTS5): search results keep provenance and rank better matches first, a re-read replaces the old copy, course filters, eviction of the least recently read, and chunking (Windows line endings included).
 - Worker public modules (`tests/relay-public.test.ts`, synthetic Primo answers): `library_cite` looks each record up once, a few at a time and at most 40 per call, and tells a missing record from an unreachable catalogue.
 - Moodle browser transport and Panopto on a computer (`tests/moodle-browser.test.ts`): the resource file is preferred over embedded images, forced downloads get a MIME type, folder pages yield only their own files, bot-check pages and course links are recognised, Panopto captions become merged timestamped lines without invented speakers, and a slow recordings listing is shared and abandoned when stalled.
+- What changed on Moodle (`tests/moodle-changes.test.ts`): changes are named from the outline with the student's own activity left out, only files newer than the date are named, ended courses are skipped unless named, a failing course doesn't hide the others while an expired sign-in ends the call, the request cap and time budget name the courses left, `limit` says when it cut, and odd dates are refused with the fix.
 - Moodle deadlines (`tests/moodle-deadlines.test.ts`): more than 50 deadlines are read page by page, and a page cap says the list was cut short.
 - Release version (`tests/packaging.test.ts`): `package.json`, `relay-worker/package.json`, the MCPB manifest, the plugin and its pinned `npx` command all name the same version.
 - Run modes and Wrangler configs (`tests/packaging.test.ts`): `UNICOSM_MODE` defaults to `local`, and the retired `server` reads as `helper`; both Wrangler configs declare the same Durable Objects and mark the retired `EgressTunnel` as deleted.
@@ -108,7 +109,7 @@ unicosm signin moodle         # developers: npm run auth:moodle-app
 npm run verify:moodle-app
 ```
 
-It checks status, every course's outline and resources, activity search, grades, quizzes and announcements, reads one file, and confirms a write function is refused before any request. Unit tests with fixtures are in `tests/moodle-app-token.test.ts`.
+It checks status, every course's outline and resources, activity search, grades, quizzes, announcements and what changed in the last 30 days, reads one file, and confirms a write function is refused before any request. Unit tests with fixtures are in `tests/moodle-app-token.test.ts`.
 
 The public MCP verifier below runs on whichever Moodle transport is active, so it covers the token path too.
 
