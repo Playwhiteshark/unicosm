@@ -74,18 +74,21 @@ export class ProductionMcpSession {
     return auditProductionTools(rawTools);
   }
 
-  async callTool(name: string, argumentsValue: Record<string, unknown>): Promise<string> {
+  async callTool(name: string, argumentsValue: Record<string, unknown>, options: { deadlineAt?: number } = {}): Promise<string> {
     const approvedName = assertProductionToolName(name);
     assertArgumentsWithinProductionLimit(argumentsValue);
 
     return this.enqueue(async () => {
+      // Calls run one at a time: one that waited past the relay's deadline has no one waiting for it.
+      const left = options.deadlineAt === undefined ? Infinity : options.deadlineAt - Date.now();
+      if (left <= 0) throw new Error("Device response deadline exceeded while the call was waiting its turn.");
       const client = this.requireClient();
       // The SDK's default 60 s request timeout is shorter than the relay's
-      // 90 s deadline; a cold call (browser launch, Moodle, Panopto
-      // LTI, captions) can need most of that budget.
+      // 90 s deadline; a cold call (browser launch, Moodle, Panopto, captions)
+      // can need most of that budget.
       const result = await client.callTool(
         { name: approvedName, arguments: argumentsValue },
-        { timeout: PRODUCTION_TOOL_DEADLINE_MS - 5_000 },
+        { timeout: Math.max(1_000, Math.min(PRODUCTION_TOOL_DEADLINE_MS - 5_000, left)) },
       );
       return normalizeProductionToolResult(approvedName, result);
     });

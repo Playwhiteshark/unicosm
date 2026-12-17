@@ -68,9 +68,9 @@ export function gateUnavailableTools(
   unavailable: () => ReadonlySet<string>,
 ): CompanionToolExecutor {
   return {
-    async callTool(name, argumentsValue) {
+    async callTool(name, argumentsValue, options) {
       if (unavailable().has(name)) throw new Error(toolNotSwitchedOnMessage(name));
-      return await executor.callTool(name, argumentsValue);
+      return await executor.callTool(name, argumentsValue, options);
     },
   };
 }
@@ -190,7 +190,7 @@ export async function processRelayFrame(
   const requestId = extractSafeRequestId(parsed);
   try {
     const call = parseRelayToolCall(parsed);
-    const content = await executor.callTool(call.tool, call.arguments);
+    const content = await executor.callTool(call.tool, call.arguments, { deadlineAt: Date.now() + call.deadlineMs });
     return relaySuccess(call.requestId, content);
   } catch (error) {
     if (!requestId) {

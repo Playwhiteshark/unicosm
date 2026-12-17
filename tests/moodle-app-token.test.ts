@@ -381,3 +381,19 @@ test("the token comes from the environment first, then the gitignored token file
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("find_activity stops at maxCoursesPerSearch (the Worker's request budget) and names the rest", async () => {
+  const courses = [7, 9, 10].map((id) => ({ id, shortname: `C${id}`, fullname: `Course ${id}`, startdate: now - 86400, enddate: now + 86400 * 90 }));
+  const seen: Seen[] = [];
+  const ws = new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch(seen, { core_enrol_get_users_courses: courses }) });
+  const result = await new TokenMoodleClient(ws, { maxCoursesPerSearch: 2 }).findActivity({ query: "lab 7", limit: 5 });
+  assert.equal(result.searchedCourses, 2);
+  assert.equal(result.totalCourses, 3);
+  assert.equal(result.incomplete?.notSearched?.length, 1, "the third course is named, not silently dropped");
+  assert.equal(wsFunctions(seen).filter((fn) => fn === "core_course_get_contents").length, 2);
+
+  const all = await new TokenMoodleClient(new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch([], { core_enrol_get_users_courses: courses }) }), { maxCoursesPerSearch: 3 })
+    .findActivity({ query: "lab 7", limit: 5 });
+  assert.equal(all.searchedCourses, 3);
+  assert.equal("incomplete" in all, false, "exactly at the cap, nothing is left out");
+});

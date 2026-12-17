@@ -3,124 +3,207 @@ import { test } from "node:test";
 
 import type { DeviceToolCall, DeviceToolResult } from "../relay-worker/src/device-session.js";
 import { COMPUTER_FIRST_DEADLINE_MS, computerUnavailable, mergeSearches, route, type Sides } from "../relay-worker/src/routing.js";
+import { toolNotSwitchedOnMessage } from "../src/chatgpt/device-companion.js";
 
 const call = (tool: string, args: Record<string, unknown> = {}, deadlineMs = 90_000): DeviceToolCall =>
   ({ type: "tool_call", requestId: "r1", tool, arguments: args, deadlineMs }) as DeviceToolCall;
 const ok = (content: unknown): DeviceToolResult => ({ type: "tool_result", requestId: "r1", ok: true, content: typeof content === "string" ? content : JSON.stringify(content) });
 const fail = (error: string): DeviceToolResult => ({ type: "tool_result", requestId: "r1", ok: false, error });
+const body = (result: DeviceToolResult) => JSON.parse(result.ok ? result.content : "null");
+
+type Answer = DeviceToolResult | null | Error;
 
 /** Fake sides that record what each was asked. */
-function sides(options: { online: boolean; computer?: DeviceToolResult; worker?: DeviceToolResult | null }) {
+function sides(options: { online: boolean | Error; ready?: boolean; computer?: Answer; worker?: Answer }) {
   const log: string[] = [];
   const deadlines: number[] = [];
+  const args: Array<Record<string, unknown>> = [];
+  const give = <T>(answer: Answer | undefined, otherwise: T): T | DeviceToolResult | null => {
+    if (answer instanceof Error) throw answer;
+    return answer === undefined ? otherwise : answer;
+  };
   const s: Sides = {
-    computerOnline: async () => options.online,
+    computerOnline: async () => {
+      if (options.online instanceof Error) throw options.online;
+      return options.online;
+    },
     computer: async (c) => {
       log.push(`computer:${c.tool}`);
       deadlines.push(c.deadlineMs);
-      return options.computer ?? fail("Paired device is offline or has an invalid session count.");
+      args.push(c.arguments);
+      return give(options.computer, fail("Paired device is offline or has an invalid session count.")) as DeviceToolResult;
     },
+    workerReady: async () => options.ready ?? true,
     worker: async (c) => {
       log.push(`worker:${c.tool}`);
-      return options.worker === undefined ? null : options.worker;
+      args.push(c.arguments);
+      return give(options.worker, null);
     },
   };
-  return { s, log, deadlines };
+  return { s, log, deadlines, args };
 }
 
-test("with the computer offline the Worker answers, and the helper is asked only when the Worker has nothing", async () => {
+// The real texts each side produces when it can't answer now.
+const UNAVAILABLE = [
+  "Paired device is offline or has an invalid session count.", // relay-worker/src/device-session.ts
+  "Paired device disconnected before returning a result.",
+  "Paired device connection failed.",
+  "Device response deadline exceeded.",
+  "Device response deadline exceeded while the call was waiting its turn.", // src/chatgpt/production-mcp-session.ts
+  "Failed to send request to paired device.",
+  "Duplicate request is already pending.",
+  "Tool is not approved for assistant transport: study_spaces", // src/chatgpt/production-tool-policy.ts
+  toolNotSwitchedOnMessage("study_spaces"), // the helper's module gate
+  "Moodle courses provider failed: Moodle rejected the connector's Moodle app token (expired or reset). Run `unicosm signin moodle` to sign in again.",
+  "Run `unicosm signin moodle` and sign in to Moodle as you normally would (this gets a Moodle app token), then restart/retry the connector.",
+  "Lecture recordings (Panopto) need the Moodle browser sign-in: run `unicosm signin recordings`, complete normal SSO, then retry.",
+  "Union provider failed: Students' Union browser session is no longer authenticated. Run `unicosm signin union` locally and sign in again.",
+  "Panopto did not accept the connector's session, so this recording's captions could not be read.",
+  "Moodle read resource provider failed: Unknown or expired fileId. Call moodle_resources again to obtain a fresh fileId.",
+  "Production MCP session is not connected.",
+];
+// Real answers that stand, even though they are errors.
+const ANSWERS = [
+  "Not enrolled Moodle courses: 9. Call moodle_courses for valid course IDs, or omit courseIds to search all of them.",
+  "UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.",
+  'Unknown study-space location "offline". Use one of: Student Centre, Main Library',
+  "Invalid citation style \"x\".",
+  "No reading list was found for COMP0001.",
+];
+
+test("only 'can't answer now' errors, in their real words, count as the computer being unavailable", () => {
+  for (const error of UNAVAILABLE) assert.equal(computerUnavailable(error), true, error);
+  for (const error of ANSWERS) assert.equal(computerUnavailable(error), false, error);
+});
+
+test("with the computer offline the Worker answers; the helper's offline error only when the Worker has nothing", async () => {
   const a = sides({ online: false, worker: ok("from worker") });
   assert.deepEqual(await route(call("moodle_courses"), a.s), ok("from worker"));
   assert.deepEqual(a.log, ["worker:moodle_courses"]);
 
   const b = sides({ online: false, worker: null });
-  const result = await route(call("moodle_courses"), b.s);
-  assert.equal(result.ok, false);
-  assert.deepEqual(b.log, ["worker:moodle_courses", "computer:moodle_courses"], "the offline error comes from the helper side");
+  assert.equal((await route(call("moodle_courses"), b.s)).ok, false);
+  assert.deepEqual(b.log, ["worker:moodle_courses", "computer:moodle_courses"]);
+
+  const broken = sides({ online: new Error("Durable Object reset"), worker: ok("from worker") });
+  assert.deepEqual(await route(call("moodle_courses"), broken.s), ok("from worker"), "a failed online check counts as offline");
 });
 
-test("with the computer connected it answers first, within a shorter deadline, and the Worker is not asked", async () => {
+test("with the computer connected it answers first; the Worker isn't asked", async () => {
   const a = sides({ online: true, computer: ok("from computer"), worker: ok("from worker") });
   assert.deepEqual(await route(call("moodle_quiz_results", { courseId: 1 }), a.s), ok("from computer"));
   assert.deepEqual(a.log, ["computer:moodle_quiz_results"]);
-  assert.deepEqual(a.deadlines, [COMPUTER_FIRST_DEADLINE_MS]);
+  assert.deepEqual(a.deadlines, [COMPUTER_FIRST_DEADLINE_MS], "a shorter deadline, since the Worker could take over");
 
   const short = sides({ online: true, computer: ok("x") });
   await route(call("moodle_courses", {}, 10_000), short.s);
   assert.deepEqual(short.deadlines, [10_000], "a shorter deadline the call already has is kept");
+
+  const alone = sides({ online: true, ready: false, computer: fail("Device response deadline exceeded."), worker: ok("never") });
+  assert.deepEqual(await route(call("moodle_find_activity"), alone.s), fail("Device response deadline exceeded."));
+  assert.deepEqual(alone.deadlines, [90_000], "no university in the Worker: the computer keeps the whole deadline");
+  assert.deepEqual(alone.log, ["computer:moodle_find_activity"], "and nothing falls back");
 });
 
-test("the computer's real answers stand, errors included; only 'can't answer now' falls back", async () => {
-  const notFound = sides({ online: true, computer: fail("Course 9 is not one of your enrolled Moodle courses."), worker: ok("worker") });
-  assert.equal((await route(call("moodle_course_outline"), notFound.s)).ok, false);
-  assert.deepEqual(notFound.log, ["computer:moodle_course_outline"]);
-
-  for (const error of [
-    "Device response deadline exceeded.",
-    "Paired device disconnected before returning a result.",
-    "Paired device connection failed.",
-    "Moodle rejected the connector's Moodle app token (expired or reset). Run `unicosm signin moodle` to sign in again.",
-    "Students' Union browser session is no longer authenticated. Run `unicosm signin union` locally and sign in again.",
-    "Tool study_spaces is not approved for this helper.",
-  ]) {
-    const lapsed = sides({ online: true, computer: fail(error), worker: ok("from worker") });
-    assert.deepEqual(await route(call("moodle_courses"), lapsed.s), ok("from worker"), error);
-    assert.deepEqual(lapsed.log, ["computer:moodle_courses", "worker:moodle_courses"]);
+test("the computer's real answers stand, errors included; 'can't answer now' falls back to the Worker", async () => {
+  for (const error of ANSWERS) {
+    const a = sides({ online: true, computer: fail(error), worker: ok("worker") });
+    assert.deepEqual(await route(call("moodle_course_outline"), a.s), fail(error), error);
+    assert.deepEqual(a.log, ["computer:moodle_course_outline"]);
   }
+  for (const error of UNAVAILABLE) {
+    const a = sides({ online: true, computer: fail(error), worker: ok("from worker") });
+    assert.deepEqual(await route(call("moodle_read_resource", { fileId: "f" }), a.s), ok("from worker"), error);
+    assert.deepEqual(a.log, ["computer:moodle_read_resource", "worker:moodle_read_resource"]);
+  }
+  const threw = sides({ online: true, computer: new Error("socket closed"), worker: ok("from worker") });
+  assert.deepEqual(await route(call("moodle_courses"), threw.s), fail("socket closed"), "a thrown error is an answer like any other, with its message");
 });
 
-test("when neither side can answer, the student sees both reasons", async () => {
+test("when neither side can answer, the student sees both reasons, and a crashing Worker doesn't hide the computer's", async () => {
   const both = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: fail("Moodle isn't signed in. Open this private link...") });
   const result = await route(call("moodle_courses"), both.s);
-  assert.equal(result.ok, false);
   assert.match(result.ok ? "" : result.error, /^Device response deadline exceeded\. The Worker couldn't answer instead: Moodle isn't signed in/);
 
   const nothing = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: null });
   assert.deepEqual(await route(call("library_search"), nothing.s), fail("Device response deadline exceeded."));
+
+  const crash = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: new Error("fetch https://moodle.example.edu/webservice/rest/server.php?wstoken=SECRET failed") });
+  const crashed = await route(call("moodle_courses"), crash.s);
+  assert.equal(crashed.ok, false);
+  assert.match(crashed.ok ? "" : crashed.error, /The Worker couldn't answer instead: The Worker hit an error: fetch https:\/\/moodle\.example\.edu\/webservice\/rest\/server\.php failed$/);
+  assert.doesNotMatch(crashed.ok ? "" : crashed.error, /SECRET/, "query strings, where tokens live, are dropped");
 });
 
-test("connector_status and document_cache_status show both sides", async () => {
+test("a computer without a calendar link defers to the Worker's timetable", async () => {
+  const empty = { calendarLinks: 0, next: null, notes: ["No timetable calendar link is set up yet"] };
+  const full = { calendarLinks: 1, next: { title: "Lecture" } };
+  const a = sides({ online: true, computer: ok(empty), worker: ok(full) });
+  assert.deepEqual(body(await route(call("timetable_next"), a.s)), full);
+  assert.deepEqual(a.log, ["computer:timetable_next", "worker:timetable_next"]);
+
+  const neither = sides({ online: true, computer: ok(empty), worker: ok({ ...empty }) });
+  assert.deepEqual(body(await route(call("timetable_events"), neither.s)), empty, "no calendar anywhere: the computer's answer");
+
+  const own = sides({ online: true, computer: ok({ calendarLinks: 2, next: null }), worker: ok(full) });
+  assert.deepEqual(body(await route(call("timetable_next"), own.s)), { calendarLinks: 2, next: null }, "a computer with its own calendar answers, even with nothing coming up");
+  assert.deepEqual(own.log, ["computer:timetable_next"]);
+});
+
+test("connector_status and document_cache_status show both sides; a failing side doesn't hide the other", async () => {
   const a = sides({ online: true, computer: ok({ runtime: "computer", version: "0.4.0" }), worker: ok({ runtime: "cloudflare-worker", version: "0.4.0" }) });
-  const result = await route(call("connector_status"), a.s);
-  assert.equal(result.ok, true);
-  assert.deepEqual(JSON.parse(result.ok ? result.content : ""), { computer: { runtime: "computer", version: "0.4.0" }, worker: { runtime: "cloudflare-worker", version: "0.4.0" } });
-  assert.deepEqual(a.log.sort(), ["computer:connector_status", "worker:connector_status"]);
+  assert.deepEqual(body(await route(call("connector_status"), a.s)), { computer: { runtime: "computer", version: "0.4.0" }, worker: { runtime: "cloudflare-worker", version: "0.4.0" } });
+  assert.deepEqual([...a.log].sort(), ["computer:connector_status", "worker:connector_status"]);
 
   const down = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: ok("plain text") });
-  const both = await route(call("document_cache_status"), down.s);
-  assert.deepEqual(JSON.parse(both.ok ? both.content : ""), { computer: { error: "Device response deadline exceeded." }, worker: { text: "plain text" } });
+  assert.deepEqual(body(await route(call("document_cache_status"), down.s)), { computer: { error: "Device response deadline exceeded." }, worker: { text: "plain text" } });
+
+  const crash = sides({ online: true, computer: ok({ runtime: "computer" }), worker: new Error("vault unavailable") });
+  assert.deepEqual(body(await route(call("connector_status"), crash.s)), { computer: { runtime: "computer" }, worker: { error: "The Worker hit an error: vault unavailable" } });
 
   const noWorker = sides({ online: true, computer: ok({ runtime: "computer" }), worker: null });
   assert.deepEqual(await route(call("connector_status"), noWorker.s), ok({ runtime: "computer" }), "no built-in runtime: the computer's answer as it is");
+
+  const neither = sides({ online: true, computer: fail("Give a search query."), worker: fail("Give a search query.") });
+  assert.deepEqual(await route(call("document_search", { query: " " }), neither.s), fail("The computer: Give a search query. The Worker: Give a search query."));
 });
 
-test("document_search merges both caches best first, once per file, within the limit", async () => {
+test("document_search asks each cache for more than the limit, then merges by rank, once per file", async () => {
   const computer = { query: "fourier", cachedDocuments: 3, matches: [
-    { score: 9, sourceKey: "moodle:a", title: "A" },
-    { score: 2, sourceKey: "moodle:b", title: "B (computer)" },
-    { score: 1, title: "no key" },
+    { score: 9, sourceKey: "moodle:course:7:module:701", title: "L1.pdf" },
+    { score: 8, sourceKey: "moodle:course:7:module:701", title: "L1.pdf (another passage)" },
+    { score: 2.9, sourceKey: "moodle:course:7:module:702", title: "L2.pdf" },
   ] };
-  const worker = { query: "fourier", cachedDocuments: 2, matches: [
-    { score: 5, sourceKey: "moodle:b", title: "B (worker)" },
-    { score: 4, sourceKey: "moodle:c", title: "C" },
+  const worker = { query: "fourier", cachedDocuments: 3, matches: [
+    { score: 0, sourceKey: "moodle:course:7:module:701:file:L1.pdf", title: "L1.pdf" },
+    { score: 0, sourceKey: "moodle:course:7:module:800:file:week1/a.pdf", title: "a.pdf" },
+    { score: 0, sourceKey: "moodle:course:7:module:800:file:week2/a.pdf", title: "a.pdf" },
   ] };
   const a = sides({ online: true, computer: ok(computer), worker: ok(worker) });
-  const result = await route(call("document_search", { query: "fourier", limit: 3 }), a.s);
-  const merged = JSON.parse(result.ok ? result.content : "");
+  const merged = body(await route(call("document_search", { query: "fourier", limit: 4 }), a.s));
+  assert.deepEqual(a.args.map((x) => x.limit), [12, 12], "each cache is searched three times as deep (at most 20)");
   assert.equal(merged.query, "fourier");
-  assert.equal(merged.cachedDocuments, 5);
-  assert.deepEqual(merged.matches.map((m: { title: string; cache: string }) => `${m.title}@${m.cache}`), ["A@computer", "B (worker)@worker", "C@worker"]);
-  assert.equal("errors" in merged, false);
+  assert.equal(merged.cachedDocuments, 6);
+  assert.deepEqual(
+    merged.matches.map((m: { sourceKey: string; cache: string }) => `${m.sourceKey}@${m.cache}`),
+    [
+      "moodle:course:7:module:701@computer", // the same file on both sides: once, at the better rank
+      "moodle:course:7:module:702@computer",
+      "moodle:course:7:module:800:file:week1/a.pdf@worker", // two files of one folder stay apart
+      "moodle:course:7:module:800:file:week2/a.pdf@worker",
+    ],
+  );
+  assert.equal(merged.matches.some((m: { fused?: number }) => "fused" in m), false);
 
-  const withError = mergeSearches({ error: "Device response deadline exceeded." }, worker, 8);
-  assert.deepEqual(withError.errors, { computer: "Device response deadline exceeded." });
-  assert.equal(withError.matches.length, 2);
-  assert.equal(mergeSearches(null, { matches: "nope" }, 8).matches.length, 0);
-  assert.equal(mergeSearches({ matches: [{ title: "x" }, { title: "y" }] }, {}, 8).matches.length, 2, "matches without a key are all kept");
+  const deep = sides({ online: true, computer: ok({ matches: [] }), worker: ok({ matches: [] }) });
+  await route(call("document_search", { query: "x", limit: 10 }), deep.s);
+  assert.deepEqual(deep.args.map((x) => x.limit), [20, 20]);
 });
 
-test("only 'can't answer now' errors count as the computer being unavailable", () => {
-  assert.equal(computerUnavailable("Paired device is offline or has an invalid session count."), true);
-  assert.equal(computerUnavailable("No reading list was found for COMP0001."), false);
-  assert.equal(computerUnavailable("Invalid citation style \"x\"."), false);
+test("mergeSearches keeps one side's errors and tolerates odd shapes", () => {
+  const withError = mergeSearches({ error: "Device response deadline exceeded." }, { matches: [{ score: 1, sourceKey: "k" }] }, 8);
+  assert.deepEqual(withError.errors, { computer: "Device response deadline exceeded." });
+  assert.equal(withError.matches.length, 1);
+  assert.equal(mergeSearches(null, { matches: "nope" }, 8).matches.length, 0);
+  assert.equal(mergeSearches({ matches: [{ title: "x" }, { title: "y" }] }, {}, 8).matches.length, 2, "matches without a key are all kept");
 });

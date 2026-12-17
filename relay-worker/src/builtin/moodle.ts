@@ -116,6 +116,8 @@ export async function runMoodleTool(ctx: MoodleContext, tool: string, args: Reco
     timeZone: ctx.profile.timeZone ?? "UTC",
     // Workers Free: 50 outside requests per call, and each quiz takes a few.
     maxQuizzesPerCall: 10,
+    // Two requests for the course list, then one per course: stay under Workers Free's 50.
+    maxCoursesPerSearch: 40,
   });
   try {
     switch (tool) {

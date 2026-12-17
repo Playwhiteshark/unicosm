@@ -14,7 +14,7 @@ assistant (ChatGPT, claude.ai, ...)
 
 For the owner account ([`routing.ts`](../relay-worker/src/routing.ts)):
 
-1. a connected helper answers first, within 45 seconds. Its answer stands unless the error means it can't answer now (offline, too slow, its own sign-in lapsed);
+1. a connected helper answers first (within 45 seconds when the Worker has a university set up, otherwise within the whole 90). Its answer stands unless the error means it can't answer now (offline, too slow, a sign-in or module it lacks; the list is in `routing.ts`);
 2. then the built-in runtime, when a university has been chosen on `/setup` (or set in the Worker's settings); `connector_status`, `document_cache_status` and `document_search` ask both sides and combine the answers;
 3. with neither, the call fails with the helper's "device is offline" error, which for Moodle, Union and timetable tools points to `/setup`.
 

@@ -29,6 +29,12 @@ const done = (call: DeviceToolCall, outcome: { ok: true; text: string } | { ok: 
  * (a sign-in, recordings, calendar links, or documents read there) while the
  * Worker has nothing of its own for it.
  */
+/** Is a university set up in this Worker (so it can answer, if only with what is missing)? */
+export async function builtinReady(env: BuiltinEnv, accountId: string): Promise<boolean> {
+  if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return false;
+  return !!resolveProfile(env, (await readVault(vaultFor(env, accountId))).site);
+}
+
 export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: string, call: DeviceToolCall): Promise<DeviceToolResult | null> {
   if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return null;
   const vault = vaultFor(env, accountId);
@@ -49,7 +55,8 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
       publicModules: profile ? ["readinglists", "library", "discovery"].filter((m) => moduleOn(profile, m)) : [],
       timetable: profile && moduleOn(profile, "timetable") ? await timetableService(profile, state, vault, hint).status() : "not on",
       recordings: !profile?.panoptoUrl ? "need the computer helper" : state.panopto ? (state.panopto.invalidSince ? "Panopto sign-in ended" : `connected since ${state.panopto.obtainedAt}`) : "not connected (optional; see /setup)",
-      setup: profile?.moodleUrl ? "Ask for a setup link by calling a Moodle tool, or open /setup with the pairing code." : await hint(),
+      // Never a signed setup link here: status answers get logged and pasted. Tools that need a sign-in give one.
+      setup: "Open /setup on this connector's address with the pairing code, or call a Moodle tool for a private setup link.",
     }, null, 2) });
   }
 
