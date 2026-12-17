@@ -1,8 +1,2 @@
-# Linux runtime files must retain LF line endings.
-deploy/**/*.sh text eol=lf
-deploy/**/*.py text eol=lf
-deploy/**/*.service text eol=lf
-deploy/**/*.txt text eol=lf
-deploy/**/*.yml text eol=lf
-Dockerfile* text eol=lf
+# Shell scripts must keep LF line endings.
 *.sh text eol=lf
