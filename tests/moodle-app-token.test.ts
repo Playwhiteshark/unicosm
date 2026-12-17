@@ -189,6 +189,68 @@ test("quiz results use the app API and rescale attempt marks", async () => {
   await assert.rejects(client().moodle.quizResults(7, [999]), /Not visible quiz activities/);
 });
 
+// Eleven visible quizzes in course 7 (module IDs 801-811) plus one from another course that must be ignored.
+const ELEVEN_QUIZZES = {
+  quizzes: [
+    ...Array.from({ length: 11 }, (_, index) => ({ id: 60 + index, course: 7, coursemodule: 801 + index, name: `Quiz ${index + 1}`, grade: 10, sumgrades: 10 })),
+    { id: 99, course: 8, coursemodule: 899, name: "Other course quiz", grade: 10, sumgrades: 10 },
+  ],
+};
+
+function wsFunctions(seen: Seen[]): string[] {
+  return seen.map((s) => s.body.get("wsfunction") ?? "");
+}
+
+function quizIdsAsked(seen: Seen[], fn: string): number[] {
+  return seen.filter((s) => s.body.get("wsfunction") === fn).map((s) => Number(s.body.get("quizid")));
+}
+
+test("quiz results read every visible quiz when no cap is set", async () => {
+  const seen: Seen[] = [];
+  const ws = new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch(seen, { mod_quiz_get_quizzes_by_courses: ELEVEN_QUIZZES }) });
+  const result = await new TokenMoodleClient(ws, { timeZone: "Europe/London" }).quizResults(7);
+  assert.equal(result.visibleQuizCount, 11);
+  assert.deepEqual(result.quizzes.map((q) => q.moduleId), Array.from({ length: 11 }, (_, index) => 801 + index));
+  assert.deepEqual(result.quizzes.map((q) => q.name), Array.from({ length: 11 }, (_, index) => `Quiz ${index + 1}`));
+  assert.deepEqual(result.warnings, []);
+  // site info + enrolled courses + quiz list, then two calls per quiz.
+  assert.equal(seen.length, 3 + 2 * 11);
+  assert.deepEqual(wsFunctions(seen).slice(0, 3), ["core_webservice_get_site_info", "core_enrol_get_users_courses", "mod_quiz_get_quizzes_by_courses"]);
+  assert.deepEqual(quizIdsAsked(seen, "mod_quiz_get_user_attempts"), Array.from({ length: 11 }, (_, index) => 60 + index));
+  assert.deepEqual(quizIdsAsked(seen, "mod_quiz_get_user_best_grade"), Array.from({ length: 11 }, (_, index) => 60 + index));
+  assert.ok(!quizIdsAsked(seen, "mod_quiz_get_user_attempts").includes(99), "a quiz from another course is never read");
+});
+
+test("quiz results stop at maxQuizzesPerCall and say so", async () => {
+  const seen: Seen[] = [];
+  const ws = new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch(seen, { mod_quiz_get_quizzes_by_courses: ELEVEN_QUIZZES }) });
+  const capped = new TokenMoodleClient(ws, { timeZone: "Europe/London", maxQuizzesPerCall: 10 });
+  const result = await capped.quizResults(7);
+  assert.equal(result.visibleQuizCount, 11);
+  assert.deepEqual(result.quizzes.map((q) => q.moduleId), Array.from({ length: 10 }, (_, index) => 801 + index));
+  assert.deepEqual(result.warnings, ["This course has 11 visible quizzes; only the first 10 were read. Pass quizIds to read others."]);
+  assert.equal(seen.length, 3 + 2 * 10);
+  assert.deepEqual(quizIdsAsked(seen, "mod_quiz_get_user_attempts"), Array.from({ length: 10 }, (_, index) => 60 + index));
+  assert.ok(!quizIdsAsked(seen, "mod_quiz_get_user_best_grade").includes(70), "the eleventh quiz is not read");
+
+  // Exactly at the cap: everything is read and there is no warning.
+  const atCapSeen: Seen[] = [];
+  const atCapWs = new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch(atCapSeen, { mod_quiz_get_quizzes_by_courses: ELEVEN_QUIZZES }) });
+  const atCap = await new TokenMoodleClient(atCapWs, { maxQuizzesPerCall: 11 }).quizResults(7);
+  assert.equal(atCap.quizzes.length, 11);
+  assert.deepEqual(atCap.warnings, []);
+
+  // quizIds pick exactly those quizzes, in the order asked, without duplicates, under the cap.
+  const pickedSeen: Seen[] = [];
+  const pickedWs = new MoodleWsClient({ siteUrl: SITE, token: TOKEN, fetch: fakeFetch(pickedSeen, { mod_quiz_get_quizzes_by_courses: ELEVEN_QUIZZES }) });
+  const picked = await new TokenMoodleClient(pickedWs, { maxQuizzesPerCall: 10 }).quizResults(7, [811, 803, 811]);
+  assert.deepEqual(picked.quizzes.map((q) => q.moduleId), [811, 803]);
+  assert.deepEqual(picked.warnings, []);
+  assert.deepEqual(quizIdsAsked(pickedSeen, "mod_quiz_get_user_attempts"), [70, 62]);
+  assert.equal(pickedSeen.length, 3 + 2 * 2);
+  await assert.rejects(new TokenMoodleClient(pickedWs).quizResults(7, [899]), /Not visible quiz activities in course 7: 899\./);
+});
+
 test("announcements keep recent and pinned posts and classify links", async () => {
   const value = await client().moodle.announcements(7, { sinceDays: 14, limit: 5 });
   assert.equal(value.status, "ok");
@@ -288,7 +350,8 @@ test("the saved token file keeps the web-service token and never the private tok
 });
 
 test("optional modules are chosen with UNICOSM_PROVIDERS", () => {
-  assert.equal(enabledProviders(undefined).size, 7);
+  assert.deepEqual([...enabledProviders(undefined)], ["recordings", "union", "readinglists", "library", "discovery", "timetable", "studyspaces"]);
+  assert.deepEqual([...enabledProviders("all")], [...enabledProviders(undefined)]);
   assert.deepEqual([...enabledProviders("moodle,readinglists")], ["readinglists"]);
   assert.equal(enabledProviders("none").size, 0);
   assert.throws(() => enabledProviders("moodle,panopto"), /unknown module/);

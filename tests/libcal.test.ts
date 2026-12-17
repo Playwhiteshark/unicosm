@@ -137,6 +137,9 @@ test("seat groups send seat=1 and page through items until a short page", async 
   assert.equal(new URLSearchParams(String(calls[0]!.init.body)).get("end"), "2030-01-09");
   assert.equal(result.slots.length, 40);
   assert.equal(result.complete, true);
+  assert.equal(result.pages, 3);
+  assert.equal(result.seat, false);
+  assert.equal(result.windowEnd, false);
 
   const withRooms = recorder((_url, init) => {
     const body = new URLSearchParams(String(init.body));
@@ -148,6 +151,9 @@ test("seat groups send seat=1 and page through items until a short page", async 
   assert.ok(withRooms.calls.every((call) => new URLSearchParams(String(call.init.body)).get("seat") === "1"));
   assert.equal(withRooms.calls.length, 2);
   assert.equal(inferred.complete, false, "the page cap stopped before all 40 seats were seen");
+  assert.equal(inferred.pages, 2);
+  assert.equal(inferred.seat, true);
+  assert.deepEqual(inferred.slots.map((s) => s.itemId), seats.slice(0, 36).map((seat) => seat.itemId));
 });
 
 test("a server that ignores paging is not asked forever", async () => {
@@ -249,7 +255,7 @@ test("no request ever goes to a booking path, and inputs are validated", async (
   const location = await libcalLocations({ baseUrl: BASE, lid: 102, fetchImpl });
   const availability = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2002, date: "2030-01-07", days: 3, rooms: location.rooms, fetchImpl });
   freeBlocks(availability.slots, location.rooms);
-  assert.ok(calls.length >= 2);
+  assert.deepEqual(calls.map((call) => `${call.init.method} ${new URL(call.url).pathname}`), ["GET /spaces", `POST ${LIBCAL_GRID_PATH}`]);
   for (const call of calls) {
     const url = new URL(call.url);
     assert.equal(url.origin, BASE);
@@ -265,4 +271,69 @@ test("no request ever goes to a booking path, and inputs are validated", async (
   await assert.rejects(libcalAvailability({ baseUrl: BASE, lid: 0, gid: 2002, date: "2030-01-07", fetchImpl }), RangeError);
   await assert.rejects(libcalLocations({ baseUrl: "http://calendars.example.edu", lid: 102, fetchImpl }), /https/);
   await assert.rejects(libcalLocations({ baseUrl: `${BASE}?x=1`, lid: 102, fetchImpl }), /query/);
+});
+
+test("windowEnd from any grid page survives paging, including an intermediate page", async () => {
+  // Three full seat pages: only the middle one says the booking window ends.
+  const desks = (page: number) => Array.from({ length: page < 2 ? 18 : 4 }, (_, index) => slot(7000 + page * 18 + index, "2030-01-07 09:00:00", "2030-01-07 09:30:00"));
+  const { calls, fetchImpl } = recorder((_url, init) => {
+    const pageIndex = Number(new URLSearchParams(String(init.body)).get("pageIndex"));
+    return json({ slots: desks(pageIndex), windowEnd: pageIndex === 1 });
+  });
+  const result = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", fetchImpl });
+  assert.equal(calls.length, 3);
+  assert.equal(result.pages, 3);
+  assert.equal(result.windowEnd, true, "a later page without windowEnd does not clear it");
+  assert.equal(result.complete, true);
+  assert.equal(result.slots.length, 18 + 18 + 4);
+
+  const firstOnly = recorder(() => json({ slots: [slot(9001, "2030-01-07 09:00:00", "2030-01-07 09:30:00")], windowEnd: true }));
+  const single = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2002, date: "2030-01-07", fetchImpl: firstOnly.fetchImpl });
+  assert.equal(single.windowEnd, true);
+  assert.equal(single.pages, 1);
+
+  const never = recorder(() => json({ slots: [slot(9001, "2030-01-07 09:00:00", "2030-01-07 09:30:00")], windowEnd: "true" }));
+  assert.equal((await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2002, date: "2030-01-07", fetchImpl: never.fetchImpl })).windowEnd, false, "only a real true counts");
+});
+
+test("a full page that brings in every expected room ends the loop as complete", async () => {
+  // Exactly one full page (18 seats): without the all-rooms check the client would ask for a second page.
+  const seats: LibCalRoom[] = Array.from({ length: 18 }, (_, index) => ({
+    itemId: 8000 + index, eid: 700, seatId: 8000 + index, kind: "seat", name: `Desk ${index + 1}`, gid: 2001, url: `${BASE}/seat/${8000 + index}`,
+  }));
+  const fullPage = () => json({ slots: seats.map((seat) => slot(seat.itemId, "2030-01-07 09:00:00", "2030-01-07 09:30:00")) });
+  const { calls, fetchImpl } = recorder(fullPage);
+  const result = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", rooms: seats, fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.equal(result.pages, 1);
+  assert.equal(result.complete, true);
+  assert.equal(result.slots.length, 18);
+
+  // With maxPages 1 the all-rooms check is the only thing that can mark it complete.
+  const capped = recorder(fullPage);
+  const one = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", rooms: seats, fetchImpl: capped.fetchImpl, maxPages: 1 });
+  assert.equal(one.complete, true);
+
+  // Rooms from another group are not expected: the same full page is then not known to be everything.
+  const otherGroup = recorder(fullPage);
+  const unknown = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", rooms: seats.map((seat) => ({ ...seat, gid: 2002 })), fetchImpl: otherGroup.fetchImpl, maxPages: 1 });
+  assert.equal(unknown.complete, false);
+});
+
+test("hitting maxPages while pages are still full leaves complete false", async () => {
+  let next = 0;
+  const { calls, fetchImpl } = recorder(() => json({ slots: Array.from({ length: 18 }, () => slot(10_000 + next++, "2030-01-07 09:00:00", "2030-01-07 09:30:00")) }));
+  const result = await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", fetchImpl, maxPages: 3 });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map((call) => new URLSearchParams(String(call.init.body)).get("pageIndex")), ["0", "1", "2"]);
+  assert.equal(result.pages, 3);
+  assert.equal(result.complete, false);
+  assert.equal(result.slots.length, 54);
+
+  // The default cap is 5 pages, and maxPages above 10 is held to 10.
+  next = 0;
+  const byDefault = recorder(() => json({ slots: Array.from({ length: 18 }, () => slot(20_000 + next++, "2030-01-07 09:00:00", "2030-01-07 09:30:00")) }));
+  assert.equal((await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", fetchImpl: byDefault.fetchImpl })).pages, 5);
+  const huge = recorder(() => json({ slots: Array.from({ length: 18 }, () => slot(30_000 + next++, "2030-01-07 09:00:00", "2030-01-07 09:30:00")) }));
+  assert.equal((await libcalAvailability({ baseUrl: BASE, lid: 102, gid: 2001, date: "2030-01-07", fetchImpl: huge.fetchImpl, maxPages: 50 })).pages, 10);
 });

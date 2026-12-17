@@ -45,3 +45,46 @@ test("catalogue dates in brackets and statements of responsibility are cleaned",
   const record = { recordId: "x", title: "Deep learning / Ian Goodfellow, Yoshua Bengio and Aaron Courville.", resourceType: "book", creators: ["Goodfellow, Ian"], authorsStructured: [], publisher: "The MIT Press", creationDate: "[2016]", doi: "", journalTitle: "", volume: "", issue: "", startPage: "", endPage: "" };
   assert.equal(formatCitation(record, "harvard"), "Goodfellow, I. (2016) *Deep learning*, The MIT Press.");
 });
+
+test("structured authors (addata.au) win over display creators in every style", () => {
+  const record = citableFromPrimo({
+    pnx: {
+      control: { recordid: ["cdi_structured"] },
+      display: { title: ["Structured names"], type: ["article"], creator: ["Displayonly, Zed"], creationdate: ["2020"] },
+      addata: { au: ["Structured, Ada", "Second, Bob"], jtitle: ["Journal of Examples"], date: ["1999"] },
+    },
+  });
+  assert.deepEqual(record.authorsStructured, ["Structured, Ada", "Second, Bob"]);
+  assert.deepEqual(record.creators, ["Displayonly, Zed"]);
+  assert.equal(record.creationDate, "2020", "the display date wins over addata.date");
+  const expected: Record<string, string> = {
+    apa7: "Structured, A. & Second, B. (2020). Structured names. *Journal of Examples*.",
+    harvard: "Structured, A. & Second, B. (2020) 'Structured names', *Journal of Examples*.",
+    chicago: "Structured, A., and Second, B.. \"Structured names.\" *Journal of Examples* (2020).",
+    ieee: "A. Structured, and B. Second, \"Structured names,\" *Journal of Examples*, 2020.",
+    vancouver: "Structured A, Second B. Structured names. Journal of Examples. 2020.",
+  };
+  for (const [style, text] of Object.entries(expected)) {
+    const formatted = formatCitation(record, style as "apa7");
+    assert.equal(formatted, text, style);
+    assert.doesNotMatch(formatted, /Displayonly/, style);
+  }
+  // Without structured authors the display creators are used.
+  assert.equal(formatCitation({ ...record, authorsStructured: [] }, "apa7"), "Displayonly, Z. (2020). Structured names. *Journal of Examples*.");
+});
+
+test("a single structured author given as a string, a lowercase DOI and a review count as article fields", () => {
+  const record = citableFromPrimo({
+    pnx: {
+      control: { recordid: "cdi_single" },
+      display: { title: "Reviewing things", type: ["Review"], identifier: ["doi: 10.1000/abc"] },
+      addata: { au: "Solo, Han", jtitle: ["Review Quarterly"], volume: ["4"], spage: ["9"], date: ["2018"] },
+    },
+  });
+  assert.equal(record.recordId, "cdi_single");
+  assert.deepEqual(record.authorsStructured, ["Solo, Han"]);
+  assert.equal(record.doi, "10.1000/abc");
+  assert.equal(record.creationDate, "2018", "addata.date is the fallback");
+  assert.equal(formatCitation(record, "apa7"), "Solo, H. (2018). Reviewing things. *Review Quarterly*, *4*, 9. https://doi.org/10.1000/abc");
+  assert.equal(formatCitation(record, "bogus" as "apa7"), formatCitation(record, "apa7"), "an unknown style falls back to APA 7");
+});

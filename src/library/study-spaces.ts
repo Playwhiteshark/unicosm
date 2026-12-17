@@ -36,6 +36,8 @@ export const STUDY_SPACES_DESCRIPTION =
 
 const SPACES_TTL_MS = 24 * 60 * 60_000;
 const GRID_TTL_MS = 5 * 60_000;
+/** Free blocks listed per room group; the answer says how many more there are. */
+const MAX_BLOCKS = 40;
 // Room groups checked at the same time.
 const CONCURRENCY = 4;
 const cache = new Map<string, { at: number; value: unknown }>();
@@ -59,10 +61,11 @@ function localDate(value: string | undefined, timeZone: string, now = new Date()
   const v = value?.trim().toLowerCase();
   const pad = (n: number) => String(n).padStart(2, "0");
   if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const offset = v === "tomorrow" ? 1 : 0;
   if (v && v !== "today" && v !== "tomorrow") throw new Error(`Couldn't read the date "${value}". Use today, tomorrow or YYYY-MM-DD.`);
-  const w = wallClock(now.getTime() + offset * 86_400_000, timeZone);
-  return `${w.year}-${pad(w.month)}-${pad(w.day)}`;
+  const w = wallClock(now.getTime(), timeZone);
+  // Calendar arithmetic on the local date (adding 24 hours can land on the wrong day near a clock change).
+  const day = new Date(Date.UTC(w.year, w.month - 1, w.day + (v === "tomorrow" ? 1 : 0)));
+  return `${day.getUTCFullYear()}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())}`;
 }
 
 export class StudySpacesService {
@@ -98,7 +101,7 @@ export class StudySpacesService {
     if (!groups.length) throw new Error(`${matches.map((l) => l.name).join(", ")} has no ${input.kind === "group" ? "group rooms" : "single spaces"}. Try kind "any".`);
     const chosen = groups.slice(0, this.options.maxGroupsPerCall ?? groups.length);
 
-    const results: Array<{ location: string; space: string; free: Array<Omit<LibCalFreeBlock, "itemId" | "eid" | "gid" | "kind">>; complete?: false }> = [];
+    const results: Array<{ location: string; space: string; free: Array<Omit<LibCalFreeBlock, "itemId" | "eid" | "gid" | "kind">>; moreFree?: number; moreFreeNote?: string; complete?: false }> = [];
     const problems: string[] = [];
     const checkGroup = async ({ location, group }: (typeof chosen)[number]) => {
       try {
@@ -115,7 +118,8 @@ export class StudySpacesService {
         results.push({
           location: location.name,
           space: group.name,
-          free: blocks.slice(0, 40).map(({ itemId: _i, eid: _e, gid: _g, kind: _k, ...rest }) => rest),
+          free: blocks.slice(0, MAX_BLOCKS).map(({ itemId: _i, eid: _e, gid: _g, kind: _k, ...rest }) => rest),
+          ...(blocks.length > MAX_BLOCKS ? { moreFree: blocks.length - MAX_BLOCKS, moreFreeNote: "More free times than listed: narrow with from/to, minCapacity or minMinutes." } : {}),
           ...(grid.complete ? {} : { complete: false as const }),
         });
       } catch (error) {
