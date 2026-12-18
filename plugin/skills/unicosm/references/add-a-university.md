@@ -2,6 +2,16 @@
 
 You build the university-specific parts for the student. Work in this order and stop when the student has what they need. Most universities need only step 1.
 
+## 0. Check the university first
+
+```sh
+npx -y unicosm-mcp setup --check <Moodle address, university website or student email domain>
+```
+
+It looks at public pages only (one request per system, nothing signed in) and answers per system: `works` (with the value to use), `find` (Unicosm supports this kind of system but couldn't find its address: look it up below or ask the student), `new-code` (a system Unicosm doesn't read yet, with a rough difficulty) or `not-possible` (with why). It also gives a `profileDraft` with only the values it verified. After the Moodle sign-in, add `--courses` to see which recording system the student's courses link to (it reads course outlines only).
+
+Tell the student the result in plain words: what works now, what you can add with a profile entry, what would need new code and roughly how much, and what can't work. Offer to do the profile entries straight away, and to try new code where the difficulty is small or medium. The repository's `docs/COMPATIBILITY.md` lists every system and the universities tested so far.
+
 ## 1. Use what already works: write a profile
 
 | Module | Works where | What it needs |
@@ -78,7 +88,7 @@ Finding the values, from public pages only:
 Then:
 
 1. Write the file (validate it as JSON).
-2. Run setup again (`npx -y unicosm-mcp setup`, or `node dist/cli.js setup` in a clone), choose the university, and switch on the modules it now offers. Or set `UNICOSM_PROFILE=<id>` in `settings.env`.
+2. Apply it: `npx -y unicosm-mcp setup --apply --university <id>` (`--modules` to choose; the default is the profile's `modules`). The guided `setup` works too.
 3. Restart the Unicosm server and test one call per module (for example `reading_list_for_module` with one of the student's module codes, `library_search` for a known book). Report what worked.
 
 On Cloudflare only (no computer), the Worker reads the profile from, in order: the Worker variable `UNICOSM_PROFILE_JSON` (the whole profile as JSON), the variable `UNICOSM_PROFILE` (the id of a bundled profile), or the university chosen on its `/setup` page. To offer a new profile on the setup page, add the file to `profiles/` in the student's GitHub copy and to `BUNDLED_PROFILES` in `relay-worker/src/builtin/profiles.ts`; Cloudflare redeploys on the push. The Union in the Worker can also take `unionSigninPath`, the path that starts the union's university sign-in (`/ucl-login/start` at UCL); without it the Worker looks for the sign-in link on `/user/login`.

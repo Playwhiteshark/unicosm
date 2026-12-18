@@ -23,6 +23,8 @@ For an assistant setting it up for you (no questions in a terminal; JSON out)
   unicosm setup --apply      Save every choice at once (--university <id> | --moodle-url <url>,
                              --modules default|all|none|<list>, --mode local|helper,
                              --assistants installed|none|<list>, --download-browser)
+  unicosm setup --check <university>  What works at a university (Moodle address, website or email
+                             domain), from public pages; --courses after the Moodle sign-in
   unicosm setup --download-browser   Download the private Chromium used for sign-ins (about 280 MB)
 
 Running (see "Ways to run it" in the README)
