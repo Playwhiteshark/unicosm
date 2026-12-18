@@ -1,6 +1,6 @@
 # Unicosm
 
-**All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Codex, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, your timetable, reading lists, library search, free library study spaces and your students' union account.
+**All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Gemini, Codex, GitHub Copilot, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, your timetable, reading lists, library search, free library study spaces and your students' union account.
 
 It is read-only: it never submits, posts, enrols or changes anything, and it only sees what your own account can see. It comes set up for **UCL**; any other university's Moodle works too, and an assistant can add the rest of your university's systems for you (see [Other universities](#other-universities)).
 

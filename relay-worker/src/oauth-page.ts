@@ -1,10 +1,59 @@
+// The pairing form only ever posts to this Worker. After a good pairing code the Worker answers with
+// continuePage() rather than redirecting the form submission: browsers apply form-action to every
+// redirect that follows a form, so a redirect would only reach callbacks listed here, and some
+// assistants' callbacks (Gemini's, VS Code's) forward again to further origins.
 const HTML_HEADERS = {
   "Cache-Control": "no-store",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "Content-Type": "text/html; charset=utf-8",
 } as const;
+
+const CONTINUE_HEADERS = {
+  ...HTML_HEADERS,
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+} as const;
+
+/** Schemes that would run in, or read from, this page's origin instead of leaving it. */
+const UNSAFE_SCHEMES = new Set(["javascript:", "data:", "vbscript:", "blob:", "file:", "about:"]);
+
+/**
+ * Send the browser back to the assistant after authorization (or an authorization error) without a
+ * redirect from the form submission: a refresh to the callback, plus a link in case the browser
+ * waits (a custom scheme such as cursor:// may ask first). The callback is the redirect URI the
+ * OAuth library already matched against the client's registration; dangerous schemes are refused anyway.
+ */
+export function continuePage(redirectTo: string | URL, clientName = "your assistant"): Response {
+  let target: URL;
+  try {
+    target = new URL(String(redirectTo));
+  } catch {
+    return new Response("Invalid redirect", { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  if (UNSAFE_SCHEMES.has(target.protocol)) {
+    return new Response("Invalid redirect", { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const href = escapeHtml(target.href);
+  const safeClient = escapeHtml(clientName);
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=${href}">
+<title>Returning to ${safeClient}</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;line-height:1.5}a{font-weight:600}
+</style>
+</head>
+<body>
+<h1>Returning to ${safeClient}</h1>
+<p>If nothing happens, <a href="${href}">continue to ${safeClient}</a>.</p>
+</body>
+</html>`;
+  return new Response(html, { status: 200, headers: CONTINUE_HEADERS });
+}
 
 export function pairingPage(clientName: string, error?: string, reviewerEnabled = false): Response {
   const safeClient = escapeHtml(clientName);

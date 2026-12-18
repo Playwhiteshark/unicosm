@@ -5,7 +5,7 @@ import {
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 
-import { constantTimeEqual, pairingPage } from "./oauth-page.js";
+import { constantTimeEqual, continuePage, pairingPage } from "./oauth-page.js";
 import { canonicalRelayOrigin } from "./oauth-provider.js";
 import { publicPageResponse } from "./public-pages.js";
 import { REVIEWER_ACCOUNT_ID } from "./reviewer-demo.js";
@@ -79,7 +79,8 @@ export const relayDefaultHandler: ExportedHandler<OAuthEnv> = {
       scope,
       props: { accountId },
     });
-    return Response.redirect(redirectTo, 302);
+    // Not a redirect: see continuePage().
+    return continuePage(redirectTo, clientName);
   },
 };
 
@@ -139,6 +140,7 @@ async function parseAuthRequest(request: Request, oauth: OAuthHelpers): Promise<
     redirect.searchParams.set("error_description", error.description);
     if (error.state) redirect.searchParams.set("state", error.state);
     if (error.issuer) redirect.searchParams.set("iss", error.issuer);
-    return Response.redirect(redirect, 302);
+    // A redirect after the pairing form would be held to its form-action; see continuePage().
+    return request.method === "POST" ? continuePage(redirect) : Response.redirect(redirect, 302);
   }
 }

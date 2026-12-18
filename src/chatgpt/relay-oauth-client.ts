@@ -126,11 +126,18 @@ export async function submitPairing(
     body: new URLSearchParams({ pairing_secret: pairingSecret }),
     redirect: "manual",
   });
-  if (response.status !== 302) {
-    throw new Error(`Pairing approval returned ${response.status}; expected 302.`);
+  // Since 0.7.2 the Worker answers with a "Returning to ..." page that refreshes to the callback;
+  // older relays redirected with 302.
+  let location: string | null = null;
+  if (response.status === 302) {
+    location = response.headers.get("location");
+  } else if (response.status === 200) {
+    const refresh = (await response.text()).match(/<meta http-equiv="refresh" content="0;url=([^"]+)">/);
+    location = refresh?.[1] ? refresh[1].replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : null;
+  } else {
+    throw new Error(`Pairing approval returned ${response.status}; expected 200 or 302.`);
   }
-  const location = response.headers.get("location");
-  if (!location) throw new Error("Pairing approval did not return a redirect location.");
+  if (!location) throw new Error("Pairing approval did not return the callback address.");
   const callback = new URL(location);
   if (callback.searchParams.get("state") !== pending.state) {
     throw new Error("OAuth callback state did not match the verifier state.");
