@@ -161,7 +161,7 @@ test("coverage lists visible graded-type activities that have no report row", ()
   assert.equal(coverage.status, "activities-missing-from-report");
   assert.equal(coverage.gradedTypeActivityCount, 4);
   assert.deepEqual(coverage.missingFromReport.map((activity) => activity.moduleId), [7001, 7002]);
-  assert.match(coverage.note, /moodle_quiz_results/);
+  assert.match(coverage.note, /quiz_results/);
   assert.match(coverage.note, /not a zero/);
 
   const complete = computeGradeCoverage(report, [{ moduleId: 5001, type: "assign", name: "Coursework 1" }]);

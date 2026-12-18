@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "unicosm",
   "display_name": "Unicosm",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Read-only access to your own university material: Moodle courses, deadlines, announcements, grades and files, plus optional lecture recordings, reading lists and library search.",
   "license": "MIT",
   "long_description": "Unicosm lets Claude read your own university material, read-only. Moodle works at any university through Moodle's official mobile-app sign-in, with no browser. Optional modules: lecture recordings and transcripts (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo, needs uv), UCL Discovery, and the Students' Union UCL account (UCL only). Which optional tools appear depends on your setup.\n\nBefore first use, run `npx -y unicosm-mcp setup` once in a terminal: it picks your university, and each sign-in opens your university's normal login page in a visible window where you sign in yourself. Your password is never stored. Settings and sign-ins stay on your computer, in the Unicosm settings folder that this extension shares with the command-line tool.\n\nNot affiliated with UCL or Students' Union UCL.",
@@ -57,55 +57,55 @@
       "description": "Search text from documents you read earlier; never downloads or crawls."
     },
     {
-      "name": "moodle_status",
+      "name": "learning_platform_status",
       "description": "Check the Moodle connection and sign-in."
     },
     {
-      "name": "moodle_courses",
+      "name": "courses",
       "description": "List your enrolled Moodle courses."
     },
     {
-      "name": "moodle_course_outline",
+      "name": "course_outline",
       "description": "Sections and activities of a course, with your completion state and due dates."
     },
     {
-      "name": "moodle_find_activity",
+      "name": "find_activity",
       "description": "Find a named activity across all your courses, with its completion state."
     },
     {
-      "name": "moodle_announcements",
+      "name": "announcements",
       "description": "Recent staff posts in a course's Announcements forum."
     },
     {
-      "name": "moodle_changes",
+      "name": "course_changes",
       "description": "What changed in your current courses since a date."
     },
     {
-      "name": "moodle_course_grades",
+      "name": "course_grades",
       "description": "Your own grades and released feedback for one course."
     },
     {
-      "name": "moodle_quiz_results",
+      "name": "quiz_results",
       "description": "Your own quiz attempts, marks and released feedback for one course."
     },
     {
-      "name": "moodle_resources",
+      "name": "course_resources",
       "description": "List a course's files and activity links."
     },
     {
-      "name": "moodle_fetch_resource",
+      "name": "fetch_resource",
       "description": "Fetch one selected Moodle file or Page."
     },
     {
-      "name": "moodle_read_resource",
+      "name": "read_resource",
       "description": "Extract readable text from one selected Moodle file or Page."
     },
     {
-      "name": "moodle_recordings",
+      "name": "lecture_recordings",
       "description": "List a course's Panopto lecture recordings (recordings module)."
     },
     {
-      "name": "moodle_recording_transcript",
+      "name": "recording_transcript",
       "description": "Read the captions of one lecture recording (recordings module)."
     },
     {
@@ -133,7 +133,7 @@
       "description": "Format citations for library records (library module)."
     },
     {
-      "name": "ucl_discovery_record",
+      "name": "repository_record",
       "description": "Read a UCL Discovery repository record (Discovery module)."
     },
     {

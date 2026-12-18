@@ -33,16 +33,16 @@ npm run cache:clear
 Content is cached only after an explicit supported document read. For the browser-session path:
 
 ```text
-moodle_resources
+course_resources
  -> user/client explicitly selects one opaque fileId
- -> moodle_read_resource
+ -> read_resource
  -> fresh Moodle visibility revalidation
  -> selected file fetch
  -> local extraction
  -> extracted result cached
 ```
 
-`moodle_resources`, `moodle_course_outline`, metadata scans and `document_search` never fetch documents merely to populate the cache.
+`course_resources`, `course_outline`, metadata scans and `document_search` never fetch documents merely to populate the cache.
 
 The Moodle cache integration is enabled for the browser-session transport, where the parent connector has a stable `courseId + moduleId` identity. The optional token transport remains readable but is not cached until its stable upstream source identity is verified rather than guessed from a transient file handle.
 
@@ -130,7 +130,7 @@ The cache is acceleration, not infrastructure required to read authoritative sou
 
 - provider reads continue to work;
 - corrupt records are ignored during local search;
-- a successful `moodle_read_resource` still returns its extracted document even if the derived cache write fails.
+- a successful `read_resource` still returns its extracted document even if the derived cache write fails.
 
 The entire cache can always be deleted and rebuilt gradually by explicitly reading documents again.
 
@@ -138,7 +138,7 @@ The entire cache can always be deleted and rebuilt gradually by explicitly readi
 
 The Worker keeps its own cache with the same rules (explicit reads only, provenance kept, disposable), in the student's own `StudentVault` Durable Object rather than on a disk ([`relay-worker/src/builtin/documents.ts`](../relay-worker/src/builtin/documents.ts)):
 
-- **What enters it:** the extracted text of a file read with `moodle_read_resource` in the Worker, under the source key `moodle:course:<courseId>:module:<moduleId>:file:<filename>`, and each recording transcript read with `moodle_recording_transcript`, under `moodle:course:<courseId>:recording:<recordingId>`. Re-reading a source replaces its entry. No file bytes, file IDs, URLs or tokens.
+- **What enters it:** the extracted text of a file read with `read_resource` in the Worker, under the source key `moodle:course:<courseId>:module:<moduleId>:file:<filename>`, and each recording transcript read with `recording_transcript`, under `moodle:course:<courseId>:recording:<recordingId>`. Re-reading a source replaces its entry. No file bytes, file IDs, URLs or tokens.
 - **Search:** SQLite FTS5 (`porter unicode61` tokenizer, BM25 ranking) over passages of about 1,600 characters with their nearest Markdown heading; filters for provider and course ID. Zero provider requests.
 - **Limits:** at most 300 documents and 40 million characters; the oldest are dropped first.
 - **Status:** `document_cache_status` reports the document count, total characters, providers and the limits.

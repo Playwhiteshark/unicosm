@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 
-import { builtinReady, dailyCheck, runBuiltin } from "./builtin/runtime.js";
+import { builtinReady, dailyCheck, PLATFORM_TOOLS, runBuiltin, UNION_TOOLS } from "./builtin/runtime.js";
 import { StudentVault } from "./builtin/vault.js";
 import { AuthLedger } from "./auth-ledger.js";
 import { DeviceSession, type DeviceToolCall, type DeviceToolResult } from "./device-session.js";
@@ -29,8 +29,8 @@ function createServer(env: RelayEnv, origin: string): McpServer {
       instructions: [
         "Unicosm relay exposes a read-only study tool surface.",
         "The student's own grant is answered by their connected computer when one is online, and by this Worker otherwise; the dedicated reviewer grant serves synthetic deterministic fixtures without UCL credentials.",
-        "Use Moodle tools for enrolled course content and moodle_course_grades for the student's own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: moodle_quiz_results), union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, ucl_discovery_record for known Discovery records, and document_search only for previously read local cached documents.",
-        "When the student names a Moodle activity without a course (\"open the IPAC thing\", \"have I done lab 7?\"), call moodle_find_activity first rather than guessing a course; its completion field says whether they have done it (\"not-tracked\" is not \"not done\"). For deadlines or instructions staff posted, read moodle_announcements for the course. For \"what's new\" or \"what changed on Moodle\", call moodle_changes with a date rather than reading every course outline.",
+        "Use Moodle tools for enrolled course content and course_grades for the student's own published grades and feedback (one call per course; \"not-shown\" is not a zero; quizzes missing from the report: quiz_results), union_* for the student's authenticated Students' Union UCL account state, reading_list_* for lecturer reading lists, library_* for UCL Explore discovery, repository_record for known Discovery records, and document_search only for previously read local cached documents.",
+        "When the student names a Moodle activity without a course (\"open the IPAC thing\", \"have I done lab 7?\"), call find_activity first rather than guessing a course; its completion field says whether they have done it (\"not-tracked\" is not \"not done\"). For deadlines or instructions staff posted, read announcements for the course. For \"what's new\" or \"what changed on Moodle\", call course_changes with a date rather than reading every course outline.",
         "If a Moodle or Union tool says the student must sign in again, show them the private setup link from the error verbatim; they open it on any device, sign in normally, then retry.",
         "If connector_status has an \"update\" field (with a computer connected it reports the computer and the Worker separately), a newer Unicosm is out (it may carry security fixes): tell the student once, with the steps it gives.",
         "For the student's own Union memberships, bookings, tickets, orders, courses/training, submissions, elections or saved items, prefer union_account_section over public Union listings.",
@@ -55,7 +55,7 @@ function createServer(env: RelayEnv, origin: string): McpServer {
       workerReady: () => builtinReady(env, env.DEV_ACCOUNT_ID),
       worker: (c) => runBuiltin(env, env.DEV_ACCOUNT_ID, origin, c),
     });
-    if (!result.ok && /device is offline/i.test(result.error) && (call.tool.startsWith("moodle_") || call.tool.startsWith("union_") || call.tool.startsWith("timetable_"))) {
+    if (!result.ok && /device is offline/i.test(result.error) && (PLATFORM_TOOLS.has(call.tool) || UNION_TOOLS.has(call.tool) || call.tool.startsWith("timetable_"))) {
       return { ...result, error: `${result.error} Open /setup on this connector's address to sign in from any device without a computer.` };
     }
     return result;

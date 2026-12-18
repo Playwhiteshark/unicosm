@@ -129,7 +129,7 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 
 ### Worker document cache
 
-- **What:** the extracted text of each Moodle file the student reads with `moodle_read_resource` in the Worker, and of each recording transcript read with `moodle_recording_transcript`, with its title, MIME type, course and module IDs and when it was read. Not the file itself, file IDs, download URLs or tokens. Nothing is fetched just to fill it.
+- **What:** the extracted text of each Moodle file the student reads with `read_resource` in the Worker, and of each recording transcript read with `recording_transcript`, with its title, MIME type, course and module IDs and when it was read. Not the file itself, file IDs, download URLs or tokens. Nothing is fetched just to fill it.
 - **Where:** SQLite tables with an FTS5 full-text index inside the student's own `StudentVault` Durable Object, in their own Cloudflare account. At most 300 documents and 40 million characters; the oldest are dropped first. It is full text kept in the cloud, so there is no "nothing leaves the device" guarantee in this mode; there is no setting to turn it off in the Worker, so a student who doesn't want course text kept in Cloudflare should run Unicosm on a computer instead.
 - **Who can read it:** the student, through `document_search` on their own Worker (OAuth approved with their pairing code), and whoever controls that Cloudflare account. A relay serves only its owner and the synthetic reviewer demo, which never reads the vault. No other server receives it.
 - **Removing it:** **Forget all sign-ins** on `/setup` deletes the whole vault, this cache included. Deleting the Worker removes it too. There is no per-document delete. Reading the files again rebuilds it.

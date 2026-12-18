@@ -56,7 +56,7 @@ The library's LibCal site refused or changed its answer (for example a 403 or 42
 
 ## "Unknown or expired fileId"
 
-File IDs from `moodle_resources` are short-lived. Call `moodle_resources` again and use the new ID.
+File IDs from `course_resources` are short-lived. Call `course_resources` again and use the new ID.
 
 ## No browser found ("No browser at ...", "Brave is not installed in a known location")
 

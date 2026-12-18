@@ -223,7 +223,7 @@ export class TokenMoodleClient {
     if (!Number.isSafeInteger(courseId) || courseId <= 0) throw new Error("courseId must be a positive Moodle course ID.");
     const enrolled = await this.courses();
     if (!enrolled.some((course) => course.id === courseId)) {
-      throw new Error(`Course ${courseId} is not one of your enrolled Moodle courses. Call moodle_courses for valid course IDs.`);
+      throw new Error(`Course ${courseId} is not one of your enrolled Moodle courses. Call the courses tool for valid course IDs.`);
     }
   }
 
@@ -414,7 +414,7 @@ export class TokenMoodleClient {
   async fetchResource(fileId: string) {
     this.pruneFileRefs();
     const ref = this.fileRefs.get(fileId);
-    if (!ref) throw new Error("Unknown or expired fileId. Call moodle_resources again to obtain a fresh fileId.");
+    if (!ref) throw new Error("Unknown or expired fileId. Call course_resources again to obtain a fresh fileId.");
     const file = await this.ws.download(ref.fileUrl);
     const filename = file.filename || ref.moduleName;
     const mimeType = file.mimeType || "application/octet-stream";
@@ -444,7 +444,7 @@ export class TokenMoodleClient {
       const known = new Set(enrolled.map((course) => course.id));
       const unknown = input.courseIds.filter((id) => !known.has(id));
       if (unknown.length > 0) {
-        throw new Error(`Not enrolled Moodle courses: ${unknown.join(", ")}. Call moodle_courses for valid course IDs, or omit courseIds to search all of them.`);
+        throw new Error(`Not enrolled Moodle courses: ${unknown.join(", ")}. Call the courses tool for valid course IDs, or omit courseIds to search all of them.`);
       }
       const wanted = new Set(input.courseIds);
       targets = enrolled.filter((course) => wanted.has(course.id));
@@ -732,7 +732,7 @@ export class TokenMoodleClient {
       const unknown = quizIds.filter((id) => !byModule.has(id));
       if (unknown.length > 0) {
         throw new Error(
-          `Not visible quiz activities in course ${courseId}: ${unknown.join(", ")}. Call moodle_quiz_results without quizIds, or moodle_course_outline, for this course's quiz IDs.`,
+          `Not visible quiz activities in course ${courseId}: ${unknown.join(", ")}. Call quiz_results without quizIds, or course_outline, for this course's quiz IDs.`,
         );
       }
       selected = [...new Set(quizIds)].map((id) => byModule.get(id)!);

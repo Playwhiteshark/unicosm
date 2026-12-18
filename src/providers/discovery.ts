@@ -40,7 +40,7 @@ export class DiscoveryProvider {
 
   register(server: McpServer): void {
     server.registerTool(
-      "ucl_discovery_record",
+      "repository_record",
       {
         title: "Read UCL Discovery record",
         description: "Fetch the public UCL Discovery record page for a numeric eprint ID. Returns compact text plus same-record file links so an open file can be selected explicitly.",

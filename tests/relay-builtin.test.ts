@@ -92,7 +92,7 @@ test("the Worker reads at most ten quizzes per call and says so", async () => {
       vault: {},
       signinHint: async () => "Sign in again.",
     } as unknown as MoodleContext;
-    const result = await runMoodleTool(ctx, "moodle_quiz_results", { courseId: 7 });
+    const result = await runMoodleTool(ctx, "quiz_results", { courseId: 7 });
     assert.ok(result.ok, result.ok ? "" : result.error);
     if (!result.ok) return;
     const value = JSON.parse(result.text) as { visibleQuizCount: number; quizzes: Array<{ moduleId: number }>; warnings: string[] };
@@ -105,7 +105,7 @@ test("the Worker reads at most ten quizzes per call and says so", async () => {
   }
 });
 
-test("moodle_changes in the Worker: a bad date says what to fix, Moodle's own errors are marked, and 30 courses stay under 50 requests", async () => {
+test("course_changes in the Worker: a bad date says what to fix, Moodle's own errors are marked, and 30 courses stay under 50 requests", async () => {
   const site = "https://moodle.example.ac.uk";
   const courses = Array.from({ length: 30 }, (_, index) => ({ id: 100 + index, shortname: `C${index}`, fullname: `Course ${index}` }));
   let failChecks = false;
@@ -130,12 +130,12 @@ test("moodle_changes in the Worker: a bad date says what to fix, Moodle's own er
       signinHint: async () => "Sign in again.",
     } as unknown as MoodleContext;
 
-    const badDate = await runMoodleTool(ctx, "moodle_changes", { since: "10/12/2026" });
+    const badDate = await runMoodleTool(ctx, "course_changes", { since: "10/12/2026" });
     assert.equal(badDate.ok, false);
     if (!badDate.ok) assert.match(badDate.error, /^since must be a date like 2026-12-10 \(the start of that day, Europe\/London\)/);
 
     fetches = 0;
-    const all = await runMoodleTool(ctx, "moodle_changes", { sinceDays: 7 });
+    const all = await runMoodleTool(ctx, "course_changes", { sinceDays: 7 });
     assert.ok(all.ok, all.ok ? "" : all.error);
     if (!all.ok) return;
     const value = JSON.parse(all.text) as { checkedCourses: number; incomplete?: { notChecked?: unknown[] } };
@@ -144,7 +144,7 @@ test("moodle_changes in the Worker: a bad date says what to fix, Moodle's own er
     assert.ok((value.incomplete?.notChecked?.length ?? 0) > 0);
 
     failChecks = true;
-    const refused = await runMoodleTool(ctx, "moodle_changes", { sinceDays: 7 });
+    const refused = await runMoodleTool(ctx, "course_changes", { sinceDays: 7 });
     assert.equal(refused.ok, false);
     if (!refused.ok) assert.match(refused.error, /^Moodle refused the update check in every course tried \(2\): Can't find data record/);
   } finally {

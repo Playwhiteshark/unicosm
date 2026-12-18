@@ -59,12 +59,12 @@ const UNAVAILABLE = [
   "Lecture recordings (Panopto) need the Moodle browser sign-in: run `unicosm signin recordings`, complete normal SSO, then retry.",
   "Union provider failed: Students' Union browser session is no longer authenticated. Run `unicosm signin union` locally and sign in again.",
   "Panopto did not accept the connector's session, so this recording's captions could not be read.",
-  "Moodle read resource provider failed: Unknown or expired fileId. Call moodle_resources again to obtain a fresh fileId.",
+  "Moodle read resource provider failed: Unknown or expired fileId. Call course_resources again to obtain a fresh fileId.",
   "Production MCP session is not connected.",
 ];
 // Real answers that stand, even though they are errors.
 const ANSWERS = [
-  "Not enrolled Moodle courses: 9. Call moodle_courses for valid course IDs, or omit courseIds to search all of them.",
+  "Not enrolled Moodle courses: 9. Call the courses tool for valid course IDs, or omit courseIds to search all of them.",
   "UCL Moodle is still showing its Cloudflare browser check after many quick requests. Wait a minute and retry; you do not need to sign in again.",
   'Unknown study-space location "offline". Use one of: Student Centre, Main Library',
   "Invalid citation style \"x\".",
@@ -78,58 +78,58 @@ test("only 'can't answer now' errors, in their real words, count as the computer
 
 test("with the computer offline the Worker answers; the helper's offline error only when the Worker has nothing", async () => {
   const a = sides({ online: false, worker: ok("from worker") });
-  assert.deepEqual(await route(call("moodle_courses"), a.s), ok("from worker"));
-  assert.deepEqual(a.log, ["worker:moodle_courses"]);
+  assert.deepEqual(await route(call("courses"), a.s), ok("from worker"));
+  assert.deepEqual(a.log, ["worker:courses"]);
 
   const b = sides({ online: false, worker: null });
-  assert.equal((await route(call("moodle_courses"), b.s)).ok, false);
-  assert.deepEqual(b.log, ["worker:moodle_courses", "computer:moodle_courses"]);
+  assert.equal((await route(call("courses"), b.s)).ok, false);
+  assert.deepEqual(b.log, ["worker:courses", "computer:courses"]);
 
   const broken = sides({ online: new Error("Durable Object reset"), worker: ok("from worker") });
-  assert.deepEqual(await route(call("moodle_courses"), broken.s), ok("from worker"), "a failed online check counts as offline");
+  assert.deepEqual(await route(call("courses"), broken.s), ok("from worker"), "a failed online check counts as offline");
 });
 
 test("with the computer connected it answers first; the Worker isn't asked", async () => {
   const a = sides({ online: true, computer: ok("from computer"), worker: ok("from worker") });
-  assert.deepEqual(await route(call("moodle_quiz_results", { courseId: 1 }), a.s), ok("from computer"));
-  assert.deepEqual(a.log, ["computer:moodle_quiz_results"]);
+  assert.deepEqual(await route(call("quiz_results", { courseId: 1 }), a.s), ok("from computer"));
+  assert.deepEqual(a.log, ["computer:quiz_results"]);
   assert.deepEqual(a.deadlines, [COMPUTER_FIRST_DEADLINE_MS], "a shorter deadline, since the Worker could take over");
 
   const short = sides({ online: true, computer: ok("x") });
-  await route(call("moodle_courses", {}, 10_000), short.s);
+  await route(call("courses", {}, 10_000), short.s);
   assert.deepEqual(short.deadlines, [10_000], "a shorter deadline the call already has is kept");
 
   const alone = sides({ online: true, ready: false, computer: fail("Device response deadline exceeded."), worker: ok("never") });
-  assert.deepEqual(await route(call("moodle_find_activity"), alone.s), fail("Device response deadline exceeded."));
+  assert.deepEqual(await route(call("find_activity"), alone.s), fail("Device response deadline exceeded."));
   assert.deepEqual(alone.deadlines, [90_000], "no university in the Worker: the computer keeps the whole deadline");
-  assert.deepEqual(alone.log, ["computer:moodle_find_activity"], "and nothing falls back");
+  assert.deepEqual(alone.log, ["computer:find_activity"], "and nothing falls back");
 });
 
 test("the computer's real answers stand, errors included; 'can't answer now' falls back to the Worker", async () => {
   for (const error of ANSWERS) {
     const a = sides({ online: true, computer: fail(error), worker: ok("worker") });
-    assert.deepEqual(await route(call("moodle_course_outline"), a.s), fail(error), error);
-    assert.deepEqual(a.log, ["computer:moodle_course_outline"]);
+    assert.deepEqual(await route(call("course_outline"), a.s), fail(error), error);
+    assert.deepEqual(a.log, ["computer:course_outline"]);
   }
   for (const error of UNAVAILABLE) {
     const a = sides({ online: true, computer: fail(error), worker: ok("from worker") });
-    assert.deepEqual(await route(call("moodle_read_resource", { fileId: "f" }), a.s), ok("from worker"), error);
-    assert.deepEqual(a.log, ["computer:moodle_read_resource", "worker:moodle_read_resource"]);
+    assert.deepEqual(await route(call("read_resource", { fileId: "f" }), a.s), ok("from worker"), error);
+    assert.deepEqual(a.log, ["computer:read_resource", "worker:read_resource"]);
   }
   const threw = sides({ online: true, computer: new Error("socket closed"), worker: ok("from worker") });
-  assert.deepEqual(await route(call("moodle_courses"), threw.s), fail("socket closed"), "a thrown error is an answer like any other, with its message");
+  assert.deepEqual(await route(call("courses"), threw.s), fail("socket closed"), "a thrown error is an answer like any other, with its message");
 });
 
 test("when neither side can answer, the student sees both reasons, and a crashing Worker doesn't hide the computer's", async () => {
   const both = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: fail("Moodle isn't signed in. Open this private link...") });
-  const result = await route(call("moodle_courses"), both.s);
+  const result = await route(call("courses"), both.s);
   assert.match(result.ok ? "" : result.error, /^Device response deadline exceeded\. The Worker couldn't answer instead: Moodle isn't signed in/);
 
   const nothing = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: null });
   assert.deepEqual(await route(call("library_search"), nothing.s), fail("Device response deadline exceeded."));
 
   const crash = sides({ online: true, computer: fail("Device response deadline exceeded."), worker: new Error("fetch https://moodle.example.edu/webservice/rest/server.php?wstoken=SECRET failed") });
-  const crashed = await route(call("moodle_courses"), crash.s);
+  const crashed = await route(call("courses"), crash.s);
   assert.equal(crashed.ok, false);
   assert.match(crashed.ok ? "" : crashed.error, /The Worker couldn't answer instead: The Worker hit an error: fetch https:\/\/moodle\.example\.edu\/webservice\/rest\/server\.php failed$/);
   assert.doesNotMatch(crashed.ok ? "" : crashed.error, /SECRET/, "query strings, where tokens live, are dropped");
@@ -223,8 +223,8 @@ test("timetable deferral: both timetable tools, only to a Worker that has a cale
   assert.deepEqual(notReady.log, ["computer:timetable_next"]);
 
   const other = sides({ online: true, computer: ok({ calendarLinks: 0 }), worker: ok(full) });
-  await route(call("moodle_courses"), other.s);
-  assert.deepEqual(other.log, ["computer:moodle_courses"], "only timetable tools defer");
+  await route(call("courses"), other.s);
+  assert.deepEqual(other.log, ["computer:courses"], "only timetable tools defer");
 
   const odd = sides({ online: true, computer: ok("plain text"), worker: ok(full) });
   assert.deepEqual(await route(call("timetable_next"), odd.s), ok("plain text"), "a computer answer without calendarLinks stands");
@@ -245,7 +245,7 @@ test("odd failures: what a side throws, an online check or readiness check that 
       computer: async () => { throw thrown; },
       worker: async () => null,
     };
-    assert.deepEqual(await route(call("moodle_courses"), s), fail(expected), String(expected).slice(0, 40));
+    assert.deepEqual(await route(call("courses"), s), fail(expected), String(expected).slice(0, 40));
   }
   const workerThrowsOdd: Sides = {
     computerOnline: async () => false,
@@ -253,11 +253,11 @@ test("odd failures: what a side throws, an online check or readiness check that 
     computer: async () => fail("never"),
     worker: async () => { throw 42; },
   };
-  assert.deepEqual(await route(call("moodle_courses"), workerThrowsOdd), fail("The Worker hit an error: unknown error"));
+  assert.deepEqual(await route(call("courses"), workerThrowsOdd), fail("The Worker hit an error: unknown error"));
 
   const offlineCheckFails = sides({ online: new Error("stub gone"), worker: null });
-  await route(call("moodle_courses"), offlineCheckFails.s);
-  assert.deepEqual(offlineCheckFails.log, ["worker:moodle_courses", "computer:moodle_courses"], "a failed online check is offline: Worker first");
+  await route(call("courses"), offlineCheckFails.s);
+  assert.deepEqual(offlineCheckFails.log, ["worker:courses", "computer:courses"], "a failed online check is offline: Worker first");
 
   const deadlines: number[] = [];
   const readinessFails: Sides = {
@@ -266,7 +266,7 @@ test("odd failures: what a side throws, an online check or readiness check that 
     computer: async (c) => { deadlines.push(c.deadlineMs); return fail("Device response deadline exceeded."); },
     worker: async () => ok("never asked"),
   };
-  assert.deepEqual(await route(call("moodle_courses"), readinessFails), fail("Device response deadline exceeded."));
+  assert.deepEqual(await route(call("courses"), readinessFails), fail("Device response deadline exceeded."));
   assert.deepEqual(deadlines, [90_000], "unknown readiness counts as not ready: full deadline, no fallback");
 });
 

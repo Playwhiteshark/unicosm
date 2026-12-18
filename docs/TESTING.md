@@ -72,12 +72,12 @@ Use synthetic fixtures for cache/retrieval behavior. Never check a real authenti
 Real-account checks are explicit, opt-in and local; CI never holds credentials. Through the actual public MCP surface they cover:
 
 1. browser-session authentication through normal SSO;
-2. `moodle_status`;
-3. enrolled courses through `moodle_courses`;
-4. course structure through `moodle_course_outline`;
-5. metadata-only resource listing through `moodle_resources`;
-6. explicit selected PDF fetch through `moodle_fetch_resource`;
-7. PDF extraction through `moodle_read_resource`;
+2. `learning_platform_status`;
+3. enrolled courses through `courses`;
+4. course structure through `course_outline`;
+5. metadata-only resource listing through `course_resources`;
+6. explicit selected PDF fetch through `fetch_resource`;
+7. PDF extraction through `read_resource`;
 8. session reuse across connector/verifier process restarts;
 9. clean auth-required failure after local auth-state removal;
 10. recovery by signing in again, followed by a successful course listing and selected PDF fetch/extraction.

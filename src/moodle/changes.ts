@@ -124,8 +124,8 @@ const isOwnActivity = (type: string | undefined, name: string) => OWN_ACTIVITY.h
 const LABELS: Record<string, string> = {
   configuration: "added, or its settings or description changed",
   // Moodle marks these when a submission or a grading time changes, so it isn't proof a mark is out.
-  gradeitems: "grading record updated (a mark may be out: check moodle_course_grades)",
-  grades: "grading record updated (a mark may be out: check moodle_course_grades)", // the assignment's own name
+  gradeitems: "grading record updated (a mark may be out: check course_grades)",
+  grades: "grading record updated (a mark may be out: check course_grades)", // the assignment's own name
   discussions: "new or updated forum discussions",
   introfiles: "files in the description added or changed",
   contentfiles: "files added or changed",
@@ -133,8 +133,8 @@ const LABELS: Record<string, string> = {
 
 export const CHANGES_NOTES = [
   "From Moodle's own record of what changed (core_course_check_updates). Nothing is stored between calls.",
-  "Your own activity (completion, submissions, attempts, tracks, your choice and feedback answers) is left out; forum discussion updates don't say who posted, so they may include yours. \"added, or its settings or description changed\" can't tell a new activity from an edited one; dates show the current Opens/Due/Closes dates. A grading record update can also mean a submission: check moodle_course_grades before saying a mark is out.",
-  "Courses that ended more than 60 days before the date are not checked unless you pass their courseIds (moodle_courses lists them). Read the announcements forum with moodle_announcements and files with moodle_resources.",
+  "Your own activity (completion, submissions, attempts, tracks, your choice and feedback answers) is left out; forum discussion updates don't say who posted, so they may include yours. \"added, or its settings or description changed\" can't tell a new activity from an edited one; dates show the current Opens/Due/Closes dates. A grading record update can also mean a submission: check course_grades before saying a mark is out.",
+  "Courses that ended more than 60 days before the date are not checked unless you pass their courseIds (the courses tool lists them). Read the announcements forum with the announcements tool and files with course_resources.",
 ] as const;
 
 const DEFAULT_MAX_REQUESTS = Infinity;
@@ -221,7 +221,7 @@ export async function collectChanges(deps: ChangesDeps, input: ChangesInput) {
     const known = new Set(enrolled.map((course) => course.id));
     const unknown = input.courseIds.filter((id) => !known.has(id));
     if (unknown.length > 0) {
-      throw new Error(`Not enrolled Moodle courses: ${unknown.join(", ")}. Call moodle_courses for valid course IDs, or omit courseIds to check current courses.`);
+      throw new Error(`Not enrolled Moodle courses: ${unknown.join(", ")}. Call the courses tool for valid course IDs, or omit courseIds to check current courses.`);
     }
     const wanted = new Set(input.courseIds);
     targets = enrolled.filter((course) => wanted.has(course.id));

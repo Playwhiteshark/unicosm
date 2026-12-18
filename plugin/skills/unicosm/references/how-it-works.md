@@ -53,7 +53,7 @@ Change only the site-specific parts; the conventions in step 3 of [add-a-univers
 - Inside Panopto it reads the folder ID, lists the folder's sessions through `/Panopto/Services/Data.svc/GetSessions`, and downloads captions from `/Panopto/Pages/Transcription/GenerateSRT.ashx`.
 
 **Varies:**
-- **How Panopto is added to courses.** This code expects the `panoptocourseembed` activity. A university that adds Panopto as a Moodle block or as a plain external tool (`lti`) needs a different way to find the folder. Look at the module names in `moodle_course_outline` for a course that has recordings.
+- **How Panopto is added to courses.** This code expects the `panoptocourseembed` activity. A university that adds Panopto as a Moodle block or as a plain external tool (`lti`) needs a different way to find the folder. Look at the module names in `course_outline` for a course that has recordings.
 - **The Panopto host.** It is taken from the embedded frame, so no setting is needed on a computer.
 
 **The Worker version** (`relay-worker/src/builtin/panopto.ts`, Cloudflare only) uses Panopto's own REST API instead of a browser, with an API client the student creates for their own Panopto account:
@@ -152,7 +152,7 @@ A university with no separate union site (or whose union account lives inside Mo
 
 Code: `relay-worker/src/builtin/`. Once a university is chosen on `/setup`, `runtime.ts` answers tools inside the Worker (a connected computer helper answers first; see `relay-worker/src/routing.ts`):
 - **Moodle** (`moodle.ts`): the same web-service calls and token client as the local server, with the token from the setup page. Selected files are converted to text with Workers AI `toMarkdown` (free for documents), up to 25 MB per file.
-- **Document cache** (`documents.ts`): the text of files read with `moodle_read_resource` and of recording transcripts, in SQLite FTS5 tables in the vault, for `document_search` (at most 300 documents / 40 million characters, oldest dropped first).
+- **Document cache** (`documents.ts`): the text of files read with `read_resource` and of recording transcripts, in SQLite FTS5 tables in the vault, for `document_search` (at most 300 documents / 40 million characters, oldest dropped first).
 - **Recordings** (`panopto.ts`): through the student's own Panopto API client, as described above.
 - **Union** (`union.ts`): as described above.
 - **Timetable** (`timetable.ts`): the shared timetable code, with the links from the setup page.
@@ -162,7 +162,7 @@ There is no list of computer-only tools. When a computer helper is connected, th
 
 Sign-ins, timetable links, the document cache and short-lived file IDs live in the owner's `StudentVault` Durable Object (`vault.ts`); a relay serves one student. The `/setup` pages (`pages.ts`) open with the pairing code or with a signed link valid for 2 hours (`links.ts`), which tool errors include when a sign-in is missing. A cron (`23 5 * * *`) checks the Moodle token, visits the Union and refreshes the Panopto token daily (`dailyCheck`).
 
-Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `moodle_find_activity` across many courses is the heaviest call. To stay inside them the Worker caps some calls where a computer doesn't: 10 quizzes per `moodle_quiz_results`, 4 room groups (3 pages each) per `study_spaces`, and the newest 150 recordings per `moodle_recordings`.
+Free-plan limits that shape the code: about 10 ms of CPU per request (waiting on the network doesn't count), 50 subrequests per request, 100,000 requests a day. `find_activity` across many courses is the heaviest call. To stay inside them the Worker caps some calls where a computer doesn't: 10 quizzes per `quiz_results`, 4 room groups (3 pages each) per `study_spaces`, and the newest 150 recordings per `lecture_recordings`.
 
 The Worker reports its `version` in `connector_status` and, when a newer release exists, an `update` notice (also on `/setup`, under Updates); `src/updates.ts` does the check. A copy made by the Deploy button is updated with its Update Unicosm workflow (`scripts/update-from-release.mjs`).
 
@@ -178,7 +178,7 @@ What tends to vary, and how to tell from public pages:
 | Moodle sign-in | single sign-on (Microsoft, Google, Shibboleth/SAML, CAS), or Moodle's own form | all, through `launch.php`; plain form also through `login/token.php` | public config `typeoflogin`, `showloginform`, `identityproviders` |
 | Moodle app | standard app or the university's own branded app | both | public config `tool_mobile_androidappid`, `tool_mobile_setuplink` |
 | Bot check in front of Moodle | none, Cloudflare, another vendor | web service usually exempt | a "Just a moment" or "checking your browser" page on `/login/index.php` |
-| Recordings | Panopto, Echo360, Kaltura, YuJa, Moodle-hosted video | Panopto (`panoptocourseembed` on a computer; in the Worker, where students may create Panopto API clients) | module names in `moodle_course_outline`; API Clients under Panopto's User Settings |
+| Recordings | Panopto, Echo360, Kaltura, YuJa, Moodle-hosted video | Panopto (`panoptocourseembed` on a computer; in the Worker, where students may create Panopto API clients) | module names in `course_outline`; API Clients under Panopto's User Settings |
 | Timetable | iCal subscribe/sync link, PDF only, signed-in web page only | any iCal link | a "Subscribe", "Sync" or "iCal" option on the student's timetable |
 | Study-space booking | Springshare LibCal, Skedda, other booking systems | LibCal | the booking page's address (`/spaces?lid=` is LibCal) and footer |
 | Reading lists | Talis Aspire, Ex Libris Leganto, lists inside Moodle | Talis | the reading list site's address and footer |

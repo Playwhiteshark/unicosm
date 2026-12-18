@@ -74,7 +74,7 @@ test("rejects unknown tools before forwarding", async () => {
   });
 
   await assert.rejects(
-    relay.forward("account_a", toolCall("request_000000005", "moodle_fetch_resource")),
+    relay.forward("account_a", toolCall("request_000000005", "fetch_resource")),
     /not approved/i,
   );
   assert.equal(called, false);

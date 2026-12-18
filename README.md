@@ -68,7 +68,7 @@ Your sign-ins are kept only in your own Worker. When one stops working, the assi
 Without a computer the Worker answers every tool: Moodle (courses, outlines, activity search, announcements, grades, quiz results, files read as text), the Students' Union account, your timetable and Moodle deadlines, reading lists, library search, suggestions and citations, repository records and free study spaces. Two of them work a little differently:
 
 - **Lecture recordings** go through Panopto's own API. You create a Panopto API client for your own account once and connect it on `/setup` (Lecture recordings); the page walks you through it. This works only if your university lets students create API clients (UCL does; tested December 2026). If Panopto shows you no API Clients page, recordings need Unicosm running on a computer.
-- **`document_search`** finds files you read earlier with `moodle_read_resource`, and recording transcripts, in this Worker. Their text is kept in your own Worker (see [SECURITY.md](SECURITY.md#design-and-security-reviews)).
+- **`document_search`** finds files you read earlier with `read_resource`, and recording transcripts, in this Worker. Their text is kept in your own Worker (see [SECURITY.md](SECURITY.md#design-and-security-reviews)).
 
 When a computer helper is connected to the same Worker, the computer answers first: it has no per-call limits (every quiz, every study-space group, recordings through the browser). The Worker answers instead when the computer is offline, takes longer than 45 seconds, or its own sign-in has lapsed. `connector_status` and `document_cache_status` then show both sides, and `document_search` searches both caches.
 
@@ -161,19 +161,19 @@ connector_status
 document_cache_status
 document_search
 
-moodle_status
-moodle_courses
-moodle_course_outline
-moodle_find_activity
-moodle_announcements
-moodle_changes
-moodle_course_grades
-moodle_quiz_results
-moodle_resources
-moodle_fetch_resource
-moodle_read_resource
-moodle_recordings
-moodle_recording_transcript
+learning_platform_status
+courses
+course_outline
+find_activity
+announcements
+course_changes
+course_grades
+quiz_results
+course_resources
+fetch_resource
+read_resource
+lecture_recordings
+recording_transcript
 
 reading_list_for_module
 reading_list_items
@@ -183,7 +183,7 @@ library_record
 library_suggest
 library_cite
 
-ucl_discovery_record
+repository_record
 ucl_discovery_fetch_open_file
 
 union_status
@@ -196,9 +196,9 @@ timetable_next
 study_spaces
 ```
 
-`moodle_fetch_resource`, `ucl_discovery_fetch_open_file` and `union_account_overview` are offered only to assistants on the same computer: the relay (and so web and phone assistants, and the Cloudflare-only Worker) doesn't offer them.
+`fetch_resource`, `ucl_discovery_fetch_open_file` and `union_account_overview` are offered only to assistants on the same computer: the relay (and so web and phone assistants, and the Cloudflare-only Worker) doesn't offer them.
 
-There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `moodle_course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `moodle_quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `moodle_find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`moodle_course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `moodle_announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
+There are no assignment-submission, grade, enrolment, completion-state or library-account write tools. `course_grades` only reads the signed-in student's own Moodle user grade report for one enrolled course, and `quiz_results` only reads their own result and attempt summary from that course's visible quiz pages. They never change grades, start or review attempts, read other students, or store anything. `find_activity` searches activity, section and label names across the student's enrolled courses in one call and reports each match's own completion state (`course_outline` shows the same per activity, plus Moodle's Opens/Due/Closes dates where the course page shows them). `announcements` reads recent posts from one course's Announcements/News forum only; it never posts, subscribes or marks posts (opening a discussion counts as reading it in Moodle's read-tracking). The local document cache is derived state only; clearing it cannot modify UCL/provider data.
 
 ## UCL Moodle authentication
 
@@ -235,22 +235,22 @@ Moodle and Students' Union browsers launch lazily and close after 120 seconds wi
 Proven structure calls:
 
 ```text
-moodle_status / moodle_courses
+learning_platform_status / courses
   -> core_course_get_enrolled_courses_by_timeline_classification
 
-moodle_course_outline / moodle_resources / moodle_find_activity
+course_outline / course_resources / find_activity
   -> core_courseformat_get_state (including the student's completion fields)
 
-moodle_announcements
+announcements
   -> /mod/forum/view.php?id=<announcements forum> then /mod/forum/discuss.php?d=<discussion> (rendered pages)
 
-moodle_changes
+course_changes
   -> core_courseformat_get_state, then core_course_check_updates for the course's activities
 
-moodle_course_grades
+course_grades
   -> /grade/report/user/index.php?id=<enrolled course> (rendered page; Moodle's grade web services are mobile-only)
 
-moodle_quiz_results
+quiz_results
   -> /mod/quiz/view.php?id=<visible quiz in an enrolled course> (rendered page; mod_quiz student services are mobile-only)
 ```
 
@@ -261,12 +261,12 @@ Because Moodle's course-format state omits Label/Text-and-media content, the bro
 Selected-resource flow:
 
 ```text
-moodle_resources
+course_resources
   -> visible Moodle resource/Page activity or rendered label/folder file
   -> short-lived opaque fileId
   -> no file download
 
-moodle_fetch_resource / moodle_read_resource
+fetch_resource / read_resource
   -> fresh course-state revalidation
   -> selected same-host Moodle activity
   -> normal authenticated browser navigation
@@ -277,7 +277,7 @@ moodle_fetch_resource / moodle_read_resource
 
 UCL may redirect a selected Moodle activity to another HTTPS document-serving host. The destination is accepted only after the current same-host Moodle activity has been revalidated and opened by the authenticated browser. The final URL is not surfaced to MCP clients or persisted in the document cache.
 
-Browser file IDs are random, process-local and expire after one hour. They may identify a Resource, a readable Page activity, or a file linked from a visible Folder/Label; listing remains metadata-only and transfers no file body. Call `moodle_resources` again after a restart or expiry.
+Browser file IDs are random, process-local and expire after one hour. They may identify a Resource, a readable Page activity, or a file linked from a visible Folder/Label; listing remains metadata-only and transfers no file body. Call `course_resources` again after a restart or expiry.
 
 ## Local document cache and search
 
@@ -287,7 +287,7 @@ Default cache path:
 .local/document-cache/
 ```
 
-A successful browser-session `moodle_read_resource` stores only the extracted derivation plus stable non-secret provenance (course/module/section identity), document metadata and SHA-256 of the downloaded source bytes. It does **not** store cookies, sesskeys, opaque file IDs, authenticated final URLs or raw document bytes.
+A successful browser-session `read_resource` stores only the extracted derivation plus stable non-secret provenance (course/module/section identity), document metadata and SHA-256 of the downloaded source bytes. It does **not** store cookies, sesskeys, opaque file IDs, authenticated final URLs or raw document bytes.
 
 Search the already-cached local corpus with:
 
@@ -352,7 +352,7 @@ npm run verify:moodle-mcp -- --course <index>
 npm run verify:moodle-mcp -- --course <index> --resource <index> --verify
 ```
 
-The final command has been proven on the real UCL account against a PDF: raw PDF integrity checks passed and `moodle_read_resource` returned extracted Markdown through the actual stdio MCP boundary.
+The final command has been proven on the real UCL account against a PDF: raw PDF integrity checks passed and `read_resource` returned extracted Markdown through the actual stdio MCP boundary.
 
 Additional sanitized diagnostics:
 

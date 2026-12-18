@@ -71,7 +71,7 @@ Unicosm 0.4.x and earlier had a third way, `unicosm server`: an always-on HTTPS 
 
 Most students don't need one: the [Cloudflare-only](#cloudflare-only-no-computer) Worker needs no machine at all and is the recommended route. A machine of your own running `unicosm helper`, connected to your own relay, adds three things:
 
-- no Worker per-call caps (every room group in `study_spaces`, every quiz in `moodle_quiz_results`, every recording in `moodle_recordings`; see the per-call limits under [Cloudflare only](#cloudflare-only-no-computer));
+- no Worker per-call caps (every room group in `study_spaces`, every quiz in `quiz_results`, every recording in `lecture_recordings`; see the per-call limits under [Cloudflare only](#cloudflare-only-no-computer));
 - fuller file reading: files are extracted on that machine (up to 30 MB, with `officeparser`) rather than by Workers AI (25 MB, text capped at 150,000 characters);
 - your own network address: university sites see your home connection, not Cloudflare's addresses, which some bot checks treat differently.
 
@@ -109,16 +109,16 @@ The sign-ins are described in [`AUTH.md`](./AUTH.md#sign-in-on-a-cloudflare-only
 | Area | Tools |
 |---|---|
 | Status | `connector_status` |
-| Moodle | `moodle_status`, `moodle_courses`, `moodle_course_outline`, `moodle_find_activity`, `moodle_announcements`, `moodle_changes`, `moodle_course_grades`, `moodle_quiz_results`, `moodle_resources`, `moodle_read_resource` |
-| Recordings | `moodle_recordings`, `moodle_recording_transcript`, after the Panopto connection below |
+| Moodle | `learning_platform_status`, `courses`, `course_outline`, `find_activity`, `announcements`, `course_changes`, `course_grades`, `quiz_results`, `course_resources`, `read_resource` |
+| Recordings | `lecture_recordings`, `recording_transcript`, after the Panopto connection below |
 | Earlier reads | `document_search`, `document_cache_status`, over files and transcripts read in the Worker |
 | Students' Union | `union_status`, `union_account_section` |
 | Timetable | `timetable_events`, `timetable_next` |
-| Public modules | `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record`, `library_suggest`, `library_cite` (Primo), `ucl_discovery_record`, `study_spaces` |
+| Public modules | `reading_list_*`, `library_search` (Primo VE or Syracuse), `library_record`, `library_suggest`, `library_cite` (Primo), `repository_record`, `study_spaces` |
 
 Once a university is chosen on `/setup`, the Worker answers every tool itself, with what is missing and a setup link where it isn't signed in. When a computer helper is connected to the same Worker, the computer answers first: it has no per-call limits (every quiz, every study-space group, recordings through the browser). The Worker answers instead when the computer is offline, takes longer than 45 seconds, or its own sign-in has lapsed. `connector_status` and `document_cache_status` then show both sides, and `document_search` searches both caches. Without a university chosen, every call goes to the helper as in mode 2.
 
-`moodle_read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters. Its text, and the text of recording transcripts, is kept in the student's `StudentVault` for `document_search` (at most 300 documents and 40 million characters, oldest dropped first; [`SECURITY.md`](../SECURITY.md#worker-document-cache)).
+`read_resource` downloads the selected file (up to 25 MB) and converts it with Workers AI `toMarkdown`; text and HTML files are used directly. The result is capped at 150,000 characters. Its text, and the text of recording transcripts, is kept in the student's `StudentVault` for `document_search` (at most 300 documents and 40 million characters, oldest dropped first; [`SECURITY.md`](../SECURITY.md#worker-document-cache)).
 
 **Lecture recordings.** The Worker reads Panopto through Panopto's own API, with an API client the student creates for their own account once. `/setup/recordings` walks them through it:
 
@@ -132,7 +132,7 @@ A course's recordings are found by searching Panopto folders for the Moodle cour
 
 **Renewal.** A daily cron trigger (`23 5 * * *`, 05:23 UTC) checks that Moodle still accepts the token, visits the Students' Union once to keep its session in use, and refreshes the Panopto token. When a sign-in stops working, the next tool call returns a private setup link that works for 2 hours.
 
-**Per-call limits.** To stay inside Workers Free (50 outside requests per call), the Worker reads at most 10 quizzes per `moodle_quiz_results` call (pass `quizIds` for the others); 4 room groups per `study_spaces` call, with up to 3 availability pages each (`location: "all"` still stops at 4 and lists the rest under `skipped`); and the newest 150 recordings of a Panopto folder per `moodle_recordings` call (an `olderNotListed` field says when there are more). Each answer says what it left out. Unicosm on a computer, or a helper on an always-on machine, has none of these caps: `study_spaces` checks every room group (4 at a time) and `moodle_quiz_results` reads every quiz. Only its browser fallback for Moodle, used when there is no Moodle app token, still reads at most 10 quizzes per call.
+**Per-call limits.** To stay inside Workers Free (50 outside requests per call), the Worker reads at most 10 quizzes per `quiz_results` call (pass `quizIds` for the others); 4 room groups per `study_spaces` call, with up to 3 availability pages each (`location: "all"` still stops at 4 and lists the rest under `skipped`); and the newest 150 recordings of a Panopto folder per `lecture_recordings` call (an `olderNotListed` field says when there are more). Each answer says what it left out. Unicosm on a computer, or a helper on an always-on machine, has none of these caps: `study_spaces` checks every room group (4 at a time) and `quiz_results` reads every quiz. Only its browser fallback for Moodle, used when there is no Moodle app token, still reads at most 10 quizzes per call.
 
 **Cost.** The Worker is configured for the Workers Free plan (at the time of writing: 10 ms CPU per request, 50 subrequests per request, 100,000 requests a day), and `toMarkdown` is free for documents on that plan.
 
@@ -196,6 +196,33 @@ The check is one `HEAD` request to `https://github.com/Playwhiteshark/unicosm/re
 Run `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if Unicosm was installed that way), then restart the assistant, or the helper (`unicosm helper`, or its login item). A clone updates with `git pull`, `npm ci` and `npm run build`.
 
 Setup writes assistant settings that start `npx -y unicosm-mcp@<version> serve`, pinned to the version that ran setup, so running a newer setup moves every assistant to the new version. If you added Unicosm to an assistant by hand with an unpinned `npx -y unicosm-mcp serve`, npx can keep starting the copy it downloaded first: use `unicosm-mcp@latest` in that line, or run setup. The Claude Code plugin pins the version of each plugin release.
+
+### Upgrading to 0.7: new tool names
+
+0.7 names the learning-platform tools by what they do, not by Moodle, so another platform can sit behind the same names later and an assistant never sees tools for a platform the student doesn't use:
+
+| Before 0.7 | From 0.7 |
+|---|---|
+| `moodle_status` | `learning_platform_status` |
+| `moodle_courses` | `courses` |
+| `moodle_course_outline` | `course_outline` |
+| `moodle_find_activity` | `find_activity` |
+| `moodle_announcements` | `announcements` |
+| `moodle_changes` | `course_changes` |
+| `moodle_course_grades` | `course_grades` |
+| `moodle_quiz_results` | `quiz_results` |
+| `moodle_resources` | `course_resources` |
+| `moodle_read_resource` | `read_resource` |
+| `moodle_fetch_resource` | `fetch_resource` |
+| `moodle_recordings` | `lecture_recordings` |
+| `moodle_recording_transcript` | `recording_transcript` |
+| `ucl_discovery_record` | `repository_record` |
+
+There are no aliases for the old names. When you update:
+
+- Update the computer and the Worker together: a helper and a Worker on different sides of 0.7 don't know each other's tool names.
+- ChatGPT keeps its own copy of an app's tools: open the app in ChatGPT's settings and refresh its tools (or reconnect it).
+- Saved instructions, prompts or permission rules that name an old tool (for example Claude Code's `mcp__unicosm__moodle_courses`) need the new name.
 
 ### Updating a relay deployed by `unicosm setup relay`
 
