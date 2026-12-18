@@ -12,6 +12,8 @@ It runs in one of two places:
 - **On a computer** (`npx -y unicosm-mcp ...`). Everything works, including recordings and the document cache. Web and phone assistants reach it through a relay plus `unicosm helper`.
 - **On Cloudflare only**: a Worker in the student's own free Cloudflare account, deployed from a phone with the Deploy button. Every tool works there. Recordings need a one-time Panopto API client (only if the university lets students create one; otherwise they need the computer), and `document_search` finds only files and transcripts read in the Worker.
 
+If this skill is loaded but no Unicosm tools are (for example the student added only the skill, from the ChatGPT plugin archive), the connector isn't set up yet: follow [references/setup.md](references/setup.md). In ChatGPT, claude.ai or a phone app that is usually the phone route, ending with adding their own connector.
+
 Commands: `npx -y unicosm-mcp <command>` runs the published package (npm `unicosm-mcp`). If the student installed it globally (`npm install -g unicosm-mcp`) or linked a clone, `unicosm <command>` is the same thing; from a clone without linking, use `node dist/cli.js <command>`.
 
 ## Pick the task

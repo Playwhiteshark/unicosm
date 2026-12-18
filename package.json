@@ -82,6 +82,7 @@
     "verify:moodle-grades": "tsx src/auth/moodle-grades-verify.ts",
     "prepublishOnly": "npm run check && npm run build",
     "build:mcpb": "node scripts/build-mcpb.mjs",
+    "build:chatgpt-plugin": "node scripts/build-chatgpt-plugin.mjs",
     "deploy": "npm ci --prefix relay-worker && node relay-worker/node_modules/wrangler/bin/wrangler.js deploy"
   },
   "dependencies": {

@@ -8,9 +8,13 @@ It is read-only: it never submits, posts, enrols or changes anything, and it onl
 
 ## Quick start
 
-No computer to run it on? See [Without a computer](#without-a-computer): it runs on Cloudflare only and is set up from a phone.
+Unicosm runs on something of yours: your own free Cloudflare Worker, or your own computer. It keeps your university sign-ins, so don't use a "Deploy" or hosted option offered by an MCP directory site.
 
-On a computer you need [Node.js](https://nodejs.org) 22 or newer. Then run:
+The easiest way is to ask ChatGPT or Claude: *"Set me up with github.com/Playwhiteshark/unicosm. I only have my phone."* (or *"I'm on my laptop"*), and follow along.
+
+**Only a phone:** tap [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm), then follow [Without a computer](#without-a-computer). No Node.js or computer is needed.
+
+**On a computer:** you need [Node.js](https://nodejs.org) 22 or newer. Then run:
 
 ```sh
 npx -y unicosm-mcp setup
@@ -31,7 +35,9 @@ npx -y unicosm-mcp setup
 ### With an assistant
 
 - **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`. The plugin adds the connector and the Unicosm skill, which can run setup with you, fix sign-in problems and add your university.
-- **Codex and other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
+- **Codex:** `codex plugin marketplace add Playwhiteshark/unicosm`, then `codex plugin add unicosm@unicosm`. It installs the same plugin: the connector and the skill.
+- **ChatGPT:** download `unicosm-chatgpt-plugin.zip` from the [latest release](https://github.com/Playwhiteshark/unicosm/releases/latest), then in ChatGPT open **Plugins**, **Add**, **Upload plugin archive**. It adds the Unicosm skill, which walks you through setting up your own connector (see [Without a computer](#without-a-computer)); the tools come from that connector.
+- **Other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
 - **Claude Desktop:** a one-click extension is built with `npm run build:mcpb` (see [`mcpb/`](mcpb)).
 
 ## Ways to run it
