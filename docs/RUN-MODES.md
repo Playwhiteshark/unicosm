@@ -22,8 +22,8 @@ With a helper connected to a Worker that is also set up on its own, the computer
 ## 1. Just this computer (`local`)
 
 - **Run:** nothing by hand. Each assistant starts `unicosm serve` when it needs it and talks to it over stdin/stdout (MCP stdio).
-- **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets. By hand, the command is `node <clone>/dist/cli.js serve`.
-- **Needs:** Node.js 22. A Chromium-family browser only for recordings and the Union.
+- **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets; an assistant uses `unicosm setup --plan` and `--apply` instead (no questions, JSON out). By hand, the command is `node <clone>/dist/cli.js serve`.
+- **Needs:** Node.js 22. A Chromium-family browser for signing in (Moodle once; recordings and the Union also while they work).
 
 ## 2. Web and phone (`helper`)
 

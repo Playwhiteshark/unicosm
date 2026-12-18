@@ -12,6 +12,12 @@ export const SERVER_NAME = "unicosm";
 export interface LaunchCommand {
   command: string;
   args: string[];
+  /** Extra environment for the server, e.g. a PATH that finds node when the app was started from the Dock. */
+  env?: Record<string, string>;
+}
+
+function entry(launch: LaunchCommand): Record<string, unknown> {
+  return { command: launch.command, args: launch.args, ...(launch.env ? { env: launch.env } : {}) };
 }
 
 export interface AssistantTarget {
@@ -62,7 +68,7 @@ export function assistantTargets(env: NodeJS.ProcessEnv = process.env, platform:
 export function mergeJsonConfig(text: string, launch: LaunchCommand): string {
   const parsed = text.trim() ? JSON.parse(text) as Record<string, unknown> : {};
   const servers = (parsed.mcpServers && typeof parsed.mcpServers === "object" ? parsed.mcpServers : {}) as Record<string, unknown>;
-  servers[SERVER_NAME] = { command: launch.command, args: launch.args };
+  servers[SERVER_NAME] = entry(launch);
   parsed.mcpServers = servers;
   return `${JSON.stringify(parsed, null, 2)}\n`;
 }
@@ -75,7 +81,8 @@ function tomlString(value: string): string {
 /** Add our section to a Codex config.toml, replacing an earlier one. */
 export function mergeCodexToml(text: string, launch: LaunchCommand): string {
   const header = `[mcp_servers.${SERVER_NAME}]`;
-  const section = `${header}\ncommand = ${tomlString(launch.command)}\nargs = [${launch.args.map(tomlString).join(", ")}]\n`;
+  const env = launch.env ? `env = { ${Object.entries(launch.env).map(([key, value]) => `${key} = ${tomlString(value)}`).join(", ")} }\n` : "";
+  const section = `${header}\ncommand = ${tomlString(launch.command)}\nargs = [${launch.args.map(tomlString).join(", ")}]\n${env}`;
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === header);
   if (start === -1) return `${text.replace(/\s*$/, "")}${text.trim() ? "\n\n" : ""}${section}`;
@@ -86,7 +93,7 @@ export function mergeCodexToml(text: string, launch: LaunchCommand): string {
 }
 
 export function snippets(launch: LaunchCommand): string {
-  const json = JSON.stringify({ mcpServers: { [SERVER_NAME]: launch } }, null, 2);
+  const json = JSON.stringify({ mcpServers: { [SERVER_NAME]: entry(launch) } }, null, 2);
   return [
     "Claude Desktop / Cursor (mcpServers in their JSON config):",
     json,
@@ -95,8 +102,12 @@ export function snippets(launch: LaunchCommand): string {
     mergeCodexToml("", launch).trim(),
     "",
     "Claude Code:",
-    `claude mcp add --scope user ${SERVER_NAME} -- ${[launch.command, ...launch.args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(" ")}`,
+    `claude mcp add --scope user ${[...envFlags(launch), SERVER_NAME, "--", launch.command, ...launch.args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(" ")}`,
   ].join("\n");
+}
+
+function envFlags(launch: LaunchCommand): string[] {
+  return Object.entries(launch.env ?? {}).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
 }
 
 function backup(file: string): void {
@@ -130,6 +141,6 @@ export function connectClaudeCode(launch: LaunchCommand): string {
   } catch {
     // Not added before.
   }
-  run(["mcp", "add", "--scope", "user", SERVER_NAME, "--", launch.command, ...launch.args]);
+  run(["mcp", "add", "--scope", "user", ...envFlags(launch), SERVER_NAME, "--", launch.command, ...launch.args]);
   return `Claude Code: added "${SERVER_NAME}" for your user. Start a new Claude Code session to load it.`;
 }

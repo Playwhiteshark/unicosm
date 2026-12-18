@@ -5,7 +5,7 @@
  * your normal browser profile. It runs an installed Chromium-family browser
  * (Edge, Chrome, Brave, Chromium) hidden, with its own separate profile.
  * Only if none is installed does setup offer to download a private copy of
- * Chromium (Playwright's build, about 150 MB, no shortcut, not your default
+ * Chromium (Playwright's build, about 280 MB, no shortcut, not your default
  * browser).
  *
  * Setting: UNICOSM_BROWSER = auto (default) | edge | chrome | brave |
@@ -154,8 +154,9 @@ export function resolveBrowser(setting: string | undefined, options: DetectOptio
 export class BrowserNotFoundError extends Error {
   constructor(detail: string) {
     super(
-      `${detail} Recordings and the Union need a Chromium-family browser (Edge, Chrome, Brave or Chromium). `
-      + "Install one, set UNICOSM_BROWSER to its full path, or run `unicosm setup` to download a private Chromium.",
+      `${detail} Signing in (Moodle, and recordings or the Students' Union where you use them) opens your university's login page in a Chromium-family browser (Edge, Chrome, Brave or Chromium). `
+      + "Install one, set UNICOSM_BROWSER to its full path, or run `unicosm setup --download-browser` to download a private Chromium (about 280 MB). "
+      + "Without a browser, `unicosm signin moodle --paste` takes a Moodle app link instead.",
     );
     this.name = "BrowserNotFoundError";
   }

@@ -37,7 +37,7 @@ export function statusLines(): string[] {
     `Moodle sign-in:      ${config.moodle.token ? `app token (from ${config.moodle.tokenSource})` : "none yet (run: unicosm signin moodle)"}`,
     `Modules on:        moodle${OPTIONAL_PROVIDERS.filter((name) => config.providers.has(name)).map((name) => `, ${name}`).join("")}`,
     `Browser used:        ${describeBrowser(config.moodle.browserChannel)}`,
-    `Browsers found:      ${browsers.map((browser) => browser.name).join(", ") || "none"}${bundled ? " + private Chromium" : ""}`,
+    `Browsers found:      ${[...browsers.map((browser) => browser.name), ...(bundled ? ["Unicosm's own Chromium (downloaded by setup)"] : [])].join(", ") || "none (sign-ins need one: unicosm setup --download-browser)"}`,
   ];
   if (config.providers.has("recordings")) {
     lines.push(`Recordings sign-in:  ${yesNo(fs.existsSync(config.moodle.browserProfile))} (unicosm signin recordings)`);

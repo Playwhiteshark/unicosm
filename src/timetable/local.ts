@@ -119,19 +119,44 @@ export async function addTimetableLink(flags: string[]): Promise<void> {
   }
 
   const profile = loadProfile();
+  const name = flag("--name") ?? defaultFeedName(feeds);
+  if (flags.includes("--page")) {
+    const { timetableLinkPage } = await import("./link-page.js");
+    await timetableLinkPage({ name, help: profile.timetable?.help, site: profile.timetable?.url, save: (url) => saveFeed(feeds, name, url) });
+    return;
+  }
   const prompt = new Prompter();
-  prompt.say(profile.timetable?.help ?? "Copy your timetable's calendar link (iCal / ICS / webcal) from your university's timetable site.");
-  if (profile.timetable?.url) prompt.say(`Timetable site: ${profile.timetable.url}`);
-  prompt.say("Already in Google Calendar? Use the same link you subscribed with, or Google's \"Secret address in iCal format\" for that calendar.");
-  const pasted = await prompt.ask("Paste the calendar link");
-  if (!pasted) throw new Error("No link given.");
+  try {
+    prompt.say(profile.timetable?.help ?? "Copy your timetable's calendar link (iCal / ICS / webcal) from your university's timetable site.");
+    if (profile.timetable?.url) prompt.say(`Timetable site: ${profile.timetable.url}`);
+    prompt.say("Already in Google Calendar? Use the same link you subscribed with, or Google's \"Secret address in iCal format\" for that calendar.");
+    prompt.say("Press Enter without a link to skip; Moodle deadlines work without one.");
+    for (;;) {
+      const pasted = await prompt.ask("Paste the calendar link");
+      if (!pasted) {
+        prompt.say("Skipped. Add it later with: unicosm signin timetable");
+        return;
+      }
+      try {
+        const count = await saveFeed(feeds, name, pasted);
+        prompt.say(`Saved "${name}" (${count} events in the calendar). It's kept in ${timetableFile()}; nothing else is stored.`);
+        return;
+      } catch (error) {
+        prompt.say(`${error instanceof Error ? error.message : String(error)} Try again, or press Enter to skip.`);
+      }
+    }
+  } finally {
+    prompt.close();
+  }
+}
+
+/** Check a pasted link (it must be a calendar), then keep it. Returns the number of events. */
+export async function saveFeed(feeds: TimetableFeed[], name: string, pasted: string): Promise<number> {
   const url = normalizeFeedUrl(pasted);
   const body = await fetchFeed(url);
   const count = (body.match(/BEGIN:VEVENT/g) ?? []).length;
-  const name = flag("--name") ?? defaultFeedName(feeds);
   const next = [...feeds.filter((feed) => feed.name !== name && feed.url !== url), { name, url, addedAt: new Date().toISOString() }];
   if (next.length > MAX_FEEDS) throw new Error(`At most ${MAX_FEEDS} calendars; remove one with --remove <name>.`);
   writeFeeds(next);
-  prompt.say(`Saved "${name}" (${count} events in the calendar). It's kept in ${timetableFile()}; nothing else is stored.`);
-  prompt.close?.();
+  return count;
 }

@@ -21,7 +21,7 @@ export function helperCommand(launch: LaunchCommand): LaunchCommand {
   if (launch.args.at(-1) !== "serve") {
     throw new Error(`Expected a launch command ending in "serve", got: ${[launch.command, ...launch.args].join(" ")}`);
   }
-  return { command: launch.command, args: [...launch.args.slice(0, -1), "helper"] };
+  return { command: launch.command, args: [...launch.args.slice(0, -1), "helper"], ...(launch.env ? { env: launch.env } : {}) };
 }
 
 export function launchAgentPlist(launch: LaunchCommand, logDir: string): string {
@@ -35,7 +35,11 @@ export function launchAgentPlist(launch: LaunchCommand, logDir: string): string 
   <array>
 ${[launch.command, ...launch.args].map((part) => `    <string>${esc(part)}</string>`).join("\n")}
   </array>
-  <key>RunAtLoad</key><true/>
+${launch.env ? `  <key>EnvironmentVariables</key>
+  <dict>
+${Object.entries(launch.env).map(([key, value]) => `    <key>${esc(key)}</key><string>${esc(value)}</string>`).join("\n")}
+  </dict>
+` : ""}  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardErrorPath</key><string>${esc(path.join(logDir, "helper.log"))}</string>
 </dict>
@@ -50,7 +54,7 @@ Description=Unicosm helper (connects this computer to your relay)
 After=network-online.target
 
 [Service]
-ExecStart=${quoted}
+${Object.entries(launch.env ?? {}).map(([key, value]) => `Environment="${key}=${value}"\n`).join("")}ExecStart=${quoted}
 Restart=always
 RestartSec=10
 
