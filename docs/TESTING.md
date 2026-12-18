@@ -8,7 +8,7 @@ Every pull request runs:
 
 ```text
 npm ci
-npm audit --omit=dev --audit-level=critical
+npm audit --omit=dev --audit-level=high
 npm run typecheck
 npm test
 npm run build

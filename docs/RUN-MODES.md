@@ -147,6 +147,7 @@ What follows from that:
 - Tapping the Deploy button again creates a second Worker with its own empty storage; it doesn't update the first one.
 - Updating the copy doesn't touch the student's sign-ins: they live in the Worker's `StudentVault` Durable Object, which keeps its data across deployments of the same Worker.
 - This project's own CI workflows don't run in the copy (they check `github.repository`; forks still run them), so pushes to the copy only trigger Workers Builds.
+- GitHub may show Dependabot alerts and open Dependabot pull requests in the copy, because the copy has its own dependency graph. Close those pull requests and run Update Unicosm instead: a release brings the dependency versions this project has checked, and the updater replaces the copy's `package.json` and lockfiles anyway. If an alert is still open on the latest release, report it on this repository.
 
 The student hears about a new version from the [update notice](#update-notices): `connector_status` and the **Updates** section of `/setup`. Watching this repository's releases on GitHub (Watch, then Custom, then Releases) works too.
 
