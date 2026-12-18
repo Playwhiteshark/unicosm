@@ -85,6 +85,7 @@ The Cloudflare Worker cannot run the Python child, so `library_cite` there uses 
 - Packages: `@modelcontextprotocol/server`, `@modelcontextprotocol/client`
 - Direct packages: `@modelcontextprotocol/server@^2.4.0`, `@modelcontextprotocol/client@^2.4.0`
 - Runtime use: parent server plus child-MCP stdio client.
+- Worker (`relay-worker`): `@modelcontextprotocol/server@2.4.0` (exact), the version Cloudflare's `agents@0.37.1` (exact; its `createMcpHandler` serves `/mcp`) requires. Move both together. The Worker builds a new MCP server for every request, and `@cloudflare/workers-oauth-provider` checks tokens before the MCP code reads a request.
 
 The v2 split packages are used for the parent even though some child MCPs still speak a 2025-era protocol revision; the current client/server SDK supports that compatibility path.
 
