@@ -22,8 +22,8 @@ With a helper connected to a Worker that is also set up on its own, the computer
 ## 1. Just this computer (`local`)
 
 - **Run:** nothing by hand. Each assistant starts `unicosm serve` when it needs it and talks to it over stdin/stdout (MCP stdio).
-- **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets; an assistant uses `unicosm setup --plan` and `--apply` instead (no questions, JSON out). By hand, the command is `node <clone>/dist/cli.js serve`.
-- **Needs:** Node.js 22. A Chromium-family browser for signing in (Moodle once; recordings and the Union also while they work).
+- **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets; an assistant uses `unicosm setup --plan` and `--apply` instead (no questions, JSON out). By hand, the command is `node <clone>/dist/cli.js serve`. The Claude Desktop extension (`unicosm.mcpb`) is set up from the chat instead: it starts `serve` with `UNICOSM_SETUP_TOOLS=1`, which adds `setup_check`, `setup_save` and `setup_sign_in`, and the running server loads each change without a restart.
+- **Needs:** Node.js 22 (the extension uses the one inside Claude Desktop). A Chromium-family browser for signing in (Moodle once; recordings and the Union also while they work).
 
 ## 2. Web and phone (`helper`)
 

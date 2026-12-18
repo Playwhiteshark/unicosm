@@ -149,6 +149,14 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 - **Who can read it:** the Worker uses them to search folders, list a folder's sessions and download captions (`/api/v1/auth/legacyLogin`, then `GenerateSRT.ashx`). The token acts as the student in Panopto and could do whatever their account may do through Panopto's API; Unicosm's code only makes those reads. The daily cron refreshes the token; when Panopto refuses it, the connection is marked ended and the student connects again.
 - **Removing it:** delete the API client in Panopto (your name, then User Settings, then API Clients), which ends every token it issued; **Disconnect** under Lecture recordings on `/setup` deletes them (with the stored course-to-folder matches); **Forget all sign-ins** deletes everything.
 
+### Setup tools in the Claude Desktop extension
+
+- **What:** three extra tools, `setup_check`, `setup_save` and `setup_sign_in`, so a student with no terminal can set Unicosm up from the chat. They are the only tools that change anything, and what they change is Unicosm's own settings on this computer. Nothing is written at the university: no Moodle write function was added.
+- **Where:** only in a server started with `UNICOSM_SETUP_TOOLS=1`, which the extension's manifest sets. Other installs don't have them, and they aren't in the relay's allowlist, so no web or phone assistant can reach them.
+- **Sign-ins:** `setup_sign_in` takes one of four fixed names and runs the same `unicosm signin` command a student would. The student signs in on the university's own page in a browser window; the tool returns only done, skipped, waiting or the reason it failed. Passwords, tokens, the timetable link and folder names don't pass through the chat.
+- **Prompt injection:** text on a Moodle page could ask the assistant to point Unicosm at a fake Moodle. Against that: both tools that change something are marked as not read-only, so the client can ask the student first; switching a computer that is already set up needs `replace_current`, which the assistant may set only after the student confirms; a new address must be public `https`, and is checked as a Moodle before it is saved; the server's instructions say to change settings only on the student's own request; and the sign-in window shows the real address. A saved Moodle token is used only with the site it came from.
+- **Removing it:** turn the extension off or remove it in Claude's settings. `unicosm signin moodle --forget` or deleting the settings folder removes the sign-ins.
+
 ### LibCal study-space pages
 
 - **What is stored:** nothing about the student. Room lists (24 hours) and availability (5 minutes) are cached in memory, on the computer or in the Worker. Requests carry no cookie or credential.

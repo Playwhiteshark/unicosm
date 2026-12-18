@@ -8,39 +8,34 @@ It is read-only: it never submits, posts, enrols or changes anything, and it onl
 
 ## Quick start
 
-Unicosm runs on something of yours: your own free Cloudflare Worker, or your own computer. It keeps your university sign-ins, so don't use a "Deploy" or hosted option offered by an MCP directory site.
+Unicosm runs on something of yours, your own computer or your own free Cloudflare account, because it keeps your university sign-ins. There is no shared Unicosm server, so don't use a "Deploy" or hosted option offered by an MCP directory site. Pick one:
 
-The easiest way is to ask ChatGPT or Claude: *"Set me up with github.com/Playwhiteshark/unicosm. I only have my phone."* (or *"I'm on my laptop"*), and follow along.
+### Claude on your computer
 
-**Only a phone:** tap [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm), then follow [Without a computer](#without-a-computer). No Node.js or computer is needed.
+1. [Download the installer (`unicosm.mcpb`)](https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb) and double-click it, or drag it into the Claude desktop app's **Settings**, **Extensions**. Click **Install**.
+2. Start a chat and say: *"Set up Unicosm for me, I'm at \<your university\>."*
 
-**On a computer:** you need [Node.js](https://nodejs.org) 22 or newer. Then run:
+Claude saves your choices and opens each sign-in; you sign in on your university's own page. There is no terminal and nothing else to install, as long as you have Chrome, Edge, Brave or Chromium for signing in (see [Browser](#browser)).
 
-```sh
-npx -y unicosm-mcp setup
-```
+### Your phone, or Claude and ChatGPT on the web
 
-(From a clone: `npm ci`, then `npm run setup`.) The first run downloads Unicosm, which takes a minute or two. Setup then asks one thing at a time:
+Tap [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Playwhiteshark/unicosm), then follow [Without a computer](#without-a-computer): it makes your own Unicosm, and you paste its address into Claude or ChatGPT.
 
-1. your university (UCL, or any other Moodle);
-2. which parts to include;
-3. which installed browser to use for signing in (see [Browser](#browser));
-4. which assistants should reach it (see [Ways to run it](#ways-to-run-it));
-5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored. It also asks for your timetable's calendar link, if you want the timetable;
-6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of its config), and prints a snippet for anything else;
-7. for web and phone use, sets up your own relay.
+### Claude Code or Codex
 
-Or let an assistant on your computer do it: with the Unicosm skill (below), it works out what's installed with `unicosm setup --plan`, asks you only what it can't tell (usually just your university), saves everything with `unicosm setup --apply`, and opens each sign-in for you. Your timetable link goes into a page on your computer, not into the chat.
+- **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`.
+- **Codex:** `codex plugin marketplace add Playwhiteshark/unicosm`, then `codex plugin add unicosm@unicosm`.
+
+Then say: *"Set up Unicosm for me, I'm at \<your university\>."* This needs [Node.js](https://nodejs.org) 22 or newer.
+
+## Other ways to install
+
+- **By hand, in a terminal** (Node.js 22 or newer): `npx -y unicosm-mcp setup`. The first run downloads Unicosm, which takes a minute or two. It asks for your university, the parts you want and the browser to sign in with, opens each sign-in, and offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of each config). `unicosm setup relay` adds web and phone assistants. From a clone: `npm ci`, then `npm run setup`.
+- **An assistant that can run commands** does the same without the questions: `unicosm setup --plan` shows what's installed, and `unicosm setup --apply` saves everything at once.
+- **ChatGPT skill:** download `unicosm-chatgpt-plugin.zip` from the [latest release](https://github.com/Playwhiteshark/unicosm/releases/latest), then in ChatGPT open **Plugins**, **Add**, **Upload plugin archive**. The skill walks you through [setting up your own connector](#without-a-computer); the tools come from that connector.
+- **Other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
 
 `unicosm status` shows what is set up at any time, without showing any secrets. Unicosm doesn't update itself; see [Updates](#updates).
-
-### With an assistant
-
-- **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`. The plugin adds the connector and the Unicosm skill, which can run setup with you, fix sign-in problems and add your university.
-- **Codex:** `codex plugin marketplace add Playwhiteshark/unicosm`, then `codex plugin add unicosm@unicosm`. It installs the same plugin: the connector and the skill.
-- **ChatGPT:** download `unicosm-chatgpt-plugin.zip` from the [latest release](https://github.com/Playwhiteshark/unicosm/releases/latest), then in ChatGPT open **Plugins**, **Add**, **Upload plugin archive**. It adds the Unicosm skill, which walks you through setting up your own connector (see [Without a computer](#without-a-computer)); the tools come from that connector.
-- **Other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
-- **Claude Desktop:** a one-click extension is built with `npm run build:mcpb` (see [`mcpb/`](mcpb)).
 
 ## Ways to run it
 
@@ -85,6 +80,7 @@ For most students the Cloudflare-only Worker above is the simplest way to keep a
 Unicosm never updates itself. Instead, `connector_status` reports the running `version` and, when a newer release exists on GitHub, an `update` field with the steps; assistants are told to pass it on once. A Worker's `/setup` page shows the same under **Updates**.
 
 - **On a computer:** run `npx -y unicosm-mcp@latest setup` again (or `npm install -g unicosm-mcp@latest` if you installed it that way), then restart your assistant. A relay deployed by `unicosm setup relay` is updated by running `unicosm setup relay` again after updating.
+- **The Claude Desktop extension:** download [the installer](https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb) again and install it over the old one. Your settings and sign-ins stay.
 - **A Worker made by the Deploy button:** run the **Update Unicosm** workflow in your copy, as above.
 
 The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, remembered for 12 hours (an hour after a failed check), and sends nothing about you (see [SECURITY.md](SECURITY.md#update-check)). `UNICOSM_UPDATE_CHECK=off`, in `settings.env` or as a Worker variable, turns it off ([where to set it on a Worker](docs/RUN-MODES.md#update-notices)).

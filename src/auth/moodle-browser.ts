@@ -1,14 +1,16 @@
+import "../load-settings.js";
+
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
+import { loadConfig } from "../config.js";
 import { browserStorageStatePath, cookieAppliesToHost } from "../moodle/browser-state.js";
 import { launchTarget, resolveBrowser } from "../browser/select.js";
 import { dataPath } from "../paths.js";
 
-const DEFAULT_SITE = "https://moodle.ucl.ac.uk";
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 const LOGIN_POLL_MS = 500;
 
@@ -295,7 +297,7 @@ async function saveReusableMoodleState(
 }
 
 async function main(): Promise<void> {
-  const site = normalizeSite(env("UCL_MOODLE_URL") ?? DEFAULT_SITE);
+  const site = normalizeSite(loadConfig().moodle.siteUrl);
   const channel = env("UCL_MOODLE_BROWSER_CHANNEL") ?? resolveBrowser(env("UNICOSM_BROWSER"));
   const profileDirectory = path.resolve(env("UCL_MOODLE_BROWSER_PROFILE") ?? dataPath("moodle-browser-profile"));
   const storageStatePath = browserStorageStatePath(profileDirectory);

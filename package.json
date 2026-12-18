@@ -1,6 +1,6 @@
 {
   "name": "unicosm-mcp",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Unicosm: a read-only connector that lets AI assistants read your own university study material (Moodle, recordings, reading lists, library). Comes set up for UCL.",
   "license": "MIT",
   "type": "module",

@@ -16,11 +16,13 @@ import path from "node:path";
 import { checkMoodleSite } from "../auth/moodle-public-config.js";
 import { bundledChromiumPath, installedBrowsers, resolveBrowser } from "../browser/select.js";
 import { loadConfig, OPTIONAL_PROVIDERS, type OptionalProvider } from "../config.js";
+import { browserStorageStatePath } from "../moodle/browser-state.js";
 import { configuredMode, type RunMode } from "../modes/index.js";
 import { dataDir, packageRoot, settingsFile } from "../paths.js";
 import { listProfiles, loadProfile, profileIdFor, saveUserProfile, type UniversityProfile } from "../profiles.js";
 import { hasCommand } from "../status.js";
 import { readFeeds } from "../timetable/local.js";
+import { unionStorageStatePath } from "../union/browser-state.js";
 import { assistantTargets, connectAssistant, SERVER_NAME, type AssistantTarget } from "./assistants.js";
 import { readSettingsFile, updateSettingsFile } from "./settings-file.js";
 import { downloadPrivateChromium, launchCommand, moduleText, packageVersion, supportedModules } from "./wizard.js";
@@ -55,8 +57,8 @@ function signinState(): Json {
     const config = loadConfig();
     return {
       moodle: Boolean(config.moodle.token),
-      recordings: fs.existsSync(config.moodle.browserProfile),
-      union: fs.existsSync(config.union.profileDirectory),
+      recordings: fs.existsSync(browserStorageStatePath(config.moodle.browserProfile)),
+      union: fs.existsSync(unionStorageStatePath(config.union.profileDirectory)),
       timetableLinks: readFeeds().length,
     };
   } catch (error) {

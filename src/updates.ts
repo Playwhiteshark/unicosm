@@ -83,11 +83,12 @@ export function resetUpdateCheck(): void {
   memo = undefined;
 }
 
-export type UpdateRuntime = "worker" | "computer";
+export type UpdateRuntime = "worker" | "computer" | "extension";
 
 const HOW_TO_UPDATE: Record<UpdateRuntime, string> = {
   worker: "To update a Worker made with the Deploy to Cloudflare button: on GitHub, open your copy of Unicosm, then Actions, then Update Unicosm, then Run workflow; Cloudflare redeploys it and sign-ins stay. A relay set up with `unicosm setup relay` updates from the computer: update Unicosm there, then run `unicosm setup relay` again.",
   computer: "To update, run `npx -y unicosm-mcp@latest setup` (it points your assistants at the new version; or `npm install -g unicosm-mcp@latest` if you installed it that way), then restart your assistant.",
+  extension: `To update the Claude Desktop extension, download https://github.com/${UPSTREAM_REPOSITORY}/releases/latest/download/unicosm.mcpb, open it and install it over this one. Settings and sign-ins stay.`,
 };
 
 /** The status fields: the running version, and an update notice when a newer release exists. */

@@ -120,7 +120,7 @@ src/
 ├── timetable/             ical.ts (ical.js parsing), service.ts (shared timetable tools), local.ts (settings-file links, `signin timetable`)
 ├── providers/             MCP tool registration per provider (moodle, talis, primo, syracuse, discovery); union/ holds the Union reader
 ├── documents/, cache/     extraction and the disposable local document cache
-├── modes/, setup/         the run modes (local, helper) and guided setup
+├── modes/, setup/         the run modes (local, helper), guided setup, and setup from the chat (tools.ts)
 └── chatgpt/               relay/ChatGPT app verifiers and companion
 relay-worker/              Cloudflare relay (OAuth, helper/Worker routing); builtin/ answers tools on Cloudflare alone
 scripts/                   build-mcpb.mjs (Claude Desktop extension), update-from-release.mjs (updates a button-made copy)
@@ -138,7 +138,7 @@ To release `X.Y.Z`:
 2. Merge to `main` with CI passing.
 3. Publish a GitHub release from `main` whose tag is `vX.Y.Z`, matching `package.json` exactly. The updater accepts only tags of the form `vX.Y.Z` (optionally with a `-pre` suffix), and a copy is "already on" a release when its `package.json` version equals the tag without the `v`.
 4. npm follows by itself: publishing the release starts `.github/workflows/publish-npm.yml`, which publishes `unicosm-mcp` X.Y.Z to npm (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release. Check the run under **Actions**.
-5. The ChatGPT plugin follows too: `.github/workflows/release-assets.yml` builds `unicosm-chatgpt-plugin.zip` (`npm run build:chatgpt-plugin`: the skill in `plugin/skills/unicosm` plus a `plugin.json` in OpenAI's portable plugin format, no MCP server) and attaches it to the release. For a release that already exists: **Actions** → **Release assets** → **Run workflow**, with the tag.
+5. The downloads follow too: `.github/workflows/release-assets.yml` builds the Claude Desktop installer `unicosm.mcpb` (`npm run build:mcpb`, one file for Windows and macOS) and the ChatGPT plugin `unicosm-chatgpt-plugin.zip` (`npm run build:chatgpt-plugin`: the skill in `plugin/skills/unicosm` plus a `plugin.json` in OpenAI's portable plugin format, no MCP server) and attaches both to the release. The README links to `releases/latest/download/unicosm.mcpb`, so check the run: without the file that link is broken. For a release that already exists: **Actions** → **Release assets** → **Run workflow**, with the tag.
 
 The npm workflow uses npm's trusted publishing: npm accepts a publish only from this repository's `publish-npm.yml`, proven by GitHub Actions, so there is no npm token to store or leak, and npm shows a provenance statement linking each version to its workflow run. It was set up once on npmjs.com (`unicosm-mcp` → **Settings** → **Trusted publishing** → GitHub Actions, this repository, workflow `publish-npm.yml`). What it does:
 
