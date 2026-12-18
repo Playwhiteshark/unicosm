@@ -117,6 +117,27 @@ function browserUsable(): boolean {
 }
 
 export async function runSetup(args: string[]): Promise<void> {
+  if (args.includes("--check")) {
+    const index = args.indexOf("--check");
+    const input = args[index + 1];
+    try {
+      if (!input || input.startsWith("--")) throw new Error("--check needs a Moodle address, the university's website or an email domain.");
+      const { checkUniversity } = await import("./university-check.js");
+      let moodleToken: { siteUrl: string; token: string } | undefined;
+      if (args.includes("--courses")) {
+        await import("../load-settings.js");
+        const { loadConfig } = await import("../config.js");
+        const config = loadConfig();
+        if (config.moodle.token) moodleToken = { siteUrl: config.moodle.siteUrl, token: config.moodle.token };
+      }
+      const result = await checkUniversity(input, { courses: args.includes("--courses"), ...(moodleToken ? { moodleToken } : {}) });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    } catch (error) {
+      process.stdout.write(`${JSON.stringify({ error: error instanceof Error ? error.message : String(error) }, null, 2)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (args.includes("--plan") || args.includes("--apply")) {
     const agent = await import("./agent.js");
     try {

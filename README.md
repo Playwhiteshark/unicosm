@@ -30,6 +30,8 @@ npx -y unicosm-mcp setup
 6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of its config), and prints a snippet for anything else;
 7. for web and phone use, sets up your own relay.
 
+Not sure your university will work? `npx -y unicosm-mcp setup --check <your university's website>` says what works there, what would need new code and what can't work, from public pages only ([what Unicosm works with](docs/COMPATIBILITY.md)).
+
 Or let an assistant on your computer do it: with the Unicosm skill (below), it works out what's installed with `unicosm setup --plan`, asks you only what it can't tell (usually just your university), saves everything with `unicosm setup --apply`, and opens each sign-in for you. Your timetable link goes into a page on your computer, not into the chat.
 
 `unicosm status` shows what is set up at any time, without showing any secrets. Unicosm doesn't update itself; see [Updates](#updates).
