@@ -12,18 +12,18 @@
  *   3. install production dependencies into the staging folder only
  *      (`npm ci --omit=dev --ignore-scripts`; no runtime dependency needs an
  *      install script, and playwright-core downloads no browser);
- *   4. check the staged server starts far enough to print its help;
+ *      then drop the parts that are unused or for one operating system only;
+ *   4. check the staged server starts far enough to print its help, and can
+ *      read a PDF;
  *   5. validate the manifest and pack it with the official packer
  *      (@anthropic-ai/mcpb), writing build/unicosm.mcpb by default.
  *
  * package.json must be in the bundle: the server finds its own folder (and
  * the built-in profiles/) by looking for it.
  *
- * The extension only runs `unicosm serve`. Sign-ins still need the
- * command-line setup once, in a terminal: `npx -y unicosm-mcp setup`. The
- * extension and the command line share the same settings folder
- * (%APPDATA%\unicosm, ~/Library/Application Support/unicosm,
- * ~/.local/share/unicosm), so the extension picks those sign-ins up.
+ * The extension runs `unicosm serve` with UNICOSM_SETUP_TOOLS=1, so the
+ * student sets it up from the chat (src/setup/tools.ts). It shares the
+ * settings folder with the command line, so either can do the setup.
  *
  * build/ is gitignored. Nothing outside build/ is written.
  */
@@ -42,6 +42,19 @@ const option = (name) => {
   const index = args.indexOf(name);
   return index >= 0 ? args[index + 1] : undefined;
 };
+
+/** Reads a one-line PDF with the staged server's own code. */
+const PDF_CHECK = `
+  import { extractDownloadedToolResult } from "./dist/documents/extract.js";
+  const text = "BT /F1 12 Tf 72 700 Td (Unicosm reads this) Tj ET";
+  const objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", "<</Length " + text.length + ">>stream\\n" + text + "\\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
+  let pdf = "%PDF-1.4\\n";
+  const offsets = objects.map((body, index) => { const at = pdf.length; pdf += (index + 1) + " 0 obj" + body + "endobj\\n"; return at; });
+  const xref = pdf.length;
+  pdf += "xref\\n0 6\\n0000000000 65535 f \\n" + offsets.map((at) => String(at).padStart(10, "0") + " 00000 n \\n").join("") + "trailer<</Size 6/Root 1 0 R>>\\nstartxref\\n" + xref + "\\n%%EOF";
+  const result = await extractDownloadedToolResult({ content: [{ type: "resource", resource: { uri: "file:///check.pdf", mimeType: "application/pdf", blob: Buffer.from(pdf).toString("base64") } }] });
+  console.log(result.text);
+`;
 
 const buildDir = path.join(root, "build", "mcpb");
 const stage = path.join(buildDir, "unicosm");
@@ -105,13 +118,21 @@ function main() {
 
   run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], stage);
 
+  // One installer for Windows and macOS: npm adds the PDF library's drawing code for this computer
+  // only, and Unicosm reads text, never draws pages. The OCR engine (44 MB) is never used either.
+  for (const unused of ["@napi-rs", "tesseract.js-core"]) fs.rmSync(path.join(stage, "node_modules", unused), { recursive: true, force: true });
+  const native = fs.readdirSync(path.join(stage, "node_modules"), { recursive: true }).filter((file) => String(file).endsWith(".node"));
+  if (native.length) throw new Error(`The bundle has files for one operating system only: ${native.join(", ")}`);
+
   // The staged copy must run on its own: `help` loads the CLI without
   // starting the stdio server or touching any sign-in.
   const smoke = spawnSync(process.execPath, [path.join(stage, "dist", "cli.js"), "help"], { cwd: stage, encoding: "utf8" });
   if (smoke.status !== 0 || !/\bserve\b/.test(smoke.stdout)) {
     throw new Error(`The staged server did not start:\n${smoke.stdout}\n${smoke.stderr}`);
   }
-  log("staged server starts");
+  const pdf = spawnSync(process.execPath, ["--input-type=module", "-e", PDF_CHECK], { cwd: stage, encoding: "utf8" });
+  if (pdf.status !== 0 || !pdf.stdout.includes("Unicosm reads this")) throw new Error(`The staged server can't read a PDF:\n${pdf.stdout}\n${pdf.stderr}`);
+  log("staged server starts and reads a PDF");
 
   run("npx", ["-y", MCPB_CLI, "validate", "unicosm/manifest.json"], buildDir);
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -123,7 +144,6 @@ function main() {
     fs.renameSync(packed, out);
   }
   log(`wrote ${path.relative(root, out)} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB)`);
-  log("Reminder: users still run `npx -y unicosm-mcp setup` once for sign-ins.");
 }
 
 try {

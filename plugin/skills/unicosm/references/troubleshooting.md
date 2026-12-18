@@ -16,6 +16,7 @@ On Cloudflare only (no computer), there is no `status` command: call `connector_
 
 - **npx can't fetch the package.** Check the network and `npm config get registry` (it should be https://registry.npmjs.org/). As a fallback, use a clone and `node <clone>/dist/cli.js serve` as the server command (see [setup.md](setup.md), step 0).
 - **Node too old.** `node --version` must be 22 or newer.
+- **Claude Desktop:** the simplest fix for any start-up problem is the extension, [`unicosm.mcpb`](https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb), which needs no Node.js or `npx`. Remove the `unicosm` entry from `claude_desktop_config.json` first, or every tool shows twice. If a part's tools are missing after setup in the chat, start a new chat, then try quitting Claude fully.
 - **"spawn npx ENOENT" (Claude Desktop on a Mac, or another app started from the Dock).** The app's PATH has no Homebrew or nvm folder, so it can't find `npx`. Run `npx -y unicosm-mcp@latest setup --apply --assistants claude-desktop` (it writes npx's full path and a PATH), or edit the config by hand: `command` set to the output of `which npx`, plus `"env": { "PATH": "<that folder>:/usr/bin:/bin" }`. Then quit and reopen the app.
 - **First start is slow.** `npx` downloads the package the first time, and the assistant may give up before it finishes. Run `npx -y unicosm-mcp status` once in a terminal to fill the cache, then reconnect the server (Claude Code: `/mcp`, then reconnect; other apps: restart).
 - **Server started but nothing printed.** That's correct: in `serve` mode stdout is the MCP channel. Errors go to stderr, which the assistant's MCP log shows.
@@ -63,7 +64,7 @@ File IDs from `course_resources` are short-lived. Call `course_resources` again 
 
 Every sign-in opens a Chromium-family browser (Edge, Chrome, Brave or Chromium): Moodle's once, and recordings and the Union also while they work. Safari and Firefox can't be used.
 
-- Run `npx -y unicosm-mcp setup --download-browser` (a private Chromium, about 280 MB, no shortcut, not made default; a WARNING box about project dependencies is harmless), or install Chrome or Edge, then sign in again.
+- Run `npx -y unicosm-mcp setup --download-browser` (a private Chromium, about 280 MB, no shortcut, not made default; a WARNING box about project dependencies is harmless), or install Chrome or Edge, then sign in again. With the Claude Desktop extension, install Chrome or Edge.
 - Without any browser, `signin moodle --paste` takes the app link Moodle ends on instead (see [how-it-works.md](how-it-works.md#moodle)).
 - The browser choice is `UNICOSM_BROWSER` in `settings.env` (`auto`, `edge`, `chrome`, `brave`, `chromium`, or a full path to the browser program).
 

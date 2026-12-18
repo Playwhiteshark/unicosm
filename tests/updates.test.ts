@@ -66,6 +66,9 @@ test("versionStatus adds an update notice only when a newer release exists", asy
   resetUpdateCheck();
   const computer = await versionStatus("0.3.0", "computer", { fetchImpl: newer });
   assert.match(computer.update!, /unicosm-mcp@latest/);
+  const extension = await versionStatus("0.3.0", "extension", { fetchImpl: newer });
+  assert.match(extension.update!, /releases\/latest\/download\/unicosm\.mcpb/);
+  assert.doesNotMatch(extension.update!, /npx/, "the extension's student has no terminal");
 
   resetUpdateCheck();
   assert.deepEqual(await versionStatus("0.4.0", "worker", { fetchImpl: newer }), { version: "0.4.0" });

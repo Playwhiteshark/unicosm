@@ -443,7 +443,7 @@ src/
 ├── index.ts, config.ts, load-settings.ts, paths.ts, profiles.ts, status.ts
 ├── updates.ts        "is there a newer release?" for connector_status and /setup
 ├── modes/            the ways to run it (local, helper)
-├── setup/            guided setup (`unicosm setup`)
+├── setup/            guided setup (`unicosm setup`), and setup from the chat in the Claude Desktop extension (tools.ts)
 ├── auth/             sign-in commands and verification scripts
 ├── browser/          shared browser lifecycle and browser selection
 ├── moodle/           token (web service) and browser transports, grades, quizzes, announcements

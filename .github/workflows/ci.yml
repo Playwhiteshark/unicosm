@@ -47,3 +47,6 @@ jobs:
           node dist/cli.js status
           test -f "$UNICOSM_HOME/settings.env"
 
+      - name: Claude Desktop installer builds, starts and reads a PDF
+        if: matrix.node == 24
+        run: node scripts/build-mcpb.mjs --no-build

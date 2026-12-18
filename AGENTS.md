@@ -50,7 +50,7 @@ Authentication rules:
 | --- | --- |
 | `src/cli.ts` | the `unicosm` command (`setup`, `status`, `serve`, `helper`, `start`, `signin`) |
 | `src/modes/` | the run modes: `local.ts` (stdio, for assistants on this computer) and `helper.ts` (outbound WebSocket to the relay, on this computer or an always-on machine). `index.ts` explains them, and the Cloudflare-only way. |
-| `src/setup/` | guided setup, setup for an assistant (`setup --plan` / `--apply`, `agent.ts`) and relay setup |
+| `src/setup/` | guided setup, setup for an assistant (`setup --plan` / `--apply`, `agent.ts`), the setup tools of the Claude Desktop extension (`tools.ts`) and relay setup |
 | `src/moodle/` | token (web service) and browser transports, grades, quizzes, announcements, activity search, Panopto |
 | `src/providers/`, `src/union/` | provider tool registration and adapters |
 | `src/documents/`, `src/cache/` | extraction and the disposable document cache |

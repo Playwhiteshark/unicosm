@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { describeBrowser, installedBrowsers, launchTarget, preferenceOrder, resolveBrowser } from "../src/browser/select.js";
 import { connectorChildEnv } from "../src/chatgpt/production-mcp-session.js";
+import { PRODUCTION_TOOL_NAMES } from "../src/chatgpt/production-tool-policy.js";
 import { configuredMode } from "../src/modes/index.js";
 import { applyLegacySettingNames, userDataDir } from "../src/paths.js";
 import { mergeCodexToml, mergeJsonConfig, snippets } from "../src/setup/assistants.js";
@@ -235,6 +236,22 @@ test("every place that names the release version agrees with package.json", () =
   assert.equal(read("mcpb/manifest.json").version, version, "mcpb/manifest.json");
   assert.equal(read("plugin/.claude-plugin/plugin.json").version, version, "plugin.json");
   assert.deepEqual(read("plugin/.mcp.json").mcpServers.unicosm.args, ["-y", `unicosm-mcp@${version}`, "serve"], "plugin/.mcp.json pins this release");
+});
+
+test("the Claude Desktop installer has the setup tools, the release attaches it, and the relay never offers them", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "mcpb", "manifest.json"), "utf8"));
+  assert.equal(manifest.server.mcp_config.env.UNICOSM_SETUP_TOOLS, "1");
+  // Claude Desktop's built-in Node.js only runs `node <script>`.
+  assert.equal(manifest.server.mcp_config.command, "node");
+  const names = manifest.tools.map((tool: { name: string }) => tool.name);
+  for (const name of ["setup_check", "setup_save", "setup_sign_in"]) {
+    assert.ok(names.includes(name), name);
+    assert.ok(!(PRODUCTION_TOOL_NAMES as readonly string[]).includes(name), `${name} stays off the relay`);
+  }
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "release-assets.yml"), "utf8");
+  assert.match(workflow, /gh release upload "\$TAG" build\/unicosm\.mcpb/);
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /releases\/latest\/download\/unicosm\.mcpb/);
 });
 
 test("the npm workflow publishes only from this repository, with trusted publishing and no stored token", () => {

@@ -4,8 +4,10 @@ You do the setup; the student only signs in. Work out everything you can from th
 
 ## Where will it run?
 
+- **You have the tools `setup_check`, `setup_save` and `setup_sign_in`** (Claude Desktop with the Unicosm extension): use them and skip the commands below. Call `setup_check`, ask only what it can't tell you, then do each step in `left`.
 - **You can run commands on the student's computer** (Claude Code, Codex, Cursor, Claude Desktop with a terminal tool...): follow steps 0-4 and 7 below. No account is needed and nothing runs anywhere else. Everything works, including lecture recordings and the document cache. Step 6 (a free Cloudflare account) is only for also using it from claude.ai, ChatGPT or a phone.
-- **You can't run commands there** (claude.ai, ChatGPT, a phone app, or Claude Desktop without a terminal tool): either the student pastes one command into a terminal (`npx -y unicosm-mcp setup`, the guided version; tell them what each question means before they start), or they use [Phone only: Cloudflare](#phone-only-cloudflare), which needs no computer at all.
+- **You are Claude Desktop without those tools and can't run commands:** the student downloads https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb, double-clicks it, clicks Install, and asks again in a new chat. No terminal and no Node.js needed.
+- **You can't run commands there** (claude.ai, ChatGPT, a phone app): the student uses [Phone only: Cloudflare](#phone-only-cloudflare), which needs no computer at all. If they have a computer and prefer it, there is also the guided version, one command in a terminal: `npx -y unicosm-mcp setup`.
 
 They can start with the phone route and add a computer later.
 
@@ -74,11 +76,11 @@ npx -y unicosm-mcp serve
 ```
 
 - **Claude Code:** install the plugin (`/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`), or `claude mcp add --scope user unicosm -- npx -y unicosm-mcp serve`.
-- **Claude Desktop:** install the `unicosm.mcpb` extension if one is offered on the releases page, or add to `claude_desktop_config.json`:
+- **Claude Desktop:** install the extension, [`unicosm.mcpb`](https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb) (double-click it), or add to `claude_desktop_config.json` (one or the other, or every tool shows twice):
   ```json
   { "mcpServers": { "unicosm": { "command": "npx", "args": ["-y", "unicosm-mcp", "serve"] } } }
   ```
-  The extension still needs `npx -y unicosm-mcp setup` once for the sign-ins. On a Mac, an app started from the Dock doesn't see Homebrew's or nvm's folders, so bare `npx` fails with `spawn npx ENOENT`: use npx's full path (`which npx`) as `command`, and add `"env": { "PATH": "<the folder npx is in>:/usr/bin:/bin" }`. `setup --apply` writes it that way.
+  The extension shares the settings folder with the command line, so sign-ins done in either work in both. On a Mac, an app started from the Dock doesn't see Homebrew's or nvm's folders, so bare `npx` fails with `spawn npx ENOENT`: use npx's full path (`which npx`) as `command`, and add `"env": { "PATH": "<the folder npx is in>:/usr/bin:/bin" }`. `setup --apply` writes it that way.
 - **Codex:** `codex mcp add unicosm -- npx -y unicosm-mcp serve`, or in `~/.codex/config.toml`:
   ```toml
   [mcp_servers.unicosm]
@@ -114,6 +116,7 @@ Unicosm never updates itself, on a computer or on Cloudflare. Before you finish 
 - how they will hear about a new version: `connector_status` then has an `update` field, and their assistant is told to mention it once. On the phone route, the Worker's `/setup` page also shows it under **Updates**;
 - how to update:
   - **on a computer:** `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if they installed it globally), then restart the assistant. If they set up a relay with `setup relay`, running `npx -y unicosm-mcp@latest setup relay` afterwards brings the relay up to date too;
+  - **the Claude Desktop extension:** download `unicosm.mcpb` again and install it over the old one; settings and sign-ins stay;
   - **on the phone route:** on GitHub (the app or the website), open their copy of Unicosm, then **Actions**, then **Update Unicosm**, then **Run workflow**. Cloudflare redeploys it in a minute or two, and their sign-ins stay. Tapping the Deploy button again would make a second, empty Worker instead.
 
 The check is one request to GitHub that sends nothing about the student; `UNICOSM_UPDATE_CHECK=off` turns it off (in `settings.env`, or as a Worker variable).

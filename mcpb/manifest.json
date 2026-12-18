@@ -3,10 +3,10 @@
   "manifest_version": "0.3",
   "name": "unicosm",
   "display_name": "Unicosm",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Read-only access to your own university material: Moodle courses, deadlines, announcements, grades and files, plus optional lecture recordings, reading lists and library search.",
   "license": "MIT",
-  "long_description": "Unicosm lets Claude read your own university material, read-only. Moodle works at any university through Moodle's official mobile-app sign-in, with no browser. Optional modules: lecture recordings and transcripts (Panopto, through a hidden browser), reading lists (Talis Aspire), library search (Ex Libris Primo, needs uv), UCL Discovery, and the Students' Union UCL account (UCL only). Which optional tools appear depends on your setup.\n\nBefore first use, run `npx -y unicosm-mcp setup` once in a terminal: it picks your university, and each sign-in opens your university's normal login page in a visible window where you sign in yourself. Your password is never stored. Settings and sign-ins stay on your computer, in the Unicosm settings folder that this extension shares with the command-line tool.\n\nNot affiliated with UCL or Students' Union UCL.",
+  "long_description": "Unicosm lets Claude read your own university material, read-only. Moodle works at any university that allows the official Moodle app. Optional parts: your timetable, lecture recordings and transcripts (Panopto), reading lists (Talis Aspire), library search (Ex Libris Primo, needs uv), free study spaces, UCL Discovery, and the Students' Union UCL account (UCL only). Which tools appear depends on your setup.\n\nTo set it up, start a chat and say: \"Set up Unicosm for me, I'm at <your university>.\" Claude saves your choices and opens each sign-in; you sign in yourself on your university's normal login page, in a browser window (Chrome, Edge, Brave or Chromium). Your password is never seen or stored. Settings and sign-ins stay on your computer, in the Unicosm settings folder, which the command-line tool shares.\n\nNot affiliated with UCL or Students' Union UCL.",
   "author": {
     "name": "Playwhiteshark",
     "url": "https://github.com/Playwhiteshark"
@@ -40,10 +40,24 @@
         "${__dirname}/dist/cli.js",
         "serve"
       ],
-      "env": {}
+      "env": {
+        "UNICOSM_SETUP_TOOLS": "1"
+      }
     }
   },
   "tools": [
+    {
+      "name": "setup_check",
+      "description": "See what is set up on this computer and what is left to do."
+    },
+    {
+      "name": "setup_save",
+      "description": "Save your university and the parts you want."
+    },
+    {
+      "name": "setup_sign_in",
+      "description": "Open one sign-in, on your university's own page."
+    },
     {
       "name": "connector_status",
       "description": "Show enabled modules and local configuration without revealing credentials."
@@ -151,6 +165,18 @@
     {
       "name": "union_account_section",
       "description": "One section of your Students' Union UCL account, such as bookings or memberships (UCL only)."
+    },
+    {
+      "name": "timetable_events",
+      "description": "Your timetable and Moodle deadlines between two dates (timetable part)."
+    },
+    {
+      "name": "timetable_next",
+      "description": "Your next timetabled event (timetable part)."
+    },
+    {
+      "name": "study_spaces",
+      "description": "Library study spaces that are free to book (study spaces part)."
     }
   ],
   "compatibility": {
