@@ -181,9 +181,20 @@ test("university profiles: UCL is built in, others are data", () => {
 
 test("setup points assistants at npx when it runs from the npx cache", () => {
   const npxRoot = path.join("home", ".npm", "_npx", "abc123", "node_modules", "unicosm-mcp");
-  const cached = launchCommand(npxRoot, "linux", "1.2.3");
-  assert.deepEqual(cached, { command: "npx", args: ["-y", "unicosm-mcp@1.2.3", "serve"] }, "pinned, so npx can't keep starting an older cached copy");
-  assert.deepEqual(launchCommand(npxRoot, "linux").args, ["-y", "unicosm-mcp@latest", "serve"], "no readable package.json: latest");
+  const none = () => false;
+  const cached = launchCommand(npxRoot, "linux", "1.2.3", "/usr/bin/node", none);
+  assert.equal(cached.command, "npx");
+  assert.deepEqual(cached.args, ["-y", "unicosm-mcp@1.2.3", "serve"], "pinned, so npx can't keep starting an older cached copy");
+  assert.deepEqual(launchCommand(npxRoot, "linux", undefined, "/usr/bin/node", none).args, ["-y", "unicosm-mcp@latest", "serve"], "no readable package.json: latest");
+  // A Dock-launched app on a Mac has no Homebrew or nvm folder on its PATH: npx by full path, and a PATH with node's folder.
+  const mac = launchCommand(npxRoot, "darwin", "1.2.3", "/Users/a/.nvm/versions/node/v24.1.0/bin/node", (file) => file === "/Users/a/.nvm/versions/node/v24.1.0/bin/npx");
+  assert.equal(mac.command, "/Users/a/.nvm/versions/node/v24.1.0/bin/npx");
+  assert.ok(mac.env?.PATH?.startsWith("/Users/a/.nvm/versions/node/v24.1.0/bin:"));
+  assert.match(mac.env?.PATH ?? "", /:\/opt\/homebrew\/bin:/);
+  assert.equal(launchCommand(npxRoot, "win32", "1.2.3").env, undefined, "Windows apps get the full PATH");
+  const merged = JSON.parse(mergeJsonConfig("{}", mac)).mcpServers.unicosm;
+  assert.deepEqual(merged.env, mac.env, "the PATH reaches Claude Desktop's config");
+  assert.match(mergeCodexToml("", mac), /^env = \{ PATH = '\/Users\/a\/\.nvm/m);
   const clone = launchCommand(path.join("home", "code", "unicosm"));
   assert.equal(clone.command, process.execPath);
   assert.equal(clone.args.at(-1), "serve");
@@ -195,8 +206,8 @@ test("the login item runs the same launch command with helper in place of serve"
 
   // npx, Windows and macOS/Linux.
   assert.equal(line(helperCommand(launchCommand(npxRoot, "win32", "1.2.3"))), "cmd /c npx -y unicosm-mcp@1.2.3 helper");
-  assert.equal(line(helperCommand(launchCommand(npxRoot, "darwin", "1.2.3"))), "npx -y unicosm-mcp@1.2.3 helper");
-  assert.equal(line(helperCommand(launchCommand(npxRoot, "linux", "1.2.3"))), "npx -y unicosm-mcp@1.2.3 helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "darwin", "1.2.3", "/usr/local/bin/node", () => false))), "npx -y unicosm-mcp@1.2.3 helper");
+  assert.equal(line(helperCommand(launchCommand(npxRoot, "linux", "1.2.3", "/usr/bin/node", () => false))), "npx -y unicosm-mcp@1.2.3 helper");
 
   // A clone or a global install: node <root>/dist/cli.js, on every platform.
   for (const platform of ["win32", "darwin", "linux"] as const) {
@@ -214,7 +225,7 @@ test("the login item runs the same launch command with helper in place of serve"
     { command: "C:\\Program Files\\nodejs\\node.exe", args: ["--no-warnings", "C:\\u\\dist\\cli.js", "helper"] },
   );
   assert.throws(() => helperCommand({ command: "npx", args: ["-y", "unicosm-mcp"] }), /ending in "serve"/);
-  assert.match(systemdUnit(helperCommand(launchCommand(npxRoot, "linux", "1.2.3"))), /^ExecStart=npx -y unicosm-mcp@1\.2\.3 helper$/m);
+  assert.match(systemdUnit(helperCommand(launchCommand(npxRoot, "linux", "1.2.3", "/usr/bin/node", () => false))), /^ExecStart=npx -y unicosm-mcp@1\.2\.3 helper$/m);
 });
 
 test("every place that names the release version agrees with package.json", () => {

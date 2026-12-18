@@ -16,6 +16,7 @@ On Cloudflare only (no computer), there is no `status` command: call `connector_
 
 - **npx can't fetch the package.** Check the network and `npm config get registry` (it should be https://registry.npmjs.org/). As a fallback, use a clone and `node <clone>/dist/cli.js serve` as the server command (see [setup.md](setup.md), step 0).
 - **Node too old.** `node --version` must be 22 or newer.
+- **"spawn npx ENOENT" (Claude Desktop on a Mac, or another app started from the Dock).** The app's PATH has no Homebrew or nvm folder, so it can't find `npx`. Run `npx -y unicosm-mcp@latest setup --apply --assistants claude-desktop` (it writes npx's full path and a PATH), or edit the config by hand: `command` set to the output of `which npx`, plus `"env": { "PATH": "<that folder>:/usr/bin:/bin" }`. Then quit and reopen the app.
 - **First start is slow.** `npx` downloads the package the first time, and the assistant may give up before it finishes. Run `npx -y unicosm-mcp status` once in a terminal to fill the cache, then reconnect the server (Claude Code: `/mcp`, then reconnect; other apps: restart).
 - **Server started but nothing printed.** That's correct: in `serve` mode stdout is the MCP channel. Errors go to stderr, which the assistant's MCP log shows.
 
@@ -45,7 +46,7 @@ On a Cloudflare-only Worker, an error can include a private setup link (it works
 
 ## Timetable: "No timetable calendar link is set up yet" or a link "answered HTTP 4xx" / "didn't return a calendar"
 
-- No link yet: `npx -y unicosm-mcp signin timetable` on a computer (the student pastes the link in the terminal, not in chat), or `/setup/timetable` on the Worker. Moodle deadlines still come back meanwhile. Restart the server after adding a link only if it was set through `UNICOSM_TIMETABLE_URL`; the saved file is read on each call.
+- No link yet: `npx -y unicosm-mcp signin timetable --page` on a computer (opens a local page where the student pastes the link, not in chat; without `--page` it asks in the terminal), or `/setup/timetable` on the Worker. Moodle deadlines still come back meanwhile. Restart the server after adding a link only if it was set through `UNICOSM_TIMETABLE_URL`; the saved file is read on each call.
 - A link that stopped working was probably reset or turned off on the timetable site: copy a fresh one, then `signin timetable` again with the same `--name` (or Remove and add it on `/setup/timetable`).
 - "didn't return a calendar" means the link opens a web page rather than the calendar feed. The student needs the subscribe/sync/iCal link, not the address of the timetable page.
 - `npx -y unicosm-mcp signin timetable --list` shows the saved calendars by host only. If it says `UNICOSM_TIMETABLE_URL` decides the calendars, change that setting instead.
@@ -58,11 +59,12 @@ The library's LibCal site refused or changed its answer (for example a 403 or 42
 
 File IDs from `course_resources` are short-lived. Call `course_resources` again and use the new ID.
 
-## No browser found ("No browser at ...", "Brave is not installed in a known location")
+## No browser found ("No Chromium-family browser", "No browser at ...", "Brave is not installed in a known location")
 
-Recordings and the Union need a Chromium-family browser (Edge, Chrome, Brave or Chromium). Moodle itself doesn't.
+Every sign-in opens a Chromium-family browser (Edge, Chrome, Brave or Chromium): Moodle's once, and recordings and the Union also while they work. Safari and Firefox can't be used.
 
-- Run `npx -y unicosm-mcp setup` again and pick a browser from the list, or accept the private Chromium download (about 150 MB, no shortcut, not made default).
+- Run `npx -y unicosm-mcp setup --download-browser` (a private Chromium, about 280 MB, no shortcut, not made default; a WARNING box about project dependencies is harmless), or install Chrome or Edge, then sign in again.
+- Without any browser, `signin moodle --paste` takes the app link Moodle ends on instead (see [how-it-works.md](how-it-works.md#moodle)).
 - The browser choice is `UNICOSM_BROWSER` in `settings.env` (`auto`, `edge`, `chrome`, `brave`, `chromium`, or a full path to the browser program).
 
 ## Library tools missing or failing

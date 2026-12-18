@@ -1,11 +1,11 @@
 # Set up Unicosm for the student
 
-Work through these steps with the student. Explain what each step does before you run it.
+You do the setup; the student only signs in. Work out everything you can from the computer and from the student's university, ask only what you can't find out, then run it. Don't hand the student a terminal of questions.
 
 ## Where will it run?
 
-- **The student uses an assistant on their own computer** (Claude Desktop, Claude Code, Codex, Cursor...): follow steps 0-3 and 5 below. No account is needed and nothing runs anywhere else. Everything works, including lecture recordings and the document cache. Step 4 (a free Cloudflare account) is only for also using it from claude.ai, ChatGPT or a phone.
-- **The student only has a phone** (or doesn't want to install anything): follow [Phone only: Cloudflare](#phone-only-cloudflare) at the end. Every tool works there. Lecture recordings need a one-time Panopto API client, which only some universities allow; the document cache covers files read in the Worker.
+- **You can run commands on the student's computer** (Claude Code, Codex, Cursor, Claude Desktop with a terminal tool...): follow steps 0-4 and 7 below. No account is needed and nothing runs anywhere else. Everything works, including lecture recordings and the document cache. Step 6 (a free Cloudflare account) is only for also using it from claude.ai, ChatGPT or a phone.
+- **You can't run commands there** (claude.ai, ChatGPT, a phone app, or Claude Desktop without a terminal tool): either the student pastes one command into a terminal (`npx -y unicosm-mcp setup`, the guided version; tell them what each question means before they start), or they use [Phone only: Cloudflare](#phone-only-cloudflare), which needs no computer at all.
 
 They can start with the phone route and add a computer later.
 
@@ -13,45 +13,61 @@ They can start with the phone route and add a computer later.
 
 - **The package.** Unicosm is on npm as `unicosm-mcp`, so `npx -y unicosm-mcp <command>` needs no install. To work from a clone instead (`git clone https://github.com/Playwhiteshark/unicosm`, `npm ci`, `npm run build`), use `node dist/cli.js <command>` wherever this guide says `npx -y unicosm-mcp <command>`.
 - **Node.js 22 or newer.** Check with `node --version`. If it is missing or older, point the student to https://nodejs.org (the LTS installer) or their package manager. Don't install system software without asking.
-- **Optional extras.** A Chromium-family browser (Edge, Chrome, Brave or Chromium) is needed only for lecture recordings and the Students' Union. `uv` (https://docs.astral.sh/uv/) is needed only for library search on Primo catalogues (not Syracuse). Setup checks both and says what is missing.
+- **The first `npx` run downloads Unicosm** (document readers and OCR included, so it takes a minute or two and prints nothing meanwhile). Tell the student, and give that first command a few minutes before deciding it hangs.
 
-## 1. Run the guided setup
+## 1. Find out what's there: `setup --plan`
 
 ```sh
-npx -y unicosm-mcp setup
+npx -y unicosm-mcp setup --plan
 ```
 
-Setup is interactive: it asks one question at a time. Run it in a terminal the student can see and type into (for example, open a terminal tab for them). Don't pipe answers into it. If you can only run commands without a visible terminal, explain each question below and let the student run it themselves.
+It prints JSON and changes nothing:
 
-What it asks, in order:
+- `universities`: the built-in and saved university profiles, each with its Moodle address and the modules it can offer (`about` says what each does, `onByDefault` what setup would pick);
+- `browser`: Chromium-family browsers found (Edge, Chrome, Brave, Chromium) and whether a private Chromium was downloaded. **Every sign-in opens a browser window**, so `usable: false` means it needs one first (Safari and Firefox can't be used);
+- `uv`: needed only for library search on Primo catalogues;
+- `assistants`: Claude Desktop, Claude Code, Codex and Cursor, whether each is installed, and whether Unicosm is already in it;
+- `signins` and `configured`: what is already done, if setup ran before.
 
-1. **University.** A list of university profiles (UCL is built in, plus any the student has in `<settings folder>/profiles/`) and "Somewhere else (any Moodle)". "Somewhere else" asks for the university's name, its **Moodle address** (for example `https://moodle.example.ac.uk`, from the browser's address bar on their Moodle) and the **time zone** for dates, then saves a profile with Moodle and recordings. To add reading lists, library or other systems for that university afterwards, follow [add-a-university.md](add-a-university.md).
-2. **Modules to include.** Moodle is always on. Setup offers only the optional modules the chosen profile has addresses for (recordings is always offered), each as a yes/no question: recordings, Students' Union (offered when the profile has a `unionUrl`; built for UCL's union), reading lists, library, Discovery, timetable (always offered) and study spaces (offered when the profile has `studySpaces`).
-3. **Browser.** Only asked if recordings or the Union are on. Unicosm drives a browser the student already has, hidden and with its own separate profile, so their normal browser, tabs and logins are never touched. If none is found it offers a private Chromium download (about 150 MB).
-4. **How they'll use it.** "Just this computer" (assistants installed here) or "web and phone" (relay + helper, on this computer or on another machine that stays on). Start with "just this computer" unless they asked for web or phone. For always-on use without a machine, the Cloudflare-only Worker (below) is simpler.
-5. **Sign-ins.** See step 2 below.
-6. **Connecting assistants on this computer.** Setup offers to add Unicosm to Claude Desktop, Claude Code, Codex and Cursor, editing each config only after a yes and keeping a backup. It also prints snippets for any other assistant.
-7. **Relay** (only for the web and phone choice). See step 4 below.
-8. **Check.** Runs `unicosm status`.
+## 2. Ask only what's left
 
-Flags: `--yes` takes every default without questions (non-interactive, skips sign-ins), `--no-signin` skips the sign-in step, `--no-assistants` skips step 6. Run setup again any time to change an answer.
+Usually that's just **which university**. Work it out first: from what the student already said, their email domain, or the Moodle address in their browser. Then confirm in one short question, together with anything else you couldn't settle:
 
-If the student installed the Unicosm Claude Code plugin, Claude Code already has the server; answer **no** when setup offers to add it to Claude Code, or pass `--no-assistants` if no other assistant needs it, so it isn't added twice.
+- **University not in the list:** you need their Moodle address (the address bar on their Moodle home page). `--apply --moodle-url` checks it before saving. For reading lists, library, the timetable site or other systems there, see [add-a-university.md](add-a-university.md) after setup.
+- **Modules:** leave the profile's defaults unless the student asked for something else. Recordings need an extra sign-in; skip them if the student doesn't watch recorded lectures.
+- **Web or phone too?** Only if they asked. Otherwise `local`.
+- **No browser:** say a private Chromium (about 280 MB, no shortcut, not made default) will be downloaded for sign-ins, or that they can install Chrome or Edge instead.
 
-## 2. Sign-ins
+Don't ask about things the plan already answered, and don't ask one question at a time.
 
-Each sign-in opens one visible browser window at the university's normal login page. The student signs in there as usual, including any multi-factor prompt, and the window closes on its own. Unicosm keeps only what the site gives back (a Moodle app token, or a browser session) in the settings folder; the password stays between the student and the university.
+## 3. Apply it: `setup --apply`
 
-- `npx -y unicosm-mcp signin moodle` gets a Moodle mobile-app token. This is the core sign-in. `--status` checks it; `--forget` deletes it; `--paste` reads an app link or token from the terminal instead of opening a window (for universities with their own branded Moodle app; see [how-it-works.md](how-it-works.md#moodle)).
-- `npx -y unicosm-mcp signin recordings` signs the hidden browser in to Moodle for Panopto recordings.
-- `npx -y unicosm-mcp signin union` signs in to Students' Union UCL (choose "Log in with UCL").
-- `npx -y unicosm-mcp signin timetable` adds the timetable's calendar link. No browser opens: the student copies the link from their university's timetable (at UCL: personal timetable, then Sync Calendar, then Copy URL) or from a calendar they already subscribe to it in (Google Calendar's "Secret address in iCal format" works for any calendar), and pastes it into the terminal, not into chat. `--name <name>` adds another calendar (up to 5), `--list` shows them by host only, `--remove <name>` and `--forget` delete them. Moodle deadlines come with the Moodle sign-in and need nothing here.
+```sh
+npx -y unicosm-mcp setup --apply --university <id>
+```
 
-These are long-running commands that wait for the student. Start them in a visible terminal and tell the student a browser window is about to open.
+Options: `--moodle-url https://... [--name "University name"] [--time-zone Europe/Berlin]` in place of `--university` for a university that isn't listed; `--modules default|all|none|recordings,timetable,...`; `--mode local|helper`; `--assistants installed|none|claude-desktop,claude-code,codex,cursor` (default: every one installed; each config is backed up first); `--browser auto|edge|chrome|brave|chromium|<path>`; `--download-browser` (only downloads when no browser is usable). It prints JSON with what it saved, which assistants it connected, and `next`: the sign-ins still to do, each with its command and what the student will see.
 
-## 3. Connect assistants on this computer
+If the student installed the Unicosm Claude Code plugin, Claude Code already has the server: leave `claude-code` out of `--assistants`.
 
-The usual route is setup's step 6. By hand, the server command is:
+## 4. Sign-ins
+
+Run each command from `next` yourself, one at a time, and tell the student first what's about to open. They are long-running and wait for the student, so give each time to finish (run it in the background if your tool times out). The student signs in on the university's own page, including any multi-factor prompt; Unicosm keeps only what the site gives back (a Moodle app token, or a browser session) in the settings folder, and the password stays between the student and the university.
+
+- `signin moodle`: opens the university's Moodle login in a browser window; it closes by itself once signed in (up to 5 minutes). This is the core sign-in. `--status` checks it; `--forget` deletes it; `--paste` reads an app link from stdin instead (for universities with their own branded Moodle app; see [how-it-works.md](how-it-works.md#moodle)).
+- `signin recordings`: opens Moodle in Unicosm's own browser profile for Panopto recordings; the student signs in, then closes the window.
+- `signin union`: Students' Union UCL (choose "Log in with UCL").
+- `signin timetable --page`: opens a page on this computer where the student pastes their timetable's calendar link and taps Save (or Skip). The link never goes through the chat. At UCL it is on the personal timetable, Sync Calendar, Copy URL; a calendar they already subscribe to works too (Google Calendar's "Secret address in iCal format"). It prints `{"timetable":"saved"|"skipped"|"timeout"}` when done. Moodle deadlines need no link. `--name <name>` adds another calendar (up to 5); `--list`, `--remove <name>` and `--forget` manage them.
+
+If a sign-in says no browser was found, run `setup --download-browser` and try again.
+
+### The guided version, for a person at a terminal
+
+`npx -y unicosm-mcp setup` asks the same things one at a time (university, modules, browser, web or phone, sign-ins, assistants) and runs the sign-ins as it goes. Use it when the student is setting up themselves, or when you can't run commands. `--yes` takes every default, `--no-signin` skips sign-ins, `--no-assistants` skips connecting assistants.
+
+## 5. Connecting an assistant by hand
+
+`setup --apply` does this. By hand, the server command is:
 
 ```sh
 npx -y unicosm-mcp serve
@@ -62,7 +78,7 @@ npx -y unicosm-mcp serve
   ```json
   { "mcpServers": { "unicosm": { "command": "npx", "args": ["-y", "unicosm-mcp", "serve"] } } }
   ```
-  The extension still needs `npx -y unicosm-mcp setup` once for the sign-ins.
+  The extension still needs `npx -y unicosm-mcp setup` once for the sign-ins. On a Mac, an app started from the Dock doesn't see Homebrew's or nvm's folders, so bare `npx` fails with `spawn npx ENOENT`: use npx's full path (`which npx`) as `command`, and add `"env": { "PATH": "<the folder npx is in>:/usr/bin:/bin" }`. `setup --apply` writes it that way.
 - **Codex:** `codex mcp add unicosm -- npx -y unicosm-mcp serve`, or in `~/.codex/config.toml`:
   ```toml
   [mcp_servers.unicosm]
@@ -73,7 +89,7 @@ npx -y unicosm-mcp serve
 
 Restart the assistant afterwards. The first start can take a while because `npx` downloads the package; if the first connection fails, retry once it has finished.
 
-## 4. Web and phone assistants: the relay
+## 6. Web and phone assistants: the relay
 
 Web and phone assistants (claude.ai, ChatGPT, the mobile apps) can't start a program on the student's computer, so they need an internet address. That is the relay: a small Cloudflare Worker in the repository's `relay-worker/` folder, deployed to the student's own free Cloudflare account. It stores no university passwords or files.
 
@@ -84,9 +100,9 @@ Web and phone assistants (claude.ai, ChatGPT, the mobile apps) can't start a pro
 
 Secrets: setup shows the pairing code once so the student can use it. Don't copy the pairing code, the relay device token, the Moodle token or the contents of `settings.env` into chat or into files. If the student needs the pairing code again, tell them where it is (`UCL_RELAY_PAIRING_SECRET` in `settings.env` in the settings folder) rather than printing it.
 
-## 5. Check it works
+## 7. Check it works
 
-Run `npx -y unicosm-mcp status`, then ask the assistant to call `connector_status` and `courses`. If courses come back, Moodle works. For problems, see [troubleshooting.md](troubleshooting.md).
+Each connected assistant has to be quit fully and opened again to load Unicosm. Then call `connector_status` and `courses` (in this session too, if you are one of the connected assistants and your tools have reloaded). If courses come back, Moodle works. `npx -y unicosm-mcp status` shows the same from the computer. For problems, see [troubleshooting.md](troubleshooting.md).
 
 Then tell the student about updates (next section).
 

@@ -25,27 +25,12 @@ import { loadConfig, moodleAppTokenFile } from "../config.js";
 import { MoodleWsClient, WS_USER_AGENT } from "../moodle/ws-client.js";
 import { appLaunchUrl, isAppLaunchLink, parseLaunchValue, savedTokenFile, signatureMatches } from "./moodle-app-token-parse.js";
 import { launchTarget } from "../browser/select.js";
+import { moodlePublicConfig } from "./moodle-public-config.js";
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
-async function publicConfig(siteUrl: string): Promise<{ wwwroot?: string; launchurl?: string } | undefined> {
-  try {
-    const response = await fetch(`${siteUrl}/lib/ajax/service-nologin.php?info=tool_mobile_get_public_config`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": WS_USER_AGENT },
-      body: JSON.stringify([{ index: 0, methodname: "tool_mobile_get_public_config", args: {} }]),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) return undefined;
-    const json = (await response.json()) as Array<{ error: boolean; data?: { wwwroot?: string; launchurl?: string } }>;
-    return json?.[0]?.error === false ? json[0].data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 async function browserToken(siteUrl: string, channel: string): Promise<{ token: string }> {
-  const site = (await publicConfig(siteUrl)) ?? {};
+  const site = (await moodlePublicConfig(siteUrl)) ?? {};
   const passport = randomBytes(8).toString("hex");
   const launch = appLaunchUrl(siteUrl, passport, site.launchurl);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "ucl-moodle-app-login-"));

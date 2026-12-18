@@ -5,6 +5,8 @@
  *
  * Flags: --yes (take every default, no questions), --no-signin,
  * --no-assistants. `unicosm setup relay` runs only the relay part.
+ * An assistant setting it up for the student uses --plan and --apply instead (src/setup/agent.ts),
+ * and --download-browser fetches the private Chromium on its own.
  */
 import "../load-settings.js";
 
@@ -29,7 +31,7 @@ import { readSettingsFile, updateSettingsFile } from "./settings-file.js";
 
 const MODULE_TEXT: Record<OptionalProvider, string> = {
   recordings: "Lecture recordings and transcripts (Panopto through Moodle; needs a browser sign-in)",
-  union: "Students' Union account: memberships, bookings, tickets... (UCL's Union only; needs a browser sign-in)",
+  union: "Students' Union account: memberships, bookings, tickets... (needs a browser sign-in)",
   readinglists: "Reading lists (Talis Aspire)",
   library: "Library catalogue search (Ex Libris Primo; needs uv)",
   discovery: "UCL Discovery research repository (UCL only)",
@@ -55,7 +57,7 @@ export function supportedModules(profile: UniversityProfile): OptionalProvider[]
   });
 }
 
-function packageVersion(root: string): string {
+export function packageVersion(root: string): string {
   try {
     return (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version: string }).version;
   } catch {
@@ -63,17 +65,35 @@ function packageVersion(root: string): string {
   }
 }
 
-/** How an assistant on this computer should start the connector. */
-export function launchCommand(root = packageRoot(), platform: NodeJS.Platform = process.platform, version = packageVersion(root)): LaunchCommand {
+/**
+ * How an assistant on this computer should start the connector.
+ *
+ * Apps started from the macOS Dock (or a Linux desktop) get a short PATH without /usr/local/bin or
+ * Homebrew, so a bare `npx` fails there with "spawn npx ENOENT", and npx's own `#!/usr/bin/env node`
+ * can't find node either. So outside Windows the entry names npx by its full path, next to the node
+ * that runs setup, and gives the server a PATH that starts with that node's folder.
+ */
+export function launchCommand(
+  root = packageRoot(),
+  platform: NodeJS.Platform = process.platform,
+  version = packageVersion(root),
+  nodePath = process.execPath,
+  exists: (file: string) => boolean = (file) => fs.existsSync(file),
+): LaunchCommand {
   // Under `npx`, this copy sits in npm's cache, which npm may clear: point assistants at npx instead,
   // pinned to this version (npx keeps using a cached copy of an unversioned name; setup from a newer release moves the pin).
   if (/[\\/]_npx[\\/]/.test(root)) {
     const spec = `unicosm-mcp@${version}`;
-    return platform === "win32"
-      ? { command: "cmd", args: ["/c", "npx", "-y", spec, "serve"] }
-      : { command: "npx", args: ["-y", spec, "serve"] };
+    if (platform === "win32") return { command: "cmd", args: ["/c", "npx", "-y", spec, "serve"] };
+    const nodeDir = path.posix.dirname(nodePath.replace(/\\/g, "/"));
+    const npx = path.posix.join(nodeDir, "npx");
+    return {
+      command: exists(npx) ? npx : "npx",
+      args: ["-y", spec, "serve"],
+      env: { PATH: [nodeDir, "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter((dir, index, all) => all.indexOf(dir) === index).join(":") },
+    };
   }
-  return { command: process.execPath, args: [path.join(root, "dist", "cli.js"), "serve"] };
+  return { command: nodePath, args: [path.join(root, "dist", "cli.js"), "serve"] };
 }
 
 /** Re-run this same CLI as a child (sign-in windows run in their own process). */
@@ -83,13 +103,42 @@ function runSelf(args: string[]): boolean {
   return result.status === 0;
 }
 
-function downloadPrivateChromium(): boolean {
+/** Download Playwright's Chromium (about 280 MB). Its output goes to stderr, so stdout stays clean for --apply. */
+export function downloadPrivateChromium(): boolean {
   const require = createRequire(import.meta.url);
   const cli = path.join(path.dirname(require.resolve("playwright-core/package.json")), "cli.js");
-  return spawnSync(process.execPath, [cli, "install", "chromium"], { stdio: "inherit" }).status === 0;
+  return spawnSync(process.execPath, [cli, "install", "chromium"], { stdio: ["inherit", process.stderr, process.stderr] }).status === 0;
+}
+
+const DOWNLOAD_TEXT = "Setup can download a private copy of Chromium (about 280 MB). It gets no shortcut and does not become your default browser. Playwright, which downloads it, may print a WARNING box about project dependencies: that is harmless here.";
+
+function browserUsable(): boolean {
+  return installedBrowsers().length > 0 || Boolean(bundledChromiumPath());
 }
 
 export async function runSetup(args: string[]): Promise<void> {
+  if (args.includes("--plan") || args.includes("--apply")) {
+    const agent = await import("./agent.js");
+    try {
+      const result = args.includes("--plan") ? agent.setupPlan() : await agent.applySetup(args);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    } catch (error) {
+      process.stdout.write(`${JSON.stringify({ error: error instanceof Error ? error.message : String(error) }, null, 2)}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (args[0] === "--download-browser") {
+    if (browserUsable() && !args.includes("--force")) {
+      process.stderr.write("A browser for sign-ins is already available; nothing to download.\n");
+      return;
+    }
+    process.stderr.write(`${DOWNLOAD_TEXT}\n`);
+    if (!downloadPrivateChromium()) throw new Error("The Chromium download failed.");
+    updateSettingsFile(settingsFile(), { UNICOSM_BROWSER: "chromium" });
+    process.stderr.write("Downloaded. Sign-ins will use it.\n");
+    return;
+  }
   const prompt = new Prompter(args.includes("--yes"));
   try {
     if (args[0] === "relay") {
@@ -105,6 +154,8 @@ export async function runSetup(args: string[]): Promise<void> {
 async function wizard(prompt: Prompter, args: string[]): Promise<void> {
   const file = settingsFile();
   const saved = readSettingsFile(file);
+  let stepNumber = 0;
+  const step = (title: string) => prompt.step(++stepNumber, title);
   prompt.say("Unicosm setup. Nothing is sent anywhere until you sign in, and every answer can be changed later.");
   prompt.say(`Your settings and sign-ins stay on this computer, in ${dataDir()}.`);
 
@@ -114,7 +165,7 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (build.status !== 0) throw new Error("Build failed; fix the error above and run setup again.");
   }
 
-  prompt.step(1, "Your university");
+  step("Your university");
   const OTHER = "__other__";
   const known = listProfiles();
   const picked = await prompt.choose("Which university?", [
@@ -128,14 +179,14 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (!/^https:\/\//.test(moodleUrl)) throw new Error("The Moodle address must start with https://.");
     const timeZone = await prompt.ask("Time zone for dates", Intl.DateTimeFormat().resolvedOptions().timeZone);
     profileId = profileIdFor(name);
-    const written = saveUserProfile(profileId, { name, moodleUrl, timeZone, modules: ["recordings"] });
+    const written = saveUserProfile(profileId, { name, moodleUrl, timeZone, modules: ["recordings", "timetable"] });
     prompt.say(`Saved your university profile to ${written}.`);
     prompt.say("Moodle and lecture recordings (if your Moodle uses Panopto) work now. To add your reading lists, library or other");
     prompt.say("university systems, ask an assistant with the Unicosm skill to \"add my university\": it checks each site's rules first.");
   }
   const profile = loadProfile(profileId);
 
-  prompt.step(2, "What to include (Moodle is always included)");
+  step("What to include (Moodle is always included)");
   const previous = saved.get("UNICOSM_PROVIDERS");
   const offered = supportedModules(profile);
   const wantedByDefault = previous && saved.get("UNICOSM_PROFILE") === profileId
@@ -146,39 +197,35 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     if (await prompt.yes(`- ${moduleText(name, profile)}?`, wantedByDefault.includes(name) || previous === "all")) modules.push(name);
   }
 
-  prompt.step(3, "Browser (only for recordings and the Union)");
+  step("Browser for signing in");
   let browserSetting = saved.get("UNICOSM_BROWSER") ?? "auto";
-  const needsBrowser = modules.includes("recordings") || modules.includes("union");
-  if (needsBrowser) {
-    prompt.say("The connector drives a Chromium-family browser you already have, hidden and with its own profile: your normal browser, tabs and logins are never touched.");
-    const found = installedBrowsers();
-    if (found.length > 0) {
-      const options = [
-        { value: "auto", label: `Automatic (${describeBrowser(resolveBrowser("auto"))})` },
-        ...found.map((browser) => ({ value: browser.name as string, label: `${browser.name} (${browser.executablePath})` })),
-      ];
-      browserSetting = await prompt.choose("Which browser should it use?", options, browserSetting);
-    } else if (bundledChromiumPath()) {
-      prompt.say("Using the private Chromium copy downloaded earlier.");
+  const extras = [modules.includes("recordings") ? "lecture recordings" : "", modules.includes("union") ? "the Students' Union" : ""].filter(Boolean);
+  prompt.say(`Signing in opens your university's own login page in a browser window: Moodle${extras.length ? `, ${extras.join(" and ")}` : ""}. Unicosm uses a Chromium-family browser with its own separate profile, so your normal browser, tabs and logins are never touched.`);
+  const found = installedBrowsers();
+  if (found.length > 0) {
+    const options = [
+      { value: "auto", label: `Automatic (${describeBrowser(resolveBrowser("auto"))})` },
+      ...found.map((browser) => ({ value: browser.name as string, label: `${browser.name} (${browser.executablePath})` })),
+    ];
+    browserSetting = await prompt.choose("Which browser should it use?", options, browserSetting);
+  } else if (bundledChromiumPath()) {
+    prompt.say("Using the private Chromium copy downloaded earlier.");
+    browserSetting = "chromium";
+  } else {
+    prompt.say(`No Edge, Chrome, Brave or Chromium was found (Safari and Firefox can't be used for this). ${DOWNLOAD_TEXT}`);
+    if (prompt.interactive && await prompt.yes("Download it?", true)) {
+      if (!downloadPrivateChromium()) throw new Error("The Chromium download failed.");
       browserSetting = "chromium";
     } else {
-      prompt.say("No Edge, Chrome, Brave or Chromium was found. Setup can download a private copy of Chromium (about 150 MB). It gets no shortcut and does not become your default browser.");
-      if (await prompt.yes("Download it?", prompt.interactive)) {
-        if (!downloadPrivateChromium()) throw new Error("The Chromium download failed.");
-        browserSetting = "chromium";
-      } else {
-        prompt.say("Recordings and the Union will not work until a browser is available. Run setup again any time.");
-      }
+      prompt.say("Without a browser, the Moodle sign-in can't open. Run `unicosm setup --download-browser` any time, or install Chrome or Edge.");
     }
-  } else {
-    prompt.say("Not needed: Moodle itself works through Moodle's app API with no browser.");
   }
 
   if (modules.includes("library") && libraryType(profile.library) === "primo" && !hasCommand("uvx")) {
     prompt.say("The library search runs a small Python tool through uv, which isn't installed. Install uv (https://docs.astral.sh/uv/getting-started/installation/) and the library tools will work; everything else works without it.");
   }
 
-  prompt.step(4, "How you'll use it");
+  step("How you'll use it");
   const mode = await prompt.choose<RunMode>("Which assistants should reach it?", [
     { value: "local", label: RUN_MODE_SUMMARY.local },
     { value: "helper", label: RUN_MODE_SUMMARY.helper },
@@ -193,23 +240,40 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     UNICOSM_BROWSER: browserSetting,
     UNICOSM_MODE: mode,
   });
+  process.env.UNICOSM_BROWSER = browserSetting;
   prompt.say(`Saved to ${file}.`);
 
   if (!args.includes("--no-signin") && prompt.interactive) {
-    prompt.step(5, "Sign in");
+    step("Sign in");
     prompt.say("Each sign-in opens one browser window at your university's normal login page. Sign in as usual; the window closes by itself. Your password is never stored.");
-    if (await prompt.yes("Sign in to Moodle now?", true)) runSelf(["signin", "moodle"]);
-    if (modules.includes("recordings") && await prompt.yes("Sign in for lecture recordings now?", true)) runSelf(["signin", "recordings"]);
-    if (modules.includes("union") && await prompt.yes("Sign in to the Students' Union now?", true)) runSelf(["signin", "union"]);
-    if (modules.includes("timetable") && await prompt.yes("Add your timetable's calendar link now?", true)) runSelf(["signin", "timetable"]);
+    // A sign-in reads the keyboard itself, so ours is handed over while it runs.
+    const signIn = (what: string[]) => prompt.handOver(() => runSelf(["signin", ...what]));
+    if (await prompt.yes("Sign in to Moodle now?", true)) {
+      if (!signIn(["moodle"]) && !browserUsable()) {
+        prompt.say(`The Moodle sign-in needs a browser and none is available. ${DOWNLOAD_TEXT}`);
+        if (await prompt.yes("Download it and try the sign-in again?", true)) {
+          if (downloadPrivateChromium()) {
+            updateSettingsFile(file, { UNICOSM_BROWSER: "chromium" });
+            process.env.UNICOSM_BROWSER = "chromium";
+            signIn(["moodle"]);
+          } else {
+            prompt.say("The download failed. Run `unicosm setup --download-browser` later, then `unicosm signin moodle`.");
+          }
+        }
+      }
+    }
+    if (modules.includes("recordings") && await prompt.yes("Sign in for lecture recordings now?", true)) signIn(["recordings"]);
+    if (modules.includes("union") && await prompt.yes("Sign in to the Students' Union now?", true)) signIn(["union"]);
+    if (modules.includes("timetable") && await prompt.yes("Add your timetable's calendar link now? (opens a page in your browser to paste it)", true)) signIn(["timetable", "--page"]);
   }
 
   const launch = launchCommand();
   if (!args.includes("--no-assistants")) {
-    prompt.step(6, "Connect assistants on this computer");
+    step("Connect assistants on this computer");
     for (const target of assistantTargets().filter((candidate) => candidate.present)) {
       const where = target.file ? ` (edits ${target.file}, keeping a backup)` : "";
-      if (await prompt.yes(`Add the connector to ${target.label}${where}?`, false)) {
+      // Only on a yes typed by the student: --yes never changes another program's config.
+      if (prompt.interactive && await prompt.yes(`Add the connector to ${target.label}${where}?`, true)) {
         try {
           prompt.say(connectAssistant(target, launch));
         } catch (error) {
@@ -222,11 +286,11 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
   }
 
   if (mode === "helper") {
-    prompt.step(7, "Web and phone assistants: the relay");
+    step("Web and phone assistants: the relay");
     await setupRelay(prompt);
     if (process.env.UCL_RELAY_DEVICE_TOKEN) {
       const helper = helperCommand(launch);
-      if (await prompt.yes("Start the helper automatically when you log in?", false)) {
+      if (prompt.interactive && await prompt.yes("Start the helper automatically when you log in?", false)) {
         prompt.say(installAutostart(helper, dataDir()));
       } else {
         prompt.say("Start it yourself when you want web and phone access: unicosm helper");
@@ -235,9 +299,9 @@ async function wizard(prompt: Prompter, args: string[]): Promise<void> {
     prompt.say("For always-on use, run the helper on a machine that stays on instead of this computer (README, \"Ways to run it\"), or use the Cloudflare-only Worker, which needs no computer.");
   }
 
-  prompt.step(8, "Check");
+  step("Check");
   runSelf(["status"]);
-  prompt.say("\nDone. Run `unicosm setup` again any time to change something.");
+  prompt.say("\nDone. Quit and reopen each assistant you connected so it loads Unicosm. Run `unicosm setup` again any time to change something.");
 }
 
 /** The saved way to run, as a choice; an unknown value starts at "local". */

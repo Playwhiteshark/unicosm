@@ -138,6 +138,7 @@ Reviews for features that keep new state or full text, as the rule above asks. E
 
 - **What:** up to 5 calendar (iCal) links the student adds, each with a name and the date it was added, and the parsed events from 30 days back to 200 days ahead, refreshed at most every 30 minutes.
 - **Where:** on a computer, `<settings folder>/timetable.json` (file mode 0600 where the system supports it) or the `UNICOSM_TIMETABLE_URL` setting, with the parsed events in memory only. In the Worker, the links and the parsed events are in the `StudentVault`.
+- **How it gets there:** the student pastes it into the terminal (`unicosm signin timetable`) or, when an assistant sets Unicosm up, into a one-off page on their own computer (`--page`): it listens on 127.0.0.1 only, at an address with a random part, takes one link, and stops after it, a skip, or 15 minutes. Either way the link doesn't pass through the chat.
 - **Who can read it:** a calendar link is a bearer secret: anyone with it can read the timetable without signing in. Unicosm treats it like a credential: it fetches only https links, and `connector_status`, `unicosm signin timetable --list` and the setup page show only the link's host. The link is sent only to its own calendar site.
 - **Removing it:** `unicosm signin timetable --remove <name>` or `--forget` on a computer; **Remove** on `/setup/timetable` or **Forget all sign-ins** in the Worker. Resetting the link on the timetable site, where it offers that, makes every copy useless.
 

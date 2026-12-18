@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "unicosm-mcp@0.7.2",
+        "unicosm-mcp@0.8.0",
         "serve"
       ]
     }

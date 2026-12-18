@@ -20,15 +20,17 @@ The easiest way is to ask ChatGPT or Claude: *"Set me up with github.com/Playwhi
 npx -y unicosm-mcp setup
 ```
 
-(From a clone: `npm ci`, then `npm run setup`.) Setup asks one thing at a time:
+(From a clone: `npm ci`, then `npm run setup`.) The first run downloads Unicosm, which takes a minute or two. Setup then asks one thing at a time:
 
 1. your university (UCL, or any other Moodle);
 2. which parts to include;
-3. which installed browser to use for recordings and the Union (see [Browser](#browser));
+3. which installed browser to use for signing in (see [Browser](#browser));
 4. which assistants should reach it (see [Ways to run it](#ways-to-run-it));
 5. signs you in: a window opens at your university's normal login page, you sign in as usual and it closes itself. Your password is never seen or stored. It also asks for your timetable's calendar link, if you want the timetable;
-6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (each only if you say yes, with a backup of its config), and prints a snippet for anything else;
+6. offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of its config), and prints a snippet for anything else;
 7. for web and phone use, sets up your own relay.
+
+Or let an assistant on your computer do it: with the Unicosm skill (below), it works out what's installed with `unicosm setup --plan`, asks you only what it can't tell (usually just your university), saves everything with `unicosm setup --apply`, and opens each sign-in for you. Your timetable link goes into a page on your computer, not into the chat.
 
 `unicosm status` shows what is set up at any time, without showing any secrets. Unicosm doesn't update itself; see [Updates](#updates).
 
@@ -89,12 +91,12 @@ The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/
 
 ## Browser
 
-Moodle itself needs no browser: it uses Moodle's own app sign-in and API. On a computer, lecture recordings and the Students' Union need one, because those sites have no API for students. (Without a computer, the relay reads the Union's pages over plain HTTPS after you sign in, and recordings through Panopto's API.)
+Signing in opens your university's own login page in a browser window: Moodle's sign-in (once, to get Moodle's app token), and on a computer lecture recordings and the Students' Union too. After that, Moodle works through Moodle's app API with no browser; recordings and the Union keep using one, hidden, because those sites have no API for students. (Without a computer, the relay reads the Union's pages over plain HTTPS after you sign in, and recordings through Panopto's API.)
 
 - Unicosm **uses a browser you already have**: Microsoft Edge, Google Chrome, Brave or Chromium. It never installs one over another and never changes your default browser.
 - It always runs **hidden**, with **its own separate profile**: your normal browser windows, tabs, history and logins are never touched. The only visible window is the sign-in window, when you sign in.
 - `UNICOSM_BROWSER` chooses: `auto` (default: Edge on Windows, Chrome on macOS and Linux, then whatever else is installed), `edge`, `chrome`, `brave`, `chromium`, or the full path to a Chromium-based browser.
-- Only if none is installed does setup offer to download a private copy of Chromium (about 150 MB, no shortcut, not your default browser), and only after you say yes.
+- Only if none is installed does setup offer to download a private copy of Chromium (about 280 MB, no shortcut, not your default browser), and only after you say yes (`unicosm setup --download-browser` does just that). The download may print a WARNING box about missing project dependencies; it is harmless here.
 - Firefox and Safari can't be used: the browser automation works with Chromium-family browsers.
 
 ## Settings
