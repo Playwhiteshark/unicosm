@@ -80,7 +80,7 @@ npx -y unicosm-mcp serve
   ```json
   { "mcpServers": { "unicosm": { "command": "npx", "args": ["-y", "unicosm-mcp", "serve"] } } }
   ```
-  The extension shares the settings folder with the command line, so sign-ins done in either work in both. On a Mac, an app started from the Dock doesn't see Homebrew's or nvm's folders, so bare `npx` fails with `spawn npx ENOENT`: use npx's full path (`which npx`) as `command`, and add `"env": { "PATH": "<the folder npx is in>:/usr/bin:/bin" }`. `setup --apply` writes it that way.
+  On a Mac the extension and the command line share one settings folder. On Windows, Claude keeps a private copy of what the extension saves, so a sign-in done in the extension may not show in the command line, and uninstalling Claude deletes it. On a Mac, an app started from the Dock doesn't see Homebrew's or nvm's folders, so bare `npx` fails with `spawn npx ENOENT`: use npx's full path (`which npx`) as `command`, and add `"env": { "PATH": "<the folder npx is in>:/usr/bin:/bin" }`. `setup --apply` writes it that way.
 - **Codex:** `codex mcp add unicosm -- npx -y unicosm-mcp serve`, or in `~/.codex/config.toml`:
   ```toml
   [mcp_servers.unicosm]

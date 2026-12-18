@@ -22,8 +22,9 @@
  * the built-in profiles/) by looking for it.
  *
  * The extension runs `unicosm serve` with UNICOSM_SETUP_TOOLS=1, so the
- * student sets it up from the chat (src/setup/tools.ts). It shares the
- * settings folder with the command line, so either can do the setup.
+ * student sets it up from the chat (src/setup/tools.ts). On Windows
+ * the Claude app may keep what the extension saves in its own private copy
+ * of %APPDATA%, apart from the command line's settings folder.
  *
  * build/ is gitignored. Nothing outside build/ is written.
  */
