@@ -13,6 +13,7 @@ Deterministic tests run with Node's test runner through `tsx`: `npm test` runs e
 | `updates.test.ts` | update notices: the release check, its memory and `UNICOSM_UPDATE_CHECK=off` |
 | `update-from-release.test.ts` | `scripts/update-from-release.mjs`, which updates a copy made by the Deploy button, on git repositories made in a temporary folder |
 | `relay-builtin.test.ts`, `relay-routing.test.ts`, `relay-documents.test.ts`, `relay-public.test.ts`, `relay-grant-route.test.ts`, `relay-panopto.test.ts`, `relay-simulator.test.ts`, `production-tool-policy.test.ts`, `oauth-page.test.ts`, `device-companion.test.ts` | the relay Worker, its built-in runtime and routing, the tool allowlist and the helper |
+| `relay-oauth-client.test.ts` | the OAuth verifier: continuation pages and legacy redirects, code/state preservation and rejection of invalid responses |
 | `packaging.test.ts` | setup and packaging helpers: browser detection, the settings folder and file, assistant configs, relay setup, login items, run-mode defaults (including the retired `server` mode), both Wrangler configs |
 | `webmcp-probe.test.ts` | the WebMCP probe page |
 
