@@ -46,7 +46,7 @@ Ordinary disposable generated state should remain inside the project/runtime and
 The current implementation uses:
 
 ```text
-Node.js 22+
+Node.js 24+
 TypeScript
 MCP TypeScript SDK v2
 npm

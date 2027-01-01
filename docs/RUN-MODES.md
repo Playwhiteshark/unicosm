@@ -23,7 +23,7 @@ With a helper connected to a Worker that is also set up on its own, the computer
 
 - **Run:** nothing by hand. Each assistant starts `unicosm serve` when it needs it and talks to it over stdin/stdout (MCP stdio).
 - **Set up:** `unicosm setup` writes the assistant configs after asking, or prints snippets; an assistant uses `unicosm setup --plan` and `--apply` instead (no questions, JSON out). By hand, the command is `node <clone>/dist/cli.js serve`. The Claude Desktop extension (`unicosm.mcpb`) is set up from the chat instead: it starts `serve` with `UNICOSM_SETUP_TOOLS=1`, which adds `setup_check`, `setup_save` and `setup_sign_in`, and the running server loads each change without a restart.
-- **Needs:** Node.js 22 (the extension uses the one inside Claude Desktop). A Chromium-family browser for signing in (Moodle once; recordings and the Union also while they work).
+- **Needs:** Node.js 24 or newer (the extension uses the one inside Claude Desktop). A Chromium-family browser for signing in (Moodle once; recordings and the Union also while they work).
 
 ## 2. Web and phone (`helper`)
 
@@ -75,7 +75,7 @@ Most students don't need one: the [Cloudflare-only](#cloudflare-only-no-computer
 - fuller file reading: files are extracted on that machine (up to 30 MB, with `officeparser`) rather than by Workers AI (25 MB, text capped at 150,000 characters);
 - your own network address: university sites see your home connection, not Cloudflare's addresses, which some bot checks treat differently.
 
-The helper needs Node.js 22 and an outbound internet connection. Moodle, the timetable, reading lists, library search (Primo also needs `uv`), the repository and study spaces need nothing else. On a computer, lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb), which is the heaviest part.
+The helper needs Node.js 24 or newer and an outbound internet connection. Moodle, the timetable, reading lists, library search (Primo also needs `uv`), the repository and study spaces need nothing else. On a computer, lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb), which is the heaviest part.
 
 | Machine | Status |
 |---|---|

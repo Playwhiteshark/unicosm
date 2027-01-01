@@ -14,7 +14,7 @@ They can start with the phone route and add a computer later.
 ## 0. Before you start
 
 - **The package.** Unicosm is on npm as `unicosm-mcp`, so `npx -y unicosm-mcp <command>` needs no install. To work from a clone instead (`git clone https://github.com/Playwhiteshark/unicosm`, `npm ci`, `npm run build`), use `node dist/cli.js <command>` wherever this guide says `npx -y unicosm-mcp <command>`.
-- **Node.js 22 or newer.** Check with `node --version`. If it is missing or older, point the student to https://nodejs.org (the LTS installer) or their package manager. Don't install system software without asking.
+- **Node.js 24 or newer.** Check with `node --version`. If it is missing or older, point the student to https://nodejs.org (the LTS installer) or their package manager. Don't install system software without asking.
 - **The first `npx` run downloads Unicosm** (document readers and OCR included, so it takes a minute or two and prints nothing meanwhile). Tell the student, and give that first command a few minutes before deciding it hangs.
 
 ## 1. Find out what's there: `setup --plan`
