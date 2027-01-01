@@ -1,5 +1,5 @@
 import type { DeviceToolCall, DeviceToolResult } from "../device-session.js";
-import { versionStatus } from "../../../src/updates.js";
+import { findUpdate, NO_NOTICE_TOOLS, updateText, versionStatus } from "../../../src/updates.js";
 import { UNICOSM_VERSION } from "./version.js";
 import { setupLink } from "./links.js";
 import { checkMoodle, runMoodleTool } from "./moodle.js";
@@ -12,7 +12,7 @@ import { runTimetableTool, TIMETABLE_TOOLS, timetableService } from "./timetable
 import { keepUnionAlive, runUnionTool } from "./union.js";
 import { readVault, vaultFor } from "./vault.js";
 
-type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string };
+type BuiltinEnv = Env & { PAIRING_SECRET: string; AI?: Ai; UNICOSM_PROFILE?: string; UNICOSM_PROFILE_JSON?: string; MOODLE_URL?: string; TIME_ZONE?: string; UNICOSM_UPDATE_CHECK?: string };
 
 /** The learning platform's tools (Moodle today). */
 export const PLATFORM_TOOLS = new Set(["learning_platform_status", "courses", "course_outline", "find_activity", "announcements", "course_changes", "course_grades", "quiz_results", "course_resources", "read_resource"]);
@@ -48,7 +48,7 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
   if (call.tool === "connector_status") {
     return done(call, { ok: true, text: JSON.stringify({
       runtime: "cloudflare-worker",
-      ...(await versionStatus(UNICOSM_VERSION, "worker", { check: (env as { UNICOSM_UPDATE_CHECK?: string }).UNICOSM_UPDATE_CHECK })),
+      ...(await versionStatus(UNICOSM_VERSION, "worker", { check: env.UNICOSM_UPDATE_CHECK })),
       university: profile?.name ?? null,
       moodleSite: profile?.moodleUrl ?? null,
       moodle: !state.moodle ? "not signed in" : state.moodle.siteUrl !== profile?.moodleUrl ? `signed in to a different site (${state.moodle.siteUrl}); sign in again` : state.moodle.invalidSince ? "sign-in expired" : `signed in since ${state.moodle.obtainedAt}`,
@@ -124,10 +124,29 @@ export async function runBuiltin(env: BuiltinEnv, accountId: string, origin: str
   return null;
 }
 
-/** Daily: keep the union session in use and notice expired sign-ins before the student does. */
+/**
+ * The update notice to add to an answer, at most once a day. It reads what the
+ * daily check found, so an answer never waits for GitHub, and a failure here
+ * never costs the student the answer.
+ */
+export async function workerUpdateNotice(env: BuiltinEnv, accountId: string, tool: string): Promise<string | undefined> {
+  if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return undefined;
+  if (NO_NOTICE_TOOLS.has(tool) && tool !== "connector_status") return undefined;
+  try {
+    const update = await vaultFor(env, accountId).takeUpdateNotice(UNICOSM_VERSION);
+    // connector_status has just said it, so it only counts as mentioned.
+    return update && tool !== "connector_status" ? updateText(update, UNICOSM_VERSION, "worker") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Daily: look for a newer Unicosm, keep the union session in use and notice expired sign-ins before the student does. */
 export async function dailyCheck(env: BuiltinEnv): Promise<void> {
   if (!(env as Partial<BuiltinEnv>).STUDENT_VAULT) return;
   const vault = vaultFor(env, env.DEV_ACCOUNT_ID);
+  const update = await findUpdate(UNICOSM_VERSION, "worker", { check: env.UNICOSM_UPDATE_CHECK });
+  await vault.setUpdate(update ? { ...update, foundFor: UNICOSM_VERSION } : null);
   const state = await readVault(vault);
   if (state.moodle && !state.moodle.invalidSince) await checkMoodle(vault, state.moodle);
   if (state.union && !state.union.invalidSince) await keepUnionAlive(vault, state.union);

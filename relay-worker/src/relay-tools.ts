@@ -38,7 +38,8 @@ type RelayToolAdvertisement = {
 
 const relayToolAdvertisements = new WeakMap<McpServer, RelayToolAdvertisement[]>();
 
-export type DeviceForwarder = (call: DeviceToolCall) => Promise<DeviceToolResult>;
+/** `notice`: something of Unicosm's own to add after the answer (an update notice). */
+export type DeviceForwarder = (call: DeviceToolCall) => Promise<DeviceToolResult & { notice?: string }>;
 
 export function registerForwardedTool(
   server: McpServer,
@@ -64,7 +65,7 @@ export function registerForwardedTool(
       if (!result.ok) {
         return { isError: true, content: [{ type: "text" as const, text: result.error }] };
       }
-      return { content: [{ type: "text" as const, text: result.content }] };
+      return { content: [result.content, ...(result.notice ? [result.notice] : [])].map((text) => ({ type: "text" as const, text })) };
     },
   );
 

@@ -113,13 +113,13 @@ Then tell the student about updates (next section).
 Unicosm never updates itself, on a computer or on Cloudflare. Before you finish setting up, tell the student, in a sentence or two:
 
 - that it stays on the version they installed until they update it, and releases can include security fixes;
-- how they will hear about a new version: `connector_status` then has an `update` field, and their assistant is told to mention it once. On the phone route, the Worker's `/setup` page also shows it under **Updates**;
+- how they will hear about a new version: their assistant mentions it after an answer, and says clearly if it is a security update. On the phone route, the Worker's `/setup` page also shows it under **Updates**;
 - how to update:
   - **on a computer:** `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest` if they installed it globally), then restart the assistant. If they set up a relay with `setup relay`, running `npx -y unicosm-mcp@latest setup relay` afterwards brings the relay up to date too;
   - **the Claude Desktop extension:** download `unicosm.mcpb` again and install it over the old one; settings and sign-ins stay;
   - **on the phone route:** on GitHub (the app or the website), open their copy of Unicosm, then **Actions**, then **Update Unicosm**, then **Run workflow**. Cloudflare redeploys it in a minute or two, and their sign-ins stay. Tapping the Deploy button again would make a second, empty Worker instead.
 
-The check is one request to GitHub that sends nothing about the student; `UNICOSM_UPDATE_CHECK=off` turns it off (in `settings.env`, or as a Worker variable).
+The check is one or two small requests to GitHub that send nothing about the student; `UNICOSM_UPDATE_CHECK=off` turns it off (in `settings.env`, or as a Worker variable).
 
 ## Phone only: Cloudflare
 

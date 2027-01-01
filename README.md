@@ -84,13 +84,13 @@ For most students the Cloudflare-only Worker above is the simplest way to keep a
 
 ## Updates
 
-Unicosm never updates itself. Instead, `connector_status` reports the running `version` and, when a newer release exists on GitHub, an `update` field with the steps; assistants are told to pass it on once. A Worker's `/setup` page shows the same under **Updates**.
+Unicosm never updates itself. Instead, when a newer release exists on GitHub, your assistant's next answer carries a short notice with the steps, at most about once a day. If your copy is missing a security fix, the notice says so and asks you to update straight away; otherwise it says there is no hurry. `connector_status` and a Worker's `/setup` page (under **Updates**) show it too.
 
 - **On a computer:** run `npx -y unicosm-mcp@latest setup` again (or `npm install -g unicosm-mcp@latest` if you installed it that way), then restart your assistant. A relay deployed by `unicosm setup relay` is updated by running `unicosm setup relay` again after updating.
 - **The Claude Desktop extension:** download [the installer](https://github.com/Playwhiteshark/unicosm/releases/latest/download/unicosm.mcpb) again and install it over the old one. Your settings and sign-ins stay.
 - **A Worker made by the Deploy button:** run the **Update Unicosm** workflow in your copy, as above.
 
-The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, remembered for 12 hours (an hour after a failed check), and sends nothing about you (see [SECURITY.md](SECURITY.md#update-check)). `UNICOSM_UPDATE_CHECK=off`, in `settings.env` or as a Worker variable, turns it off ([where to set it on a Worker](docs/RUN-MODES.md#update-notices)).
+The check is one request to `https://github.com/Playwhiteshark/unicosm/releases/latest`, plus one for that release's `security-releases.json` when it is newer than yours. The answer is remembered for 12 hours (an hour after a failed check; a Worker also checks once a day), and it sends nothing about you (see [SECURITY.md](SECURITY.md#update-check)). `UNICOSM_UPDATE_CHECK=off`, in `settings.env` or as a Worker variable, turns it off ([where to set it on a Worker](docs/RUN-MODES.md#update-notices)).
 
 ## Browser
 

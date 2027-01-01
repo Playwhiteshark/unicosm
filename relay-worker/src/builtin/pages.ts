@@ -279,11 +279,11 @@ async function dashboard(state: VaultState, profile: WorkerProfile | null, origi
 
   const release = await versionStatus(UNICOSM_VERSION, "worker", { check: env.UNICOSM_UPDATE_CHECK });
   const updates = `<h2>Updates</h2><section>${release.update
-    ? `<p class="bad">A newer Unicosm is out. This Worker runs ${h(release.version)}.</p><p>Releases can include security fixes. If you made this Worker with the Deploy to Cloudflare button: on GitHub (the app or the website), open your copy of Unicosm, then <b>Actions</b> → <b>Update Unicosm</b> → <b>Run workflow</b>. Cloudflare redeploys it in a minute or two, and your sign-ins stay.</p><p class="note">If you set it up from a computer with <code>unicosm setup relay</code>, update Unicosm on that computer and run <code>unicosm setup relay</code> again.</p>`
+    ? `<p class="bad">${release.securityUpdate ? "A security update is out: this Worker is missing a security fix, so update it today." : "A newer Unicosm is out."} This Worker runs ${h(release.version)}.</p><p>${release.securityUpdate ? "" : "Releases can include security fixes. "}If you made this Worker with the Deploy to Cloudflare button: on GitHub (the app or the website), open your copy of Unicosm, then <b>Actions</b> → <b>Update Unicosm</b> → <b>Run workflow</b>. Cloudflare redeploys it in a minute or two, and your sign-ins stay.</p><p class="note">If you set it up from a computer with <code>unicosm setup relay</code>, update Unicosm on that computer and run <code>unicosm setup relay</code> again.</p>`
     : `<p class="note">Unicosm ${h(release.version)}. Unicosm doesn't update itself; this page and your assistant tell you when a new version is out.</p>`}</section>`;
 
   return page("Unicosm setup", `<h1>Unicosm setup</h1>
-${error ? `<p class="bad">${error}</p>` : ""}${release.update ? `<p class="bad">Update available: see Updates below.</p>` : ""}
+${error ? `<p class="bad">${error}</p>` : ""}${release.update ? `<p class="bad">${release.securityUpdate ? "Security update" : "Update"} available: see Updates below.</p>` : ""}
 ${everything}
 <h2>University</h2><section>${university}</section>
 <h2>Moodle</h2><section>${moodle}</section>
