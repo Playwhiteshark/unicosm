@@ -1,6 +1,6 @@
 # Source tree
 
-TypeScript for Node.js 22, built with `npm run build` into `dist/`. The `unicosm` command is `src/cli.ts`; the MCP server is `src/index.ts`. [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) explains how the parts fit together.
+TypeScript for Node.js 24, built with `npm run build` into `dist/`. The `unicosm` command is `src/cli.ts`; the MCP server is `src/index.ts`. [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) explains how the parts fit together.
 
 | Path | Contents |
 |---|---|

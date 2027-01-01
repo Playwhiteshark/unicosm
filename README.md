@@ -33,11 +33,11 @@ Tap [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](http
 - **Claude Code:** `/plugin marketplace add Playwhiteshark/unicosm`, then `/plugin install unicosm@unicosm`.
 - **Codex:** `codex plugin marketplace add Playwhiteshark/unicosm`, then `codex plugin add unicosm@unicosm`.
 
-Then say: *"Set up Unicosm for me, I'm at \<your university\>."* This needs [Node.js](https://nodejs.org) 22 or newer.
+Then say: *"Set up Unicosm for me, I'm at \<your university\>."* This needs [Node.js](https://nodejs.org) 24 or newer.
 
 ## Other ways to install
 
-- **By hand, in a terminal** (Node.js 22 or newer): `npx -y unicosm-mcp setup`. The first run downloads Unicosm, which takes a minute or two. It asks for your university, the parts you want and the browser to sign in with, opens each sign-in, and offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of each config). `unicosm setup relay` adds web and phone assistants. From a clone: `npm ci`, then `npm run setup`.
+- **By hand, in a terminal** (Node.js 24 or newer): `npx -y unicosm-mcp setup`. The first run downloads Unicosm, which takes a minute or two. It asks for your university, the parts you want and the browser to sign in with, opens each sign-in, and offers to add Unicosm to Claude Desktop, Claude Code, Codex or Cursor (with a backup of each config). `unicosm setup relay` adds web and phone assistants. From a clone: `npm ci`, then `npm run setup`.
 - **An assistant that can run commands** does the same without the questions: `unicosm setup --plan` shows what's installed, and `unicosm setup --apply` saves everything at once.
 - **ChatGPT skill:** download `unicosm-chatgpt-plugin.zip` from the [latest release](https://github.com/Playwhiteshark/unicosm/releases/latest), then in ChatGPT open **Plugins**, **Add**, **Upload plugin archive**. The skill walks you through [setting up your own connector](#without-a-computer); the tools come from that connector.
 - **Other agents that read skills:** copy [`plugin/skills/unicosm`](plugin/skills/unicosm) into `~/.agents/skills/`.
@@ -80,7 +80,7 @@ Details: [docs/RUN-MODES.md](docs/RUN-MODES.md#cloudflare-only-no-computer).
 
 ### Always on
 
-For most students the Cloudflare-only Worker above is the simplest way to keep assistants working while their computer is off, because it needs no machine at all. If you have a machine that stays on (another computer, a Linux box at home), run `unicosm helper` there instead of on your laptop: it connects out to your relay like any helper, so it needs no inbound port, and it has none of the Worker's per-call limits. It needs Node.js 22 and an outbound internet connection; lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb). Which machines can run the helper, and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). Upgrading from the old always-on server (`unicosm server`, 0.4.x): see [docs/RUN-MODES.md](docs/RUN-MODES.md#upgrading-from-server-mode).
+For most students the Cloudflare-only Worker above is the simplest way to keep assistants working while their computer is off, because it needs no machine at all. If you have a machine that stays on (another computer, a Linux box at home), run `unicosm helper` there instead of on your laptop: it connects out to your relay like any helper, so it needs no inbound port, and it has none of the Worker's per-call limits. It needs Node.js 24 or newer and an outbound internet connection; lecture recordings and the Students' Union also need a Chromium-family browser and a display (or Xvfb). Which machines can run the helper, and which of them have been tested, is in [docs/RUN-MODES.md](docs/RUN-MODES.md#your-own-always-on-machine). Upgrading from the old always-on server (`unicosm server`, 0.4.x): see [docs/RUN-MODES.md](docs/RUN-MODES.md#upgrading-from-server-mode).
 
 ## Updates
 

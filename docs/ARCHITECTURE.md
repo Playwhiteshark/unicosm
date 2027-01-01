@@ -4,7 +4,7 @@ Unicosm is a **thin local MCP composition and policy layer**. Provider systems r
 
 ## Runtime
 
-- Node.js 22+
+- Node.js 24+
 - TypeScript
 - MCP TypeScript SDK v2
 - stdio parent server
