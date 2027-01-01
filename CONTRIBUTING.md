@@ -15,7 +15,7 @@ From [`AGENTS.md`](AGENTS.md), in short:
 
 ## Getting set up
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 24 or newer.
 
 ```sh
 npm ci
