@@ -2,6 +2,13 @@
 
 **All your uni apps, one connector.** Unicosm lets AI assistants (Claude, ChatGPT, Gemini, Codex, GitHub Copilot, Cursor and any other MCP client) read your own university study material: Moodle courses, files, deadlines, announcements, grades and quiz results, plus lecture recordings, your timetable, reading lists, library search, free library study spaces and your students' union account.
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/demo-phone-still.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo-still.png">
+  <source media="(max-width: 600px)" srcset="docs/demo-phone.webp">
+  <img src="docs/demo.webp" width="100%" alt="Demo with made-up data. A student asks: I missed Tuesday's lecture and the report is due Thursday. How do I catch up, and when? Unicosm reads Moodle, lecture recordings, reading lists, the timetable, the library, study spaces and the Students' Union, and the answer uses a fact from each: book a seat in the Science Library on Wednesday from 11:00 to 14:00, watch 23:40 to 41:10 of Tuesday's lecture, read Chapter 6 online, and add the PID plot from the updated brief. You finish a day early, in time for the tennis social at 18:00.">
+</picture>
+
 It is read-only: it never submits, posts, enrols or changes anything, and it only sees what your own account can see. It comes set up for **UCL**; any other university's Moodle works too, and an assistant can add the rest of your university's systems for you (see [Other universities](#other-universities)).
 
 > **Not affiliated with UCL or Students' Union UCL.** Unicosm is an independent student project. It signs in as you through your university's normal login page and reads only your own pages. The Students' Union module works only with Students' Union UCL.
