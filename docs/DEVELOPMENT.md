@@ -130,15 +130,16 @@ scripts/                   build-mcpb.mjs (Claude Desktop extension), update-fro
 
 ## Releasing
 
-Update notices (`connector_status`, the Worker's `/setup` page) and the Update Unicosm workflow in button-made copies both read GitHub **releases**, not tags. `https://github.com/Playwhiteshark/unicosm/releases/latest` points only at the newest published release that is not a draft or a pre-release, so pushing a tag alone tells nobody and updates nothing.
+Update notices (in answers, `connector_status` and the Worker's `/setup` page) and the Update Unicosm workflow in button-made copies both read GitHub **releases**, not tags. `https://github.com/Playwhiteshark/unicosm/releases/latest` points only at the newest published release that is not a draft or a pre-release, so pushing a tag alone tells nobody and updates nothing.
 
 To release `X.Y.Z`:
 
 1. Set the version to `X.Y.Z` in `package.json` (and `package-lock.json`), `relay-worker/package.json`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`, and the pinned `unicosm-mcp@X.Y.Z` in `plugin/.mcp.json`. A packaging test (`tests/packaging.test.ts`) fails when they disagree. What each one affects: the root `package.json` is what `connector_status` reports on a computer and, through `relay-worker/src/builtin/version.ts`, in the Worker, and what the updater compares with the release tag; `npm run build:mcpb` copies it into the built extension's manifest (and says when `mcpb/manifest.json` differed); `plugin.json` is what Claude Code shows for the plugin.
-2. Merge to `main` with CI passing.
-3. Publish a GitHub release from `main` whose tag is `vX.Y.Z`, matching `package.json` exactly. The updater accepts only tags of the form `vX.Y.Z` (optionally with a `-pre` suffix), and a copy is "already on" a release when its `package.json` version equals the tag without the `v`.
-4. npm follows by itself: publishing the release starts `.github/workflows/publish-npm.yml`, which publishes `unicosm-mcp` X.Y.Z to npm (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release. Check the run under **Actions**.
-5. The downloads follow too: `.github/workflows/release-assets.yml` builds the Claude Desktop installer `unicosm.mcpb` (`npm run build:mcpb`, one file for Windows and macOS) and the ChatGPT plugin `unicosm-chatgpt-plugin.zip` (`npm run build:chatgpt-plugin`: the skill in `plugin/skills/unicosm` plus a `plugin.json` in OpenAI's portable plugin format, no MCP server) and attaches both to the release. The README links to `releases/latest/download/unicosm.mcpb`, so check the run: without the file that link is broken. For a release that already exists: **Actions** → **Release assets** → **Run workflow**, with the tag.
+2. If the release fixes a security problem, set it in `security-releases.json`: `computer` to `X.Y.Z` if the fix matters on a computer (npm or the extension), `worker` if it matters in the Cloudflare Worker, both if both. Copies older than that number are told to update now; everyone else is told there is no hurry. Otherwise leave the file as it is, and never lower a number.
+3. Merge to `main` with CI passing.
+4. Publish a GitHub release from `main` whose tag is `vX.Y.Z`, matching `package.json` exactly. The updater accepts only tags of the form `vX.Y.Z` (optionally with a `-pre` suffix), and a copy is "already on" a release when its `package.json` version equals the tag without the `v`.
+5. npm follows by itself: publishing the release starts `.github/workflows/publish-npm.yml`, which publishes `unicosm-mcp` X.Y.Z to npm (`prepublishOnly` runs `npm run check` and `npm run build` first), so that `npx -y unicosm-mcp@latest` matches the release. Check the run under **Actions**.
+6. The downloads follow too: `.github/workflows/release-assets.yml` builds the Claude Desktop installer `unicosm.mcpb` (`npm run build:mcpb`, one file for Windows and macOS) and the ChatGPT plugin `unicosm-chatgpt-plugin.zip` (`npm run build:chatgpt-plugin`: the skill in `plugin/skills/unicosm` plus a `plugin.json` in OpenAI's portable plugin format, no MCP server) and attaches both to the release. The README links to `releases/latest/download/unicosm.mcpb`, so check the run: without the file that link is broken. For a release that already exists: **Actions** → **Release assets** → **Run workflow**, with the tag.
 
 The npm workflow uses npm's trusted publishing: npm accepts a publish only from this repository's `publish-npm.yml`, proven by GitHub Actions, so there is no npm token to store or leak, and npm shows a provenance statement linking each version to its workflow run. It was set up once on npmjs.com (`unicosm-mcp` → **Settings** → **Trusted publishing** → GitHub Actions, this repository, workflow `publish-npm.yml`). What it does:
 
@@ -190,7 +191,7 @@ UCL_RELAY_MCP_URL
 UCL_READING_LISTS_BASE_URL
 UCL_DISCOVERY_BASE_URL
 UNICOSM_TIMETABLE_URL / UNICOSM_TIMETABLE_FILE   (calendar links; normally saved by `unicosm signin timetable`)
-UNICOSM_UPDATE_CHECK                             (off: no update check in connector_status)
+UNICOSM_UPDATE_CHECK                             (off: no update check and no notices)
 ```
 
 `.env.example` documents each one (`UNICOSM_*` is the prefix for Unicosm's own settings; the old `STUDY_CONNECTOR_*` names still work). Never commit a real Moodle token, cookie/session state, browser profile or private signed URL. CI must not require a student's credentials.

@@ -10,7 +10,7 @@ Deterministic tests run with Node's test runner through `tsx`: `npm test` runs e
 | `syracuse.test.ts`, `primo-record.test.ts`, `citations.test.ts`, `urls.test.ts` | library, reading-list (Talis) and UCL Discovery adapters |
 | `extract.test.ts`, `document-cache.test.ts` | text extraction and the local document cache |
 | `panopto-captions.test.ts`, `moodle-browser.test.ts` | recording captions on a computer; the Moodle browser transport's file, folder, course and bot-check parsing, Panopto transcripts and shared slow-listing jobs |
-| `updates.test.ts` | update notices: the release check, its memory and `UNICOSM_UPDATE_CHECK=off` |
+| `updates.test.ts` | update notices: the release check, its memory, security releases, notices in ordinary answers and `UNICOSM_UPDATE_CHECK=off` |
 | `update-from-release.test.ts` | `scripts/update-from-release.mjs`, which updates a copy made by the Deploy button, on git repositories made in a temporary folder |
 | `relay-builtin.test.ts`, `relay-routing.test.ts`, `relay-documents.test.ts`, `relay-public.test.ts`, `relay-grant-route.test.ts`, `relay-panopto.test.ts`, `relay-simulator.test.ts`, `production-tool-policy.test.ts`, `oauth-page.test.ts`, `device-companion.test.ts` | the relay Worker, its built-in runtime and routing, the tool allowlist and the helper |
 | `relay-oauth-client.test.ts` | the OAuth verifier: continuation pages and legacy redirects, code/state preservation and rejection of invalid responses |

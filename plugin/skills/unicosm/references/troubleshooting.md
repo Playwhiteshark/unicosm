@@ -120,9 +120,9 @@ The relay forwards calls to the computer running `unicosm helper`.
 - **A file or record is stopped by a bot check.** Some sites challenge requests from Cloudflare's addresses. The error includes the address so the student can open it directly.
 - **Changing university.** Choose it again on the setup page and sign in to that Moodle; the old Moodle sign-in no longer applies.
 
-## "A newer Unicosm is available" (`update` in `connector_status`)
+## "A newer Unicosm is available" (in an answer, or `update` in `connector_status`)
 
-Unicosm never updates itself; this notice is how the student hears about a release. Pass it on once with the steps it gives, and mention that releases can include security fixes.
+Unicosm never updates itself; this notice is how the student hears about a release. Pass it on once with the steps it gives. If it says it is a security update (`securityUpdate: true`), recommend updating today; otherwise there is no hurry.
 
 - **Computer:** `npx -y unicosm-mcp@latest setup` (or `npm install -g unicosm-mcp@latest`), then restart the assistant or the helper. A relay deployed with `setup relay` is brought up to date by running `npx -y unicosm-mcp@latest setup relay`.
 - **Worker made by the Deploy button:** see [Cloudflare only](#cloudflare-only-no-computer) below.

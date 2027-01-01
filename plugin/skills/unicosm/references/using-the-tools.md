@@ -42,7 +42,7 @@ All tools are read-only. Tool names below are the server's own names; your clien
 - **Union:** for the student's own memberships, bookings, tickets, orders, elections and so on, use `union_account_section` rather than public Union listings.
 - **Be economical.** Prefer metadata and search first; fetch a document or transcript only when its contents are actually needed. Each call loads real university pages.
 - **Citations:** `library_cite` formats citations; tell the student to check them before submitting.
-- **Update notices:** if `connector_status` has an `update` field, a newer Unicosm is out and may carry security fixes. Tell the student once, with the steps it gives; don't repeat it on every call.
+- **Update notices:** if an answer ends with a notice, or `connector_status` has an `update` field, a newer Unicosm is out. Answer first, then tell the student once, with the steps it gives; don't repeat it on every call. If it is a security update, say so clearly and recommend updating today.
 - **Answers that say they were cut short:** on the Cloudflare Worker, `study_spaces` checks at most 4 room groups per call (the rest are under `skipped`), `quiz_results` reads 10 quizzes (pass `quizIds` for others), and `lecture_recordings` lists the newest 150 recordings (`olderNotListed`). Say what was left out and ask again for the part the student needs.
 
 ## Recipes

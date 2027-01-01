@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { FileRef } from "../../../src/moodle/token-client.js";
 import type { TimetableCache, TimetableFeed } from "../../../src/timetable/service.js";
+import { noticeDue, type ShownNotice, type Update } from "../../../src/updates.js";
 import { clearDocuments, documentStatus, searchDocuments, storeDocument, type CachedDocumentInput } from "./documents.js";
 
 /** The university the student picked on the setup page (overrides nothing set in wrangler vars). */
@@ -83,6 +84,10 @@ export interface VaultState {
   panoptoFolders?: Record<string, { folderId: string; name: string; at: number }>;
 }
 
+export interface FoundUpdate extends Update {
+  foundFor: string;
+}
+
 type VaultKey = keyof VaultState;
 const KEYS: VaultKey[] = ["site", "moodle", "union", "pendingMoodle", "pendingUnion", "files", "timetable", "panopto", "pendingPanopto", "panoptoFolders"];
 
@@ -143,6 +148,21 @@ export class StudentVault extends DurableObject<Env> {
   async setTimetableCache(cache: TimetableCache | null): Promise<void> {
     if (cache) await this.ctx.storage.put("timetableCache", cache);
     else await this.ctx.storage.delete("timetableCache");
+  }
+
+  /** What the daily check found: the release to update to, and the version it was found for. */
+  async setUpdate(update: FoundUpdate | null): Promise<void> {
+    if (update) await this.ctx.storage.put("update", update);
+    else await this.ctx.storage.delete("update");
+  }
+
+  /** The update to mention in this answer, if one is due; asking counts as having mentioned it. */
+  async takeUpdateNotice(current: string, now = Date.now()): Promise<Update | null> {
+    const values = await this.ctx.storage.get<unknown>(["update", "updateShown"]);
+    const update = values.get("update") as FoundUpdate | undefined;
+    if (!update || update.foundFor !== current || !noticeDue(values.get("updateShown") as ShownNotice | undefined, update, now)) return null;
+    await this.ctx.storage.put("updateShown", { version: update.version, at: now } satisfies ShownNotice);
+    return update;
   }
 
   /** Keep the text of a file the student read, for document_search (see documents.ts). */
